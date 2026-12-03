@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taskflow}
       POSTGRES_DB: ${POSTGRES_DB:-taskflow}
     ports:
-      - "5432:5432"
+      - "5433:5432"   # host port 5433 to avoid clashing with other local Postgres
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -23,7 +23,7 @@ services:
     restart: unless-stopped
     command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
     ports:
-      - "6379:6379"
+      - "6380:6379"   # host port 6380 to avoid clashing with other local Redis
     volumes:
       - redisdata:/data
     healthcheck:
@@ -39,6 +39,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-taskflow}:${POSTGRES_PASSWORD:-taskflow}@postgres:5432/${POSTGRES_DB:-taskflow}
+      # For local dev outside compose use: postgresql+psycopg://taskflow:...@localhost:5433/taskflow  and  redis://localhost:6380/0
       REDIS_URL: redis://redis:6379/0
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in .env}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
