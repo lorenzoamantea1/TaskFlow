@@ -9,27 +9,27 @@ engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
-async def session_gen(session: AsyncSession) -> AsyncIterator[AsyncSession]:
-    """Commit on success, rollback on error, then flush the WebSocket outbox."""
-    session.info.setdefault("outbox", [])
-    try:
-        yield session
-        await session.commit()
-    except BaseException:
-        await session.rollback()
-        raise
-    outbox = session.info.get("outbox") or []
-    if outbox:
-        import asyncio
-
-        from app.services.ws_manager import manager
-
-        for event in list(outbox):
-            asyncio.ensure_future(manager.dispatch(event))
-
-
 async def get_db() -> AsyncIterator[AsyncSession]:
+    """Canonical FastAPI DB dependency: commit on success, rollback on error,
+    then flush the WebSocket outbox.
+
+    NOTE: this must stay a single generator. The previous double-generator
+    wrapper (session_gen + async for) never advanced past its yield, so the
+    post-yield commit never ran and every write was rolled back.
+    """
     async with SessionLocal() as session:
-        agen = session_gen(session)
-        async for db in agen:
-            yield db
+        session.info.setdefault("outbox", [])
+        try:
+            yield session
+            await session.commit()
+        except BaseException:
+            await session.rollback()
+            raise
+        outbox = session.info.get("outbox") or []
+        if outbox:
+            import asyncio
+
+            from app.services.ws_manager import manager
+
+            for event in list(outbox):
+                asyncio.ensure_future(manager.dispatch(event))

@@ -56,6 +56,12 @@ def _is_overdue(t: Task, today: date) -> bool:
     return t.due_date is not None and t.due_date < today and t.status != "completed"
 
 
+async def _all_tasks(db: AsyncSession, pids: list[int]) -> list[Task]:
+    if not pids:
+        return []
+    return (await db.execute(select(Task).where(Task.project_id.in_(pids)))).scalars().all()
+
+
 async def overview(db: AsyncSession, user: User) -> dict[str, Any]:
     now = utcnow()
     today = now.date()
@@ -63,9 +69,7 @@ async def overview(db: AsyncSession, user: User) -> dict[str, Any]:
     pids = [p.id for p in projects]
     name_by_pid = {p.id: p.name for p in projects}
 
-    tasks = (
-        await db.execute(select(Task).where(Task.project_id.in_(pids)) if pids else select(Task).where(False)
-    ).scalars().all()
+    tasks = await _all_tasks(db, pids)
 
     assignees = {}
     if any(t.assigned_user_id for t in tasks):
@@ -123,9 +127,7 @@ async def task_analytics(db: AsyncSession, user: User) -> dict[str, Any]:
     today = now.date()
     projects = await _scope_projects(db, user)
     pids = [p.id for p in projects]
-    tasks = (
-        await db.execute(select(Task).where(Task.project_id.in_(pids)) if pids else select(Task).where(False)
-    ).scalars().all()
+    tasks = await _all_tasks(db, pids)
 
     completed = [t for t in tasks if t.status == "completed"]
     overdue = [t for t in tasks if _is_overdue(t, today)]
@@ -162,9 +164,7 @@ async def project_analytics(db: AsyncSession, user: User) -> dict[str, Any]:
     today = utcnow().date()
     projects = await _scope_projects(db, user)
     pids = [p.id for p in projects]
-    tasks = (
-        await db.execute(select(Task).where(Task.project_id.in_(pids)) if pids else select(Task).where(False)
-    ).scalars().all()
+    tasks = await _all_tasks(db, pids)
     by_pid: dict[int, list[Task]] = {}
     for t in tasks:
         by_pid.setdefault(t.project_id, []).append(t)

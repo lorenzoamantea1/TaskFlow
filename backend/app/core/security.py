@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
-import jwt
+import jwt  # noqa: F401  (used in _create_token/decode_token)
 
 from app.core.config import settings
 
@@ -40,18 +40,19 @@ def verify_password(password: str, hashed: str) -> bool:
 
 
 def _create_token(user_id: int, token_type: str, ttl: timedelta) -> tuple[str, str, datetime]:
-    now = utcnow()
-    exp = now + ttl
+    now_aware = datetime.now(timezone.utc)
+    exp_aware = now_aware + ttl
     jti = uuid.uuid4().hex
     payload = {
         "sub": str(user_id),
         "type": token_type,
-        "iat": int(now.timestamp()),
-        "exp": int(exp.timestamp()),
+        "iat": int(now_aware.timestamp()),
+        "exp": int(exp_aware.timestamp()),
         "jti": jti,
     }
     token = jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")
-    return token, jti, exp
+    # Return naive UTC expiry to match the naive DateTime columns used in the DB.
+    return token, jti, exp_aware.replace(tzinfo=None)
 
 
 def create_access_token(user_id: int) -> str:
