@@ -1,0 +1,39 @@
+# env & secrets
+.env
+.env.local
+*.pem
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# node
+node_modules/
+.next/
+out/
+dist/
+coverage/
+npm-debug.log*
+next-env.d.ts
+
+# uploads / media
+backend/media/
+media/
+uploads/
+
+# playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# misc
+.DS_Store
+*.log
+.idea/
+.vscode/
