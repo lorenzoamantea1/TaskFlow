@@ -1,0 +1,161 @@
+"""Registration, login, token rotation/revocation, email verification and
+password reset."""
+from __future__ import annotations
+
+from datetime import timedelta
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.security import (
+    REFRESH,
+    TOKEN_TYPE_PASSWORD_RESET,
+    TOKEN_TYPE_VERIFICATION,
+    TokenError,
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    generate_email_token,
+    hash_email_token,
+    hash_password,
+    is_refresh_revoked,
+    revoke_refresh_token,
+    utcnow,
+    verify_password,
+)
+from app.models import Token, User
+from app.repositories import user_repo
+from app.schemas.builders import user_out
+from app.services import email_service
+
+
+async def _create_email_token(db: AsyncSession, user: User, token_type: str) -> str:
+    raw, hashed = generate_email_token()
+    db.add(
+        Token(
+            user_id=user.id,
+            token_hash=hashed,
+            type=token_type,
+            expires_at=utcnow().replace(microsecond=0)
+            + timedelta(hours=settings.EMAIL_TOKEN_EXPIRE_HOURS),
+        )
+    )
+    await db.flush()
+    return raw
+
+
+async def _find_valid_email_token(db: AsyncSession, raw: str, token_type: str) -> Token | None:
+    hashed = hash_email_token(raw)
+    candidates = (
+        await db.execute(select(Token).where(Token.token_hash == hashed, Token.type == token_type))
+    ).scalars().all()
+    for t in candidates:
+        if t.used_at is None and t.expires_at > utcnow():
+            return t
+    return None
+
+
+async def register(db: AsyncSession, email: str, username: str, password: str) -> dict:
+    email = email.strip().lower()
+    if await user_repo.get_by_email(db, email):
+        raise HTTPException(status_code=409, detail="Email already registered")
+    if await user_repo.get_by_username(db, username):
+        raise HTTPException(status_code=409, detail="Username already taken")
+
+    user = User(email=email, username=username.strip(), password_hash=hash_password(password))
+    db.add(user)
+    await db.flush()
+
+    raw_verify = await _create_email_token(db, user, TOKEN_TYPE_VERIFICATION)
+    email_service.send_email(
+        user.email,
+        "Verify your TaskFlow email",
+        f"Welcome {user.username}! Verify your email: /api/auth/verify-email?token={raw_verify}",
+    )
+
+    access = create_access_token(user.id)
+    refresh, _, _ = create_refresh_token(user.id)
+    result: dict = {"user": user_out(user), "access_token": access, "refresh_token": refresh}
+    if settings.DEBUG:
+        # Deviation (see DEVIATIONS.md): DEBUG-only verification token, mirroring
+        # the contract's forgot-password debug_token, since tokens are stored hashed.
+        result["debug_verification_token"] = raw_verify
+    return result
+
+
+async def login(db: AsyncSession, email: str, password: str) -> dict:
+    user = await user_repo.get_by_email(db, email)
+    if user is None or not verify_password(password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    access = create_access_token(user.id)
+    refresh, _, _ = create_refresh_token(user.id)
+    return {"user": user_out(user), "access_token": access, "refresh_token": refresh}
+
+
+async def refresh(db: AsyncSession, refresh_token: str) -> dict:
+    try:
+        claims = decode_token(refresh_token, REFRESH)
+    except TokenError:
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+    if await is_refresh_revoked(claims["jti"]):
+        raise HTTPException(status_code=401, detail="Refresh token revoked")
+    user = await db.get(User, int(claims["sub"]))
+    if user is None:
+        raise HTTPException(status_code=401, detail="User no longer exists")
+    # rotate: revoke old refresh token, issue a new pair
+    await revoke_refresh_token(claims["jti"], float(claims["exp"]))
+    access = create_access_token(user.id)
+    new_refresh, _, _ = create_refresh_token(user.id)
+    return {"access_token": access, "refresh_token": new_refresh}
+
+
+async def logout(db: AsyncSession, refresh_token: str) -> None:
+    try:
+        claims = decode_token(refresh_token, REFRESH)
+    except TokenError:
+        return  # already invalid; logout is idempotent
+    if not await is_refresh_revoked(claims["jti"]):
+        await revoke_refresh_token(claims["jti"], float(claims["exp"]))
+
+
+async def forgot_password(db: AsyncSession, email: str) -> dict:
+    result: dict = {"ok": True}
+    user = await user_repo.get_by_email(db, email)
+    if user is None:
+        return result
+    raw = await _create_email_token(db, user, TOKEN_TYPE_PASSWORD_RESET)
+    email_service.send_email(
+        user.email,
+        "Reset your TaskFlow password",
+        f"Use this token to reset your password: {raw}",
+    )
+    if settings.DEBUG:
+        result["debug_token"] = raw
+    return result
+
+
+async def reset_password(db: AsyncSession, token: str, password: str) -> None:
+    tok = await _find_valid_email_token(db, token, TOKEN_TYPE_PASSWORD_RESET)
+    if tok is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired token")
+    user = await db.get(User, tok.user_id)
+    if user is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired token")
+    user.password_hash = hash_password(password)
+    tok.used_at = utcnow().replace(microsecond=0)
+    await db.flush()
+
+
+async def verify_email(db: AsyncSession, token: str) -> dict:
+    tok = await _find_valid_email_token(db, token, TOKEN_TYPE_VERIFICATION)
+    if tok is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired token")
+    user = await db.get(User, tok.user_id)
+    if user is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired token")
+    user.is_verified = True
+    tok.used_at = utcnow().replace(microsecond=0)
+    await db.flush()
+    return {"ok": True, "email": user.email}

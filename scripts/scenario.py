@@ -1,5 +1,7 @@
-#!/usr/bin/env uv --python 3.12 --with httpx --with websockets run
+#!/usr/bin/env python3
 """TaskFlow end-to-end acceptance scenario (TASKFLOW.md §14).
+
+Run with:  uv run --with httpx --with websockets scripts/scenario.py
 
 Runs against a LIVE backend (default http://localhost:8000):
   - registers 3 users, creates a team, invites the other two

@@ -1,0 +1,37 @@
+import type { NotificationListFilters, TaskListFilters } from "@/types/api";
+
+export const queryKeys = {
+  projects: (filters: Record<string, unknown> = {}) =>
+    ["projects", filters] as const,
+  projectsAll: ["projects"] as const,
+  project: (projectId: number | string) => ["project", Number(projectId)] as const,
+
+  /** Board list: every task of a project (contract: not paginated). */
+  projectTasks: (projectId: number | string) =>
+    ["tasks", Number(projectId)] as const,
+  tasks: (filters: TaskListFilters = {}) => ["tasks", "list", filters] as const,
+  task: (taskId: number | string) => ["task", Number(taskId)] as const,
+
+  comments: (taskId: number | string) => ["comments", Number(taskId)] as const,
+  attachments: (taskId: number | string) =>
+    ["attachments", Number(taskId)] as const,
+  tags: (projectId: number | string) => ["tags", Number(projectId)] as const,
+
+  notifications: (filters: NotificationListFilters = {}) =>
+    ["notifications", "list", filters] as const,
+  notificationsAll: ["notifications"] as const,
+  unreadCount: ["notifications", "unread-count"] as const,
+
+  teams: (filters: Record<string, unknown> = {}) => ["teams", filters] as const,
+  teamsAll: ["teams"] as const,
+  team: (teamId: number | string) => ["team", Number(teamId)] as const,
+
+  activity: (filters: Record<string, unknown> = {}) =>
+    ["activity", "list", filters] as const,
+  projectActivity: (projectId: number | string) =>
+    ["activity", "project", Number(projectId)] as const,
+
+  analytics: (name: "overview" | "tasks" | "projects" | "team") =>
+    ["analytics", name] as const,
+  analyticsAll: ["analytics"] as const,
+};

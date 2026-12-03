@@ -1,0 +1,43 @@
+from datetime import date, datetime
+
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, TimestampMixin
+
+
+class Task(Base, TimestampMixin):
+    __tablename__ = "tasks"
+    __table_args__ = (
+        Index("ix_tasks_project_status_position", "project_id", "status", "position"),
+        Index("ix_tasks_assignee", "assigned_user_id"),
+        Index("ix_tasks_due_date", "due_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="todo")
+    priority: Mapped[str] = mapped_column(String(10), nullable=False, default="medium")
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    assigned_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # Extra (see DEVIATIONS.md): needed for "members may delete own-created tasks".
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    position: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    project: Mapped["Project"] = relationship(back_populates="tasks")  # noqa: F821
+    assignee: Mapped["User | None"] = relationship("User", foreign_keys=[assigned_user_id])  # noqa: F821
+    comments: Mapped[list["Comment"]] = relationship(  # noqa: F821
+        back_populates="task", cascade="all, delete-orphan", passive_deletes=True
+    )
+    attachments: Mapped[list["Attachment"]] = relationship(  # noqa: F821
+        back_populates="task", cascade="all, delete-orphan", passive_deletes=True
+    )
