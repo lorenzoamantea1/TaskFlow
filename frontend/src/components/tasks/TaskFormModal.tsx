@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { TagInput } from "@/components/ui/TagInput";
-import { useCreateTask, useProjectTasks } from "@/hooks/useTasks";
+import { useCreateTask } from "@/hooks/useTasks";
 import { useProjectTags } from "@/hooks/useProjects";
 import { PRIORITIES, TASK_STATUSES, type ProjectMember, type TaskStatus } from "@/types/api";
 import { COLUMN_TITLES } from "@/utils/kanban";
@@ -24,7 +24,6 @@ export function TaskFormModal({
   defaultStatus?: TaskStatus;
 }) {
   const create = useCreateTask(projectId);
-  const tasksQuery = useProjectTasks(projectId);
   const tagsQuery = useProjectTags(projectId);
 
   const [title, setTitle] = useState("");

@@ -19,7 +19,6 @@ import type {
   NotificationListFilters,
   NotificationList,
   Paginated,
-  Priority,
   Project,
   ProjectCreateInput,
   ProjectListFilters,

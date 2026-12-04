@@ -4,7 +4,9 @@ import { Skeleton } from "@/components/ui/States";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<AppShellFallback />}>{children}</Suspense>
+    <Suspense fallback={<AppShellFallback />}>
+      <AppShell>{children}</AppShell>
+    </Suspense>
   );
 }
 

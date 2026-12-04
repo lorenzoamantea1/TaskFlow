@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, List, Plus, Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { ProjectFormModal } from "@/components/projects/ProjectFormModal";

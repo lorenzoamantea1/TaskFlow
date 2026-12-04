@@ -25,7 +25,6 @@ import {
   KANBAN_COLUMNS,
   filterBoardTasks,
   groupTasksByStatus,
-  type DragLocation,
 } from "@/utils/kanban";
 import { PRIORITIES, type Priority, type TaskStatus } from "@/types/api";
 import { PRIORITY_LABELS, STATUS_DOT } from "@/utils/labels";

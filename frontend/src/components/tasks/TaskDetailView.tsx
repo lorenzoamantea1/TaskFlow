@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Download, Paperclip, Trash2, Upload } from "lucide-react";
@@ -64,7 +64,7 @@ export function TaskDetailView() {
     );
   }
 
-  return <TaskWorkspace task={taskQuery.data} urlProjectId={projectId} />;
+  return <TaskWorkspace key={taskQuery.data.id} task={taskQuery.data} urlProjectId={projectId} />;
 }
 
 function TaskWorkspace({
@@ -87,12 +87,6 @@ function TaskWorkspace({
   const [description, setDescription] = useState(task.description ?? "");
   const [tags, setTags] = useState<string[]>(task.tags);
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  useEffect(() => {
-    setTitle(task.title);
-    setDescription(task.description ?? "");
-    setTags(task.tags);
-  }, [task.id, task.title, task.description, task.tags]);
 
   const titleDirty = title !== task.title && title.trim().length >= 3;
   const descriptionDirty = (description || null) !== task.description;

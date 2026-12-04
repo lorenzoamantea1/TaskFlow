@@ -28,7 +28,7 @@ export interface DragLocation {
   index: number;
 }
 
-export interface DropLocation extends DragLocation {}
+export type DropLocation = DragLocation;
 
 export const EMPTY_COLUMNS: BoardColumns = {
   backlog: [],

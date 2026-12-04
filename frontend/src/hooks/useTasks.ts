@@ -45,6 +45,8 @@ function patchTaskCaches(
   });
 }
 
+// projectId kept for call-site symmetry; cache invalidation is project-wide.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function useCreateTask(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({

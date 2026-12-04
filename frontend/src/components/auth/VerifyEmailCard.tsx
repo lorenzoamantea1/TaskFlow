@@ -6,39 +6,46 @@ import { useSearchParams } from "next/navigation";
 import { CircleCheck, CircleX, Loader2 } from "lucide-react";
 import { api } from "@/services/api";
 
-type State = "verifying" | "verified" | "error";
-
 export function VerifyEmailCard() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
-  const [state, setState] = useState<State>("verifying");
-  const [message, setMessage] = useState<string>("");
+  const [result, setResult] = useState<{ kind: "verified" | "error"; message: string } | null>(
+    null,
+  );
 
   useEffect(() => {
-    if (!token) {
-      setState("error");
-      setMessage("This verification link is missing its token.");
-      return;
-    }
+    if (!token) return;
     let cancelled = false;
     api.auth
       .verifyEmail(token)
-      .then((result) => {
+      .then((verified) => {
         if (cancelled) return;
-        setState("verified");
-        setMessage(`Email ${result.email} is now verified.`);
+        setResult({ kind: "verified", message: `Email ${verified.email} is now verified.` });
       })
       .catch((error: Error) => {
         if (cancelled) return;
-        setState("error");
-        setMessage(error.message || "This link is no longer valid.");
+        setResult({ kind: "error", message: error.message || "This link is no longer valid." });
       });
     return () => {
       cancelled = true;
     };
   }, [token]);
 
-  if (state === "verifying") {
+  if (!token) {
+    return (
+      <div className="space-y-4">
+        <p className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900">
+          <CircleX className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          This verification link is missing its token.
+        </p>
+        <Link href="/profile" className="btn btn-primary w-full">
+          Go to profile
+        </Link>
+      </div>
+    );
+  }
+
+  if (!result) {
     return (
       <p className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -47,7 +54,8 @@ export function VerifyEmailCard() {
     );
   }
 
-  const ok = state === "verified";
+  const ok = result.kind === "verified";
+  const message = result.message;
 
   return (
     <div className="space-y-4">
