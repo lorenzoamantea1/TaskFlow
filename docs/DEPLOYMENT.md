@@ -41,6 +41,27 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
 8. **Backups**: `pg_dump` on a schedule; snapshot the `uploads` volume.
 9. **Health**: `GET /api/health` → `{"ok":true}`; frontend returns 200 on `/`.
 
+## Network exposure (0.0.0.0 + Tailscale)
+
+- `3000` (frontend) and `8000` (API/WS) are published on `0.0.0.0` — reachable
+  from the LAN and from any tailnet device at the machine's Tailscale IPv4
+  (`tailscale ip -4`, e.g. `100.65.x.x`) or MagicDNS short name
+  (`http://<machine>:3000`).
+- `5433` (Postgres) and `6380` (Redis) are bound to `127.0.0.1` only — host
+  tools and the alembic/dev workflow keep working, nothing else can reach them.
+- The frontend resolves the backend origin **at runtime** from
+  `window.location.hostname` (port 8000, ws/wss follows the page protocol),
+  so a single image serves localhost, LAN IPs, Tailscale IPs and ts.net names
+  alike. Baking `NEXT_PUBLIC_API_URL/WS_URL` at build time still overrides it.
+- CORS: `CORS_ORIGINS` exact list + `CORS_ORIGIN_REGEX` (default: loopback,
+  `100.64.0.0/10`, `*.ts.net`, single-label MagicDNS names, any port).
+  Unmatched origins get no `Access-Control-Allow-Origin`; the token flows are
+  Bearer-based (no cookies), so relaxed origin matching carries no CSRF risk.
+- Optional HTTPS on the tailnet: `tailscale serve` terminates TLS on the
+  machine's `*.ts.net` name; with it, the runtime fallback automatically uses
+  `https`/`wss`. Otherwise tailnet WireGuard already encrypts transport —
+  plain `http://<tailscale-ip>:3000` is fine inside the tailnet.
+
 ## Scaling notes
 
 - Analytics endpoints compute aggregates in Python over scoped project sets —

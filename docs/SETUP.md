@@ -35,7 +35,12 @@ docker compose up --build
 
 Host port notes: Postgres is published on **5433** and Redis on **6380**
 because another local project owns 5432/6379. Inside the compose network the
-standard ports apply.
+standard ports apply. Both are additionally bound to **127.0.0.1 only** —
+they are never reachable from the network. Frontend (:3000) and API (:8000)
+are reachable from any device on the LAN or your tailnet:
+`tailscale ip -4` → `http://<tailscale-ip>:3000` (or the MagicDNS name,
+`http://<machine>:3000`). See *Network exposure* in
+[DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## 3 · Local dev loop (app outside containers)
 

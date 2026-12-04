@@ -68,6 +68,27 @@ The scenario drives the §14 walkthrough from the spec: register, verify,
 projects, Kanban moves, comments/mentions, notifications, attachments,
 analytics and two concurrent WebSocket sessions observing live fan-out.
 
+## Access from other devices (LAN / Tailscale)
+
+Compose binds **frontend :3000** and **API :8000** to `0.0.0.0`; Postgres and
+Redis stay loopback-only (`127.0.0.1:5433` / `127.0.0.1:6380`). Nothing else
+is needed on the server side — on Tailscale, find this machine's address with
+`tailscale ip -4` (or the MagicDNS name, e.g. `http://archlinux:3000`) and
+open it from any device in your tailnet.
+
+The frontend bundle is built **without** baked `NEXT_PUBLIC_*` URLs: it calls
+`<hostname you are browsing>:8000` at runtime (port 8000, `wss://` when the
+page is HTTPS). The backend's CORS defaults to an origin regex that allows
+loopback, the Tailscale range `100.64.0.0/10`, `*.ts.net` and short
+MagicDNS names; override with `CORS_ORIGIN_REGEX` (set `^$` to lock down to
+`CORS_ORIGINS` only). To pin a fixed public origin instead, set
+`NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_WS_URL` in `.env` and rebuild the
+frontend image.
+
+For HTTPS instead of plain HTTP on the tailnet, `tailscale serve` can
+terminate TLS on the `*.ts.net` name (point it at 127.0.0.1:3000 and proxy
+`/api` + `/ws` to the backend, or just browse the tailnet IP on 3000/8000).
+
 ## Repository layout
 
 ```

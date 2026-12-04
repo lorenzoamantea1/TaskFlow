@@ -37,11 +37,28 @@ import type {
   User,
 } from "@/types/api";
 
+// When NEXT_PUBLIC_* is not baked at build time, derive the backend origin
+// from the page the user is actually browsing. This makes access via
+// localhost, LAN IPs, Tailscale IPs (100.64/10) or MagicDNS names "just
+// work": the browser calls <same host>:8000. Override by setting
+// NEXT_PUBLIC_API_URL / NEXT_PUBLIC_WS_URL at build time.
+function runtimeFallback(): { api: string; ws: string } {
+  if (typeof window !== "undefined" && window.location?.hostname) {
+    const https = window.location.protocol === "https:";
+    const host = window.location.hostname;
+    return {
+      api: `${https ? "https" : "http"}://${host}:8000`,
+      ws: `${https ? "wss" : "ws"}://${host}:8000/ws`,
+    };
+  }
+  return { api: "http://localhost:8000", ws: "ws://localhost:8000/ws" };
+}
+
 export const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
+  process.env.NEXT_PUBLIC_API_URL || runtimeFallback().api
 ).replace(/\/+$/, "");
 
-export const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000/ws";
+export const WS_URL = process.env.NEXT_PUBLIC_WS_URL || runtimeFallback().ws;
 
 export class ApiError extends Error {
   readonly status: number;

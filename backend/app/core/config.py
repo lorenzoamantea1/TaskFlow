@@ -3,6 +3,17 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Loopback + Tailscale (100.64.0.0/10 CGNAT range and *.ts.net MagicDNS
+# names, including bare short names like http://archlinux:3000), any port.
+# Single-label dotless hosts cannot resolve on the public internet. Used when
+# CORS_ORIGIN_REGEX is left empty.
+DEFAULT_CORS_ORIGIN_REGEX = (
+    r"^https?://(localhost|127\.0\.0\.1|\[::1\]"
+    r"|100\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}"
+    r"|[A-Za-z0-9._-]+\.ts\.net"
+    r"|[A-Za-z][A-Za-z0-9-]*)(:[0-9]{1,5})?$"
+)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -18,6 +29,10 @@ class Settings(BaseSettings):
     REDIS_URL: str | None = None
     MEDIA_DIR: str = "media"
     CORS_ORIGINS: str = "http://localhost:3000"
+    # Origins additionally matching this regex are allowed. Empty string →
+    # built-in default (loopback + Tailscale: 100.64.0.0/10 and *.ts.net).
+    # Set to "^$" to effectively disable extra origins.
+    CORS_ORIGIN_REGEX: str = ""
 
     # Tokens
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
@@ -39,6 +54,10 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def cors_origin_regex(self) -> str:
+        return self.CORS_ORIGIN_REGEX or DEFAULT_CORS_ORIGIN_REGEX
 
 
 @lru_cache
