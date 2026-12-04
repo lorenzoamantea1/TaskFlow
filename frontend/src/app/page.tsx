@@ -50,7 +50,7 @@ export default function LandingPage() {
       <header className="border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2 font-semibold">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-600 text-white">
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900">
               <KanbanSquare className="h-4 w-4" aria-hidden="true" />
             </span>
             {APP_NAME}
@@ -69,7 +69,7 @@ export default function LandingPage() {
       <main className="flex-1">
         <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:ring-indigo-900">
+            <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
               Projects · Tasks · Teams · Analytics
             </span>
             <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
@@ -98,7 +98,7 @@ export default function LandingPage() {
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {FEATURES.map((feature) => (
                 <div key={feature.title} className="card card-hover p-5">
-                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400">
+                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     <feature.icon className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <h3 className="mt-3 text-sm font-semibold">{feature.title}</h3>

@@ -63,7 +63,8 @@ export function dueLabel(dueDate: string | null | undefined): string {
   if (days === 0) return "Due today";
   if (days === 1) return "Due tomorrow";
   if (days > 1) return `Due in ${days} days`;
-  return `${Math.abs(days)} days overdue`;
+  const overdue = Math.abs(days);
+  return `${overdue} day${overdue === 1 ? "" : "s"} overdue`;
 }
 
 /** `2026-12-03` -> `Dec 3` (used on chart axes). */

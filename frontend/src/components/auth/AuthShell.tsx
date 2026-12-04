@@ -16,7 +16,7 @@ export function AuthShell({
     <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
       <header className="px-4 py-5 sm:px-6">
         <Link href="/" className="inline-flex items-center gap-2 font-semibold">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-600 text-white">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900">
             <KanbanSquare className="h-4 w-4" aria-hidden="true" />
           </span>
           {APP_NAME}

@@ -116,20 +116,20 @@ export function DashboardView() {
                 <AreaChart data={weekly} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
                   <defs>
                     <linearGradient id="weeklyFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#4f46e5" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#4f46e5" stopOpacity={0} />
+                      <stop offset="0%" stopColor="#4c6b85" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="#4c6b85" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <XAxis
                     dataKey="week_start"
                     tickFormatter={shortWeekLabel}
-                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    tick={{ fontSize: 11, fill: "var(--muted)" }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fontSize: 11, fill: "#94a3b8" }}
+                    tick={{ fontSize: 11, fill: "var(--muted)" }}
                     axisLine={false}
                     tickLine={false}
                     width={40}
@@ -138,15 +138,17 @@ export function DashboardView() {
                     formatter={(value) => [`${value} tasks`, "Completed"]}
                     labelFormatter={(label) => `Week of ${formatDate(String(label))}`}
                     contentStyle={{
-                      borderRadius: 12,
-                      border: "1px solid #e2e8f0",
+                      borderRadius: 8,
+                      border: "1px solid var(--line)",
+                      background: "var(--surface)",
+                      color: "var(--fg)",
                       fontSize: 12,
                     }}
                   />
                   <Area
                     type="monotone"
                     dataKey="count"
-                    stroke="#4f46e5"
+                    stroke="#4c6b85"
                     strokeWidth={2}
                     fill="url(#weeklyFill)"
                   />

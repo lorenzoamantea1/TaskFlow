@@ -33,16 +33,24 @@ import { PRIORITY_LABELS, STATUS_LABELS } from "@/utils/labels";
 import type { Priority, TaskStatus } from "@/types/api";
 
 const PRIORITY_COLORS: Record<Priority, string> = {
-  low: "#94a3b8",
-  medium: "#6366f1",
+  low: "#a4a4a2",
+  medium: "#61839f",
   high: "#f59e0b",
   urgent: "#ef4444",
 };
 
+const CHART_TIP = {
+  borderRadius: 8,
+  border: "1px solid var(--line)",
+  background: "var(--surface)",
+  color: "var(--fg)",
+  fontSize: 12,
+} as const;
+
 const STATUS_COLORS: Record<TaskStatus, string> = {
-  backlog: "#94a3b8",
-  todo: "#64748b",
-  in_progress: "#6366f1",
+  backlog: "#b4b4b2",
+  todo: "#787876",
+  in_progress: "#61839f",
   in_review: "#f59e0b",
   completed: "#10b981",
 };
@@ -128,17 +136,18 @@ export function AnalyticsView() {
                     <XAxis
                       dataKey="week_start"
                       tickFormatter={shortWeekLabel}
-                      tick={{ fontSize: 11 }}
+                      tick={{ fontSize: 11, fill: "var(--muted)" }}
                     />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "var(--muted)" }} width={28} />
                     <Tooltip
                       formatter={(value) => [`${value} tasks`, "Completed"]}
                       labelFormatter={(label) => `Week of ${shortWeekLabel(String(label))}`}
+                      contentStyle={CHART_TIP}
                     />
                     <Line
                       type="monotone"
                       dataKey="count"
-                      stroke="#6366f1"
+                      stroke="#4c6b85"
                       strokeWidth={2}
                       dot={{ r: 3 }}
                     />
@@ -165,8 +174,9 @@ export function AnalyticsView() {
                     </Pie>
                     <Tooltip
                       formatter={(value, name) => [`${value} tasks`, PRIORITY_LABELS[name as Priority] ?? name]}
+                      contentStyle={CHART_TIP}
                     />
-                    <Legend
+                    <Legend wrapperStyle={{ fontSize: 12, color: "var(--muted)" }}
                       formatter={(value) => PRIORITY_LABELS[value as Priority] ?? value}
                     />
                   </PieChart>
@@ -179,10 +189,11 @@ export function AnalyticsView() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={tasks.created_per_status}>
                     <CartesianGrid strokeDasharray="3 3" stroke="currentColor" opacity={0.1} />
-                    <XAxis dataKey="status" tick={{ fontSize: 11 }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
+                    <XAxis dataKey="status" tick={{ fontSize: 11, fill: "var(--muted)" }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "var(--muted)" }} width={28} />
                     <Tooltip
                       formatter={(value) => [`${value} tasks`, ""]}
+                      contentStyle={CHART_TIP}
                       labelFormatter={(label) =>
                         STATUS_LABELS[label as TaskStatus] ?? COLUMN_TITLES[label as TaskStatus] ?? label
                       }

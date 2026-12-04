@@ -30,7 +30,7 @@ export function Avatar({
       title={label}
       aria-label={label}
       className={cn(
-        "inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-indigo-100 font-semibold text-indigo-700 ring-1 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:ring-indigo-900",
+        "inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-slate-100 font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
         SIZES[size],
         className,
       )}

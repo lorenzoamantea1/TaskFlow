@@ -3,6 +3,24 @@
 All notable changes to TaskFlow. Built against the spec in `TASKFLOW.md` and
 the pinned wire format in `API_CONTRACT.md`.
 
+## [0.1.2] — 2026-12-04
+
+Interface redesign.
+
+### Changed
+- Design system rebuilt on tokens: neutral ink palette (stock Tailwind slate /
+  indigo ramps re-mapped in `globals.css` via Tailwind 4 `@theme`), IBM Plex
+  Sans typography with Plex Mono tabular figures for counts and dates, flat
+  card surfaces (elevation reserved for modals and toasts), ink primary
+  buttons, quieter status/priority/role badges (functional colour only).
+- Landing page accents neutralised; feature tiles no longer colour-tinted.
+- `dueLabel` pluralisation: “1 day overdue”.
+
+### Added
+- `/search` page wired to the topbar search (it previously 404ed): full-text
+  task search across all accessible projects, status filter chips, results
+  grouped by project.
+
 ## [0.1.1] — 2026-12-04
 
 Bug-fix release for issues reported while using the app over Tailscale.

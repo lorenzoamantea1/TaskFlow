@@ -1,54 +1,146 @@
 @import "tailwindcss";
+@import "@fontsource-variable/ibm-plex-sans/index.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 /* Dark mode is driven by a `.dark` class on <html> (persisted in Settings). */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens.
+ *
+ * The component tree references Tailwind color utilities (slate-*, indigo-*,
+ * …). Tailwind 4 lets us re-map those ramps here, so the whole application
+ * inherits one coherent palette instead of the stock template colors:
+ *
+ *   slate-*   -> neutral ramp (pure neutral, slightly cool in dark surfaces)
+ *   indigo-*  -> "steel" accent (links, focus, active states, avatars)
+ *   sky-*     -> soft steel (todo / medium badges; kept in the accent family)
+ *   violet-*  -> mapped into the neutral family (role hierarchy is ink- and
+ *                amber-based, no purple)
+ *
+ * Semantic tones stay functional only: emerald = done, amber = review/high,
+ * red = urgent/danger. Everything else stays neutral.
+ */
+@theme {
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f4f4f4;
+  --color-slate-200: #e6e6e4;
+  --color-slate-300: #d2d2d0;
+  --color-slate-400: #a4a4a2;
+  --color-slate-500: #787876;
+  --color-slate-600: #565654;
+  --color-slate-700: #3e3e3c;
+  --color-slate-800: #242527;
+  --color-slate-900: #1a1b1d;
+  --color-slate-950: #101113;
+
+  --color-indigo-50: #f4f7fa;
+  --color-indigo-100: #e8eef4;
+  --color-indigo-200: #d0dbe6;
+  --color-indigo-300: #acc0d3;
+  --color-indigo-400: #83a1bb;
+  --color-indigo-500: #61839f;
+  --color-indigo-600: #4c6b85;
+  --color-indigo-700: #3f586d;
+  --color-indigo-800: #364a5b;
+  --color-indigo-900: #2f3f4e;
+  --color-indigo-950: #18232d;
+
+  --color-sky-50: #f3f7f9;
+  --color-sky-100: #e6eef3;
+  --color-sky-200: #ccdde6;
+  --color-sky-300: #a6c2d1;
+  --color-sky-400: #7ca1b6;
+  --color-sky-500: #5d849d;
+  --color-sky-600: #4a6c84;
+  --color-sky-700: #3d586c;
+  --color-sky-800: #33495a;
+  --color-sky-900: #2c3e4c;
+  --color-sky-950: #16222c;
+
+  --color-violet-50: #f5f5f4;
+  --color-violet-100: #ebebea;
+  --color-violet-200: #d8d8d6;
+  --color-violet-300: #bfbfbe;
+  --color-violet-400: #9c9c9a;
+  --color-violet-500: #7a7a78;
+  --color-violet-600: #5c5c5a;
+  --color-violet-700: #474746;
+  --color-violet-800: #333433;
+  --color-violet-900: #242525;
+  --color-violet-950: #141515;
+}
 
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica,
-    Arial, sans-serif;
+    "IBM Plex Sans Variable", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono:
+    "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 :root {
-  --canvas: #f8fafc;
+  --canvas: #fafafa;
   --surface: #ffffff;
+  --fg: #1a1b1d;
+  --muted: #787876;
+  --line: #e6e6e4;
   color-scheme: light;
 }
 
 .dark {
-  --canvas: #020617;
-  --surface: #0f172a;
+  --canvas: #101113;
+  --surface: #1a1b1d;
+  --fg: #f4f4f4;
+  --muted: #8f8f8d;
+  --line: #2a2b2e;
   color-scheme: dark;
 }
 
 body {
   background: var(--canvas);
   color-scheme: inherit;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-indigo-300) 55%, transparent);
+}
+
+/* headings: tighter tracking at display sizes */
+h1,
+h2,
+h3 {
+  letter-spacing: -0.014em;
 }
 
 @layer components {
+  /* Cards are flat by default; elevation is reserved for overlays. */
   .card {
-    @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+    @apply rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900;
   }
   .card-hover {
-    @apply transition hover:border-indigo-300 hover:shadow-md dark:hover:border-indigo-700;
+    @apply transition-colors hover:border-slate-300 dark:hover:border-slate-700;
   }
   .field-label {
     @apply mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300;
   }
   .field-input {
-    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100;
+    @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500;
   }
   .field-error {
     @apply mt-1 text-xs text-red-600 dark:text-red-400;
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:cursor-not-allowed disabled:opacity-50;
   }
+  /* Ink primary: quiet, high-contrast, identical in both themes (inverted). */
   .btn-primary {
-    @apply bg-indigo-600 text-white shadow-sm hover:bg-indigo-500 active:bg-indigo-700;
+    @apply bg-slate-900 text-slate-50 hover:bg-black dark:bg-slate-50 dark:text-slate-900 dark:hover:bg-white;
   }
   .btn-secondary {
     @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
@@ -57,9 +149,13 @@ body {
     @apply text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800;
   }
   .btn-danger {
-    @apply bg-red-600 text-white hover:bg-red-500;
+    @apply bg-red-600 text-white hover:bg-red-700;
   }
   .skeleton {
-    @apply animate-pulse rounded-md bg-slate-200 dark:bg-slate-800;
+    @apply animate-pulse rounded-md bg-slate-200/80 dark:bg-slate-800/80;
+  }
+  /* Monospaced, tabular figures for counts, ids and dates. */
+  .num {
+    @apply font-mono text-[0.8125rem] font-medium tabular-nums;
   }
 }

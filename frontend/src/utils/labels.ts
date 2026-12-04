@@ -18,7 +18,7 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
 
 export const STATUS_DOT: Record<TaskStatus, string> = {
   backlog: "bg-slate-400",
-  todo: "bg-sky-500",
+  todo: "bg-slate-400",
   in_progress: "bg-indigo-500",
   in_review: "bg-amber-500",
   completed: "bg-emerald-500",
@@ -27,7 +27,8 @@ export const STATUS_DOT: Record<TaskStatus, string> = {
 export const STATUS_BADGE: Record<TaskStatus, string> = {
   backlog:
     "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
-  todo: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-900",
+  todo:
+    "bg-slate-50 text-slate-600 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-slate-700",
   in_progress:
     "bg-indigo-50 text-indigo-700 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:ring-indigo-900",
   in_review:
@@ -75,8 +76,10 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 export const ROLE_BADGE: Record<Role, string> = {
-  owner: "bg-indigo-600 text-white ring-indigo-500",
-  admin: "bg-violet-100 text-violet-700 ring-violet-200 dark:bg-violet-950 dark:text-violet-300 dark:ring-violet-900",
+  owner:
+    "bg-slate-900 text-slate-50 ring-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:ring-slate-200",
+  admin:
+    "bg-indigo-50 text-indigo-700 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:ring-indigo-900",
   member:
     "bg-sky-100 text-sky-700 ring-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-900",
   viewer:
