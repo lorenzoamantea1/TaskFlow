@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Tag, TaskTag
+from app.models import Tag, Task, TaskTag
 
 
 async def get_or_create_tags(db: AsyncSession, names: list[str]) -> list[Tag]:

@@ -58,6 +58,10 @@ async def test_task_crud_and_tags(client):
     assert task["status"] == "todo"  # backend default when no status given
     assert sorted(task["tags"]) == ["docs", "quickwin"]
 
+    tags = await client.get(f"/api/projects/{project['id']}/tags", headers=owner["headers"])
+    assert tags.status_code == 200
+    assert sorted(t["name"] for t in tags.json()["items"]) == ["docs", "quickwin"]
+
     upd = await client.put(f"/api/tasks/{task['id']}",
                            json={"title": "Write great docs", "priority": "urgent"},
                            headers=owner["headers"])
