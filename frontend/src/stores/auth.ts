@@ -67,6 +67,7 @@ export const useAuthStore = create<AuthState>()(
           refreshToken: session.refresh_token,
           status: "authenticated",
           error: null,
+          busy: false,
         }),
 
       setTokens: (tokens) =>
