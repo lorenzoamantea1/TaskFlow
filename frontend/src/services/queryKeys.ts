@@ -1,7 +1,7 @@
 import type { NotificationListFilters, TaskListFilters } from "@/types/api";
 
 export const queryKeys = {
-  projects: (filters: Record<string, unknown> = {}) =>
+  projects: (filters: object = {}) =>
     ["projects", filters] as const,
   projectsAll: ["projects"] as const,
   project: (projectId: number | string) => ["project", Number(projectId)] as const,

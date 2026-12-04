@@ -124,6 +124,8 @@ export interface Comment {
   author: UserRef;
   content: string;
   created_at: string;
+  /** Not present in the API payload; carried for cache routing when known. */
+  project_id?: number;
 }
 
 export interface AppNotification {

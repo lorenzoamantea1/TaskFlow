@@ -1,3 +1,4 @@
+import { beforeEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { installFetchMock, resetFetchMock } from "./src/test/fetchMock";
 

@@ -135,8 +135,8 @@ export function DashboardView() {
                     width={40}
                   />
                   <Tooltip
-                    formatter={(value: number | string) => [`${value} tasks`, "Completed"]}
-                    labelFormatter={(label: string) => `Week of ${formatDate(label)}`}
+                    formatter={(value) => [`${value} tasks`, "Completed"]}
+                    labelFormatter={(label) => `Week of ${formatDate(String(label))}`}
                     contentStyle={{
                       borderRadius: 12,
                       border: "1px solid #e2e8f0",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, List, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { ProjectCard } from "@/components/projects/ProjectCard";
@@ -9,13 +10,12 @@ import { ConfirmDialog } from "@/components/ui/Modal";
 import { EmptyState, ErrorState, SkeletonCard } from "@/components/ui/States";
 import { Select, Input } from "@/components/ui/Field";
 import { Tabs } from "@/components/ui/Tabs";
-import {
-  useArchiveProject,
-  useDeleteProject,
-  useProjects,
-} from "@/hooks/useProjects";
+import { useProjects } from "@/hooks/useProjects";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
+import { toast } from "@/stores/toast";
+import { api, ApiError } from "@/services/api";
+import { queryKeys } from "@/services/queryKeys";
 import { effectiveProjectRole, canDeleteProject, canEditProject } from "@/utils/rbac";
 import { PRIORITIES, PROJECT_STATUSES, type Project } from "@/types/api";
 import { PRIORITY_LABELS, PROJECT_STATUS_LABELS } from "@/utils/labels";
@@ -43,14 +43,31 @@ export function ProjectsView() {
   );
 
   const projectsQuery = useProjects({
-    status: status || undefined,
-    priority: priority || undefined,
+    status: (status || undefined) as import("@/types/api").ProjectStatus | undefined,
+    priority: (priority || undefined) as import("@/types/api").Priority | undefined,
     q: debouncedSearch.trim() || undefined,
     page_size: 50,
   });
 
-  const deleteProject = useDeleteProject(0);
-  const archive = useArchiveProject(0);
+  const queryClient = useQueryClient();
+  const archive = useMutation({
+    mutationFn: ({ id, archived }: { id: number; archived: boolean }) =>
+      api.projects.archive(id, archived),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
+      toast.success("Project updated");
+    },
+    onError: (error: ApiError) => toast.error("Could not update project", error.message),
+  });
+  const deleteProject = useMutation({
+    mutationFn: (id: number) => api.projects.remove(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
+      toast.success("Project deleted");
+      setPendingDelete(null);
+    },
+    onError: (error: ApiError) => toast.error("Could not delete project", error.message),
+  });
 
   const roleFor = (project: Project) => effectiveProjectRole(project, user?.id);
 
@@ -193,10 +210,7 @@ export function ProjectsView() {
                 canManage={canEditProject(role)}
                 canDelete={canDeleteProject(role)}
                 busy={archive.isPending}
-                onArchive={(archived) => {
-                  const mutation = useArchiveProjectMutation(project.id, archived);
-                  mutation.mutate(archived);
-                }}
+                onArchive={(archived) => archive.mutate({ id: project.id, archived })}
                 onDelete={() => setPendingDelete(project)}
               />
             );
@@ -219,20 +233,9 @@ export function ProjectsView() {
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {
           if (!pendingDelete) return;
-          useDeleteProjectMutation(pendingDelete.id);
+          deleteProject.mutate(pendingDelete.id);
         }}
       />
     </>
   );
-}
-
-/* Helpers kept outside React to satisfy hook rules — see hook factory below. */
-function useArchiveProjectMutation(projectId: number, archived: boolean) {
-  return useArchiveProject(projectId);
-}
-
-function useDeleteProjectMutation(projectId: number) {
-  const mutation = useDeleteProject(projectId);
-  mutation.mutate();
-  return mutation;
 }

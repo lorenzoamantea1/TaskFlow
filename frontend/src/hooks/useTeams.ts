@@ -63,7 +63,7 @@ export function useTeamMemberMutations(teamId: number) {
   const invite = useMutation({
     mutationFn: (input: { email: string; role: Role }) =>
       api.teams.addMember(teamId, input),
-    onSuccess: (team) => {
+    onSuccess: (team, input) => {
       queryClient.setQueryData(queryKeys.team(teamId), team);
       queryClient.invalidateQueries({ queryKey: queryKeys.teamsAll });
       toast.success("Invitation sent", `${input.email} was invited as ${input.role}.`);
