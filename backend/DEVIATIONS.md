@@ -19,3 +19,21 @@ observable JSON shape unless noted.
 4. **Refresh-token revocation store.** Uses Redis when `REDIS_URL` is set,
    otherwise an in-process set. In multi-worker production all workers must
    share Redis; documented in deployment docs.
+
+5. **Project/team deletion is owner-only server-side.** Enforced with the
+   `owner` rung of the role ladder, matching the spec and the frontend RBAC
+   helpers (admins manage members/settings but cannot delete).
+
+6. **Archive is a status, not a flag.** Projects toggle `status='archived'`;
+   listing uses `?status=active|archived`. Tasks of archived projects remain
+   reachable by explicit `project_id` queries so history/audit stay available
+   to members.
+
+7. **Default task status on create is `todo`.** `POST /tasks` without an
+   explicit `status` lands in `todo`; board column "+" always sends the
+   column's status.
+
+8. **Team analytics are scoped by project visibility.** `GET
+   /analytics/team` rolls up every member of projects the caller can access
+   (which includes team-linked projects), rather than requiring a `team_id`
+   parameter.

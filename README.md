@@ -1,0 +1,103 @@
+# TaskFlow
+
+A full-stack project-management app: projects, Kanban task boards, teams with
+role-based access control, comments with @mentions, notifications, attachments,
+activity trails and analytics — with real-time sync over WebSockets.
+
+Built to the specification in [`TASKFLOW.md`](TASKFLOW.md); the exact JSON wire
+format is pinned in [`API_CONTRACT.md`](API_CONTRACT.md).
+
+| Layer     | Stack                                                        |
+|-----------|--------------------------------------------------------------|
+| Frontend  | Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind CSS 4 · TanStack Query · Zustand · @hello-pangea/dnd · Recharts |
+| Backend   | FastAPI · SQLAlchemy 2 (async) · Pydantic 2 · Alembic · PostgreSQL 16 · Redis 7 (optional) |
+| Real-time | WebSocket outbox fan-out per project (`/ws?token=`)          |
+| Infra     | Docker Compose (postgres · redis · backend · frontend)       |
+| Tests     | pytest (41) · vitest (35) · scripted end-to-end scenario (36 checks) |
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env          # set SECRET_KEY + POSTGRES_PASSWORD
+docker compose up --build
+```
+
+- Frontend → <http://localhost:3000>
+- API + docs → <http://localhost:8000/api> · Swagger at <http://localhost:8000/docs>
+- Health → `GET /api/health`
+
+With `DEBUG=true` in `.env`, email flows are surfaced directly: the register
+response carries `debug_verification_token` and `POST /api/auth/forgot-password`
+returns `debug_token`, so you can complete email verification and password
+recovery without an SMTP server.
+
+## Local development (no containers for the app)
+
+Prereqs: Python 3.12+, Node 20+, Docker (for Postgres/Redis only).
+
+```bash
+docker compose up -d postgres redis          # host ports 5433 / 6380
+
+# backend
+cd backend
+python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+cp ../.env .env                              # point DATABASE_URL at localhost:5433, REDIS_URL at :6380
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --reload --port 8000
+
+# frontend (new terminal)
+cd frontend
+npm install
+npm run dev                                  # http://localhost:3000
+```
+
+## Testing
+
+```bash
+# Backend unit/integration (in-memory SQLite, no services needed)
+cd backend && .venv/bin/python -m pytest tests/ -q
+
+# Frontend unit/component tests
+cd frontend && npm run test
+
+# End-to-end scenario against a running API (needs DEBUG=true)
+uv run --with httpx --with websockets scripts/scenario.py
+```
+
+The scenario drives the §14 walkthrough from the spec: register, verify,
+projects, Kanban moves, comments/mentions, notifications, attachments,
+analytics and two concurrent WebSocket sessions observing live fan-out.
+
+## Repository layout
+
+```
+backend/            FastAPI app, Alembic migrations, pytest suite
+frontend/           Next.js App Router app, vitest suite
+infrastructure/docker/  backend.Dockerfile · frontend.Dockerfile
+scripts/scenario.py     end-to-end acceptance script
+docs/               API · database · setup · testing · deployment
+API_CONTRACT.md     pinned JSON contract (snake_case, ISO-8601 UTC, page envelopes)
+TASKFLOW.md         original product spec
+```
+
+## Key behaviours
+
+- **Auth** — JWT access (30 min) + rotating refresh (7 d) with revocation;
+  email verification and password recovery tokens are single-use and hashed at
+  rest.
+- **RBAC** — project/team roles `owner > admin > member > viewer`; enforced
+  server-side per route and mirrored in the UI (`src/utils/rbac.ts`). Only the
+  owner can delete a project or team.
+- **Kanban** — drag-and-drop with float midpoint ordering (`position`), fully
+  optimistic with rollback on error; moves fan out over WebSockets.
+- **Real-time** — every mutating handler commits through an outbox that
+  dispatches typed events (`task.*`, `project.*`, `comment.created`,
+  `notification.new`) only to sockets whose user can see the project.
+- **Rate limiting** — per-IP/per-user token buckets (10 auth & 120 write
+  requests/min), Redis-backed when `REDIS_URL` is set.
+- **Audit + activity** — every mutation writes an `activity_logs` row; auth
+  events and rate-limit hits are logged server-side.
+
+See [`docs/`](docs/) for the API reference, schema, setup, testing and
+deployment guides, and [`backend/DEVIATIONS.md`](backend/DEVIATIONS.md) for
+documented deviations from the contract.

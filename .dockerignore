@@ -1,0 +1,13 @@
+# Keep the Docker build context small and reproducible.
+.git
+**/__pycache__
+**/*.pyc
+backend/.venv
+frontend/node_modules
+frontend/.next
+frontend/.swc
+**/*.log
+.env
+**/media
+backend/media
+node_modules
