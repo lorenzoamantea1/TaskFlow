@@ -84,7 +84,7 @@ async def update_project(
 
 
 async def delete_project(db: AsyncSession, project: Project, user: User) -> None:
-    await require_project_role(db, project, user.id, "admin")
+    await require_project_role(db, project, user.id, "owner")
     # Logged with project_id=None so the audit trail survives the FK cascade
     # (deviation noted in DEVIATIONS.md).
     await activity_repo.log(
