@@ -59,6 +59,8 @@ class Client:
         return {"Authorization": f"Bearer {self.access}"} if self.access else {}
 
     def call(self, method: str, path: str, *, expect=(200, 201), **kw):
+        if isinstance(expect, int):
+            expect = (expect,)
         r = self.http.request(method, path, headers=self.headers(), **kw)
         assert r.status_code in expect, (
             f"{self.name}: {method} {path} -> {r.status_code}: {r.text[:400]} (expected {expect})"
@@ -151,6 +153,9 @@ def main() -> int:
     cmt = bob.call("POST", f"/api/tasks/{hero['id']}/comments",
                    json={"content": "Uploaded new hero mockup — feedback welcome."})
     check("comment created with author", cmt["author"]["username"] == bob.name)
+    cmt2 = alice.call("POST", f"/api/tasks/{hero['id']}/comments",
+                      json={"content": "Looks great — let's ship it."})
+    check("reply comment created", cmt2["author"]["username"] == alice.name)
     pdf = b"%PDF-1.4 fake test attachment for taskflow scenario" + b"x" * 512
     att = alice.call("POST", f"/api/tasks/{hero['id']}/attachments",
                      files={"file": ("hero.pdf", io.BytesIO(pdf), "application/pdf")})
@@ -204,8 +209,9 @@ def main() -> int:
                         got.append(who)
                         return
             await asyncio.gather(listen(ws_b, "bob"), listen(ws_c, "carol"))
+        return got
 
-    asyncio.run(ws_test())
+    got = asyncio.run(ws_test())
     check("bob's WS session received the move event", "bob" in got)
     check("carol's WS session received the move event", "carol" in got, f"got={got}")
 

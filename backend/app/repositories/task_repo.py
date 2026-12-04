@@ -134,7 +134,10 @@ async def attach_info_for(db: AsyncSession, tasks: list[Task]) -> tuple[dict[int
     attach_counts = {int(r[0]): int(r[1]) for r in rows.all()}
 
     rows = await db.execute(
-        select(TaskTag.task_id, Tag.name).where(TaskTag.task_id.in_(task_ids)).order_by(Tag.name)
+        select(TaskTag.task_id, Tag.name)
+        .join(Tag, Tag.id == TaskTag.tag_id)
+        .where(TaskTag.task_id.in_(task_ids))
+        .order_by(Tag.name)
     )
     for tid, name in rows.all():
         tag_map.setdefault(int(tid), []).append(str(name))

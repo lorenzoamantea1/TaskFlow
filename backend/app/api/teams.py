@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import commit_and_outbox, get_db
 from app.core.deps import get_current_user
 from app.models import User
 from app.schemas.common import envelope, paginate_params
@@ -38,7 +38,9 @@ async def create_team(
     user: User = Depends(get_current_user),
 ):
     invites = [m.model_dump() for m in (body.members or [])]
-    return await team_service.create_team(db, user, body.name, invites)
+    out = await team_service.create_team(db, user, body.name, invites)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.get("/{team_id}")
@@ -59,7 +61,9 @@ async def update_team(
     user: User = Depends(get_current_user),
 ):
     team = await team_service.get_team_or_404(db, team_id)
-    return await team_service.update_team(db, team, user, body.name)
+    out = await team_service.update_team(db, team, user, body.name)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.delete("/{team_id}")
@@ -70,6 +74,7 @@ async def delete_team(
 ):
     team = await team_service.get_team_or_404(db, team_id)
     await team_service.delete_team(db, team, user)
+    await commit_and_outbox(db)
     return {"ok": True}
 
 
@@ -81,7 +86,9 @@ async def add_member(
     user: User = Depends(get_current_user),
 ):
     team = await team_service.get_team_or_404(db, team_id)
-    return await team_service.add_member(db, team, user, body.email, body.role)
+    out = await team_service.add_member(db, team, user, body.email, body.role)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.patch("/{team_id}/members/{user_id}")
@@ -93,7 +100,9 @@ async def update_member_role(
     user: User = Depends(get_current_user),
 ):
     team = await team_service.get_team_or_404(db, team_id)
-    return await team_service.update_member_role(db, team, user, user_id, body.role)
+    out = await team_service.update_member_role(db, team, user, user_id, body.role)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.delete("/{team_id}/members/{user_id}")
@@ -105,4 +114,5 @@ async def remove_member(
 ):
     team = await team_service.get_team_or_404(db, team_id)
     await team_service.remove_member(db, team, user, user_id)
+    await commit_and_outbox(db)
     return {"ok": True}

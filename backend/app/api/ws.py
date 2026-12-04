@@ -37,6 +37,7 @@ async def websocket_endpoint(
     if user is None:
         await ws.close(code=4401)
         return
+    await ws.accept()
     project_ids = await project_repo.accessible_project_ids(db, user.id)
     # Release the DB transaction/connection for the lifetime of the socket.
     await db.commit()

@@ -10,26 +10,31 @@ SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:
-    """Canonical FastAPI DB dependency: commit on success, rollback on error,
-    then flush the WebSocket outbox.
-
-    NOTE: this must stay a single generator. The previous double-generator
-    wrapper (session_gen + async for) never advanced past its yield, so the
-    post-yield commit never ran and every write was rolled back.
+    """Canonical FastAPI DB dependency. The post-yield commit is only a
+    safety net: FastAPI runs dependency teardown AFTER the response is sent,
+    so a fast client firing the next request could otherwise read stale data.
+    Mutating route handlers MUST call commit_and_outbox(db) before returning.
     """
     async with SessionLocal() as session:
         session.info.setdefault("outbox", [])
         try:
             yield session
-            await session.commit()
+            await commit_and_outbox(session)
         except BaseException:
             await session.rollback()
             raise
-        outbox = session.info.get("outbox") or []
-        if outbox:
-            import asyncio
 
-            from app.services.ws_manager import manager
 
-            for event in list(outbox):
-                asyncio.ensure_future(manager.dispatch(event))
+async def commit_and_outbox(session: AsyncSession) -> None:
+    """Commit the transaction BEFORE the response is produced, then dispatch
+    any queued WebSocket events. Idempotent."""
+    await session.commit()
+    outbox = session.info.get("outbox") or []
+    if outbox:
+        session.info["outbox"] = []
+        import asyncio
+
+        from app.services.ws_manager import manager
+
+        for event in outbox:
+            asyncio.ensure_future(manager.dispatch(event))

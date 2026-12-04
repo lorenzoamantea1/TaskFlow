@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import commit_and_outbox, get_db
 from app.core.deps import get_current_user
 from app.models import ActivityLog, User
 from app.repositories import activity_repo, tag_repo
@@ -46,7 +46,9 @@ async def create_project(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return await project_service.create_project(db, user, body.model_dump())
+    out = await project_service.create_project(db, user, body.model_dump())
+    await commit_and_outbox(db)
+    return out
 
 
 @router.get("/{project_id}")
@@ -68,7 +70,9 @@ async def update_project(
 ):
     project = await project_service.get_project_or_404(db, project_id)
     data = body.model_dump(exclude_unset=True)
-    return await project_service.update_project(db, project, user, data, set(data.keys()))
+    out = await project_service.update_project(db, project, user, data, set(data.keys()))
+    await commit_and_outbox(db)
+    return out
 
 
 @router.delete("/{project_id}")
@@ -79,6 +83,7 @@ async def delete_project(
 ):
     project = await project_service.get_project_or_404(db, project_id)
     await project_service.delete_project(db, project, user)
+    await commit_and_outbox(db)
     return {"ok": True}
 
 
@@ -90,7 +95,9 @@ async def archive_project(
     user: User = Depends(get_current_user),
 ):
     project = await project_service.get_project_or_404(db, project_id)
-    return await project_service.archive_project(db, project, user, body.archived)
+    out = await project_service.archive_project(db, project, user, body.archived)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.post("/{project_id}/members", status_code=201)
@@ -101,7 +108,9 @@ async def add_member(
     user: User = Depends(get_current_user),
 ):
     project = await project_service.get_project_or_404(db, project_id)
-    return await project_service.add_member(db, project, user, body.email, body.role)
+    out = await project_service.add_member(db, project, user, body.email, body.role)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.delete("/{project_id}/members/{user_id}")
@@ -113,6 +122,7 @@ async def remove_member(
 ):
     project = await project_service.get_project_or_404(db, project_id)
     await project_service.remove_member(db, project, user, user_id)
+    await commit_and_outbox(db)
     return {"ok": True}
 
 
@@ -125,7 +135,9 @@ async def update_member_role(
     user: User = Depends(get_current_user),
 ):
     project = await project_service.get_project_or_404(db, project_id)
-    return await project_service.update_member_role(db, project, user, user_id, body.role)
+    out = await project_service.update_member_role(db, project, user, user_id, body.role)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.get("/{project_id}/tasks")

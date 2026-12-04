@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import commit_and_outbox, get_db
 from app.core.deps import get_current_user
 from app.models import User
 from app.schemas.comment import CommentCreate
@@ -31,7 +31,9 @@ async def create_comment(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return await comment_service.create_comment(db, task_id, user, body.content)
+    out = await comment_service.create_comment(db, task_id, user, body.content)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.delete("/comments/{comment_id}")
@@ -41,4 +43,5 @@ async def delete_comment(
     user: User = Depends(get_current_user),
 ):
     await comment_service.delete_comment(db, comment_id, user)
+    await commit_and_outbox(db)
     return {"ok": True}

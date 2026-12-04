@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import commit_and_outbox, get_db
 from app.core.deps import get_current_user
 from app.core.security import utcnow
 from app.models import User
@@ -108,7 +108,9 @@ async def create_task(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return await task_service.create_task(db, user, body.model_dump())
+    out = await task_service.create_task(db, user, body.model_dump())
+    await commit_and_outbox(db)
+    return out
 
 
 @router.get("/tasks/{task_id}")
@@ -131,7 +133,9 @@ async def update_task(
 ):
     task = await task_service.get_task_or_404(db, task_id)
     data = body.model_dump(exclude_unset=True)
-    return await task_service.update_task(db, task, user, data, set(data.keys()))
+    out = await task_service.update_task(db, task, user, data, set(data.keys()))
+    await commit_and_outbox(db)
+    return out
 
 
 @router.delete("/tasks/{task_id}")
@@ -142,6 +146,7 @@ async def delete_task(
 ):
     task = await task_service.get_task_or_404(db, task_id)
     await task_service.delete_task(db, task, user)
+    await commit_and_outbox(db)
     return {"ok": True}
 
 
@@ -153,7 +158,9 @@ async def set_task_status(
     user: User = Depends(get_current_user),
 ):
     task = await task_service.get_task_or_404(db, task_id)
-    return await task_service.set_status(db, task, user, body.status)
+    out = await task_service.set_status(db, task, user, body.status)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.patch("/tasks/{task_id}/assign")
@@ -164,7 +171,9 @@ async def assign_task(
     user: User = Depends(get_current_user),
 ):
     task = await task_service.get_task_or_404(db, task_id)
-    return await task_service.assign(db, task, user, body.user_id)
+    out = await task_service.assign(db, task, user, body.user_id)
+    await commit_and_outbox(db)
+    return out
 
 
 @router.patch("/tasks/{task_id}/move")
@@ -175,4 +184,6 @@ async def move_task(
     user: User = Depends(get_current_user),
 ):
     task = await task_service.get_task_or_404(db, task_id)
-    return await task_service.move(db, task, user, body.status, body.position)
+    out = await task_service.move(db, task, user, body.status, body.position)
+    await commit_and_outbox(db)
+    return out
