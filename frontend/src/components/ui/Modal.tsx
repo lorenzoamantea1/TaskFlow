@@ -22,23 +22,33 @@ export function Modal({
   size?: "sm" | "md" | "lg";
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", onKeyDown);
     const previousFocus = document.activeElement as HTMLElement | null;
-    const focusable = panelRef.current?.querySelector<HTMLElement>(
-      "input, select, textarea, button",
-    );
+    // Prefer the first form field; the header's close (X) button must not
+    // capture initial focus in forms.
+    const focusable =
+      panelRef.current?.querySelector<HTMLElement>(
+        "input:not([type='checkbox']):not([type='radio']), textarea, select",
+      ) ?? panelRef.current?.querySelector<HTMLElement>("button, [href]");
     focusable?.focus();
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       previousFocus?.focus?.();
     };
-  }, [open, onClose]);
+    // `open` only: focusing must NOT re-run while the user types (the caller's
+    // `onClose` prop identity changes on every re-render; stealing focus back
+    // to the first field would break typing in every other field).
+  }, [open]);
 
   if (!open) return null;
 

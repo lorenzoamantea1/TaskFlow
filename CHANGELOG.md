@@ -3,6 +3,29 @@
 All notable changes to TaskFlow. Built against the spec in `TASKFLOW.md` and
 the pinned wire format in `API_CONTRACT.md`.
 
+## [0.1.1] — 2026-12-04
+
+Bug-fix release for issues reported while using the app over Tailscale.
+
+### Fixed
+- Backend: `GET /api/projects/{id}/tags` returned 500 (`NameError: Task` —
+  missing model import in `tag_repo.tags_for_project`). Regression assertion
+  added to the backend suite.
+- Frontend: typing in modal inputs kept only the first character — the
+  `Modal` auto-focus effect re-ran on every re-render (unstable `onClose`
+  identity) and yanked focus back to the first field. The effect now runs only
+  on open; auto-focus targets the first form field instead of the close (X)
+  button.
+- Frontend: kanban drag-and-drop moved the wrong task — or silently failed
+  with “Nothing to move” on single-card columns. `useMoveTask` planned the
+  move twice: `onMutate` rewrote the cache optimistically and `mutationFn`
+  then re-planned against that mutated list, resolving `source.index` to a
+  different task. Planning now happens once, before any cache write
+  (regression tests for both symptoms added).
+- Frontend: board/project views no longer fetch with `NaN` project ids during
+  route transitions (queries disabled until the id is finite — stops
+  `422 /api/projects/NaN/tasks` noise from aborted navigations).
+
 ## [0.1.0] — 2026-12-04
 
 Initial delivery covering the full specification.

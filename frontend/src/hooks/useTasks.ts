@@ -107,10 +107,14 @@ export function useMoveTask() {
   return useMutation<Task, ApiError, MoveTaskVariables, { snapshot: Task[] }>({
     mutationKey: ["move-task"],
     mutationFn: async (variables) => {
+      // The cache is still pristine here (onMutate only snapshots + cancels):
+      // planning AFTER an optimistic rewrite would resolve source.index against
+      // already-moved tasks and PATCH the wrong task id.
       const current =
         queryClient.getQueryData<Task[]>(queryKeys.projectTasks(variables.projectId)) ?? [];
       const plan = planTaskMove(current, variables.source, variables.destination);
       if (!plan) throw new ApiError(0, "Nothing to move");
+      queryClient.setQueryData<Task[]>(queryKeys.projectTasks(variables.projectId), plan.tasks);
       return api.tasks.move(plan.taskId, {
         status: plan.status,
         position: plan.position,
@@ -120,8 +124,6 @@ export function useMoveTask() {
       const key = queryKeys.projectTasks(variables.projectId);
       await queryClient.cancelQueries({ queryKey: key });
       const snapshot = queryClient.getQueryData<Task[]>(key) ?? [];
-      const plan = planTaskMove(snapshot, variables.source, variables.destination);
-      if (plan) queryClient.setQueryData<Task[]>(key, plan.tasks);
       return { snapshot };
     },
     onError: (error, variables, context) => {

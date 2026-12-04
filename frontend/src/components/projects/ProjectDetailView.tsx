@@ -58,12 +58,13 @@ export function ProjectDetailView() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const projectId = Number(params.id);
+  const safeProjectId = Number.isFinite(projectId) ? projectId : null;
   const user = useAuthStore((state) => state.user);
 
-  const projectQuery = useProject(Number.isFinite(projectId) ? projectId : null);
+  const projectQuery = useProject(safeProjectId);
   const project = projectQuery.data;
   const role = effectiveProjectRole(project, user?.id);
-  const tasksQuery = useProjectTasks(projectId);
+  const tasksQuery = useProjectTasks(safeProjectId);
 
   const [tab, setTab] = useState<Tab>("tasks");
   const [taskModal, setTaskModal] = useState(false);

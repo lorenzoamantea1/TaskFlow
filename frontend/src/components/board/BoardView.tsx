@@ -33,11 +33,12 @@ import { cn } from "@/utils/cn";
 export function BoardView() {
   const params = useParams<{ id: string }>();
   const projectId = Number(params.id);
+  const safeProjectId = Number.isFinite(projectId) ? projectId : null;
   const user = useAuthStore((state) => state.user);
 
-  const projectQuery = useProject(Number.isFinite(projectId) ? projectId : null);
-  const tasksQuery = useProjectTasks(projectId);
-  const tagsQuery = useProjectTags(projectId);
+  const projectQuery = useProject(safeProjectId);
+  const tasksQuery = useProjectTasks(safeProjectId);
+  const tagsQuery = useProjectTags(safeProjectId);
   const move = useMoveTask();
 
   const project = projectQuery.data;
