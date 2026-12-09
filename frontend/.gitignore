@@ -13,6 +13,16 @@
 # testing
 /coverage
 
+# playwright (e2e) artifacts
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+# defensive: local-only fallbacks some dev machines need (read-only home
+# caches); docs recommend keeping these outside the repo tree anyway
+/.ms-playwright/
+/.npm-cache/
+
 # next.js
 /.next/
 /out/

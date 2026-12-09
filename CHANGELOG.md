@@ -96,6 +96,40 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   `activity_logs.team_id`, index list), and the false "mentions parsed"
   comment claim removed.
 
+### Added (Batch 3 — quality & ops)
+
+- **Migration drift gate** (3.3): `scripts/check_migrations.sh` boots a
+  throwaway `postgres:16-alpine`, applies every migration, then runs
+  `alembic check` (empty-diff assertion, `compare_metadata` fallback) so a
+  model change without a migration fails CI; wired as the `migration-drift`
+  job in `ci.yml`.
+- **Browser E2E suite** (3.4): `frontend/e2e/` — 7 Playwright specs driving
+  the real UI against the live compose stack: golden path with mouse-drag
+  kanban move + reload persistence, task-delete redirect (the 1.2 dead end),
+  two-context realtime WS updates, 401→silent-refresh and dead-session→login
+  redirect, auth redirects. Specs self-provision (unique users/projects) and
+  self-pace against the auth rate limit; wired as the `e2e` CI job.
+- **Frontend unit test expansion** (3.5): `useWebSocket` hook (13 tests:
+  connect/reconnect/backoff, event dispatch, auth integration), RBAC utils
+  (93), `BoardView` drag-drop seam (13 — captures the real `onDragEnd` via a
+  mocked `DragDropContext` and drives synthetic `DropResult`s through
+  `planTaskMoveByIds`), file utils (50). Suite now 221 tests.
+- **Backup & restore scripts** (3.6): `scripts/backup.sh` (pg_dump -Fc via
+  `docker compose exec`, upload to the backend, `--out`/`--keep` retention,
+  cron-safe) and `scripts/restore.sh` (explicit dump path,
+  `pg_restore --clean --if-exists --no-owner`, optional `--uploads`,
+  type-confirmation, non-TTY refusal); cron/systemd-timer recipes and a
+  verified scratch-DB restore drill documented in `docs/DEPLOYMENT.md`.
+
+### Changed (Batch 3 — quality & ops)
+
+- **Deploy hardening** (3.7): `deploy.sh` fails loudly on a failed
+  `git pull`, smoke-tests `/api/health` after `docker compose up`,
+  `--smoke` runs the full §14 scenario, `--backup` takes a pre-deploy dump.
+- **ESLint ignores Playwright artifacts** (`test-results/`,
+  `playwright-report/`, `blob-report/`, `.ms-playwright/`) so a local browser
+  dir can never pollute the lint gate.
+
 ## [0.4.0] — 2026-12-09
 
 UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).

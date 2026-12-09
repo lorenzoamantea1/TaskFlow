@@ -1,11 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BoardView } from "./BoardView";
+import { KANBAN_COLUMNS, planTaskMoveByIds, type MoveTarget } from "@/utils/kanban";
 import type { Project, Task } from "@/types/api";
 
+/** The subset of the library's DropResult that BoardView's onDragEnd reads. */
+interface DragEndLike {
+  source: { droppableId: string; index: number };
+  destination: { droppableId: string; index: number } | null;
+}
+
 // Fixtures must exist before the vi.mock factories run (hoisting), hence hoisted.
-const { projectFixture, taskFixtures, mutateMock } = vi.hoisted(() => {
+const { projectFixture, taskFixtures, mutateMock, dndCapture } = vi.hoisted(() => {
   const projectFixture: Project = {
     id: 1,
     name: "Board Test Project",
@@ -19,11 +27,14 @@ const { projectFixture, taskFixtures, mutateMock } = vi.hoisted(() => {
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
     progress: 0,
-    task_count: 2,
+    task_count: 4,
     completed_task_count: 0,
-    members: [{ user_id: 9, username: "bob", role: "owner", avatar_url: null }],
+    members: [
+      { user_id: 9, username: "bob", role: "owner", avatar_url: null },
+      { user_id: 8, username: "alice", role: "member", avatar_url: null },
+    ],
   };
-  const task = (id: number, title: string): Task => ({
+  const task = (id: number, title: string, overrides: Partial<Task> = {}): Task => ({
     id,
     project_id: 1,
     title,
@@ -40,11 +51,34 @@ const { projectFixture, taskFixtures, mutateMock } = vi.hoisted(() => {
     completed_at: null,
     comment_count: 0,
     attachment_count: 0,
+    ...overrides,
   });
   return {
     projectFixture,
-    taskFixtures: [task(10, "First card"), task(11, "Second card")],
+    taskFixtures: [
+      task(10, "First card"),
+      task(11, "Second card"),
+      task(12, "Ship API docs", {
+        priority: "high",
+        assigned_user_id: 8,
+        assignee: { id: 8, username: "alice", avatar_url: null },
+        tags: ["docs"],
+        due_date: "2000-01-01", // far past the due date → overdue while open
+      }),
+      task(13, "Refine billing page", {
+        status: "in_progress",
+        priority: "low",
+        assigned_user_id: null,
+        assignee: null,
+        tags: ["ui"],
+      }),
+    ],
     mutateMock: vi.fn(),
+    // Seam capture for the mocked-dnd describe (see its header comment).
+    dndCapture: {
+      onDragEnd: null as null | ((result: DragEndLike) => void),
+      withPlaceholder: false,
+    },
   };
 });
 
@@ -60,7 +94,16 @@ vi.mock("@/hooks/useProjects", () => ({
     refetch: vi.fn(),
     isFetching: false,
   }),
-  useProjectTags: () => ({ data: { items: [] }, isLoading: false, isError: false }),
+  useProjectTags: () => ({
+    data: {
+      items: [
+        { id: 1, name: "docs" },
+        { id: 2, name: "ui" },
+      ],
+    },
+    isLoading: false,
+    isError: false,
+  }),
 }));
 vi.mock("@/hooks/useTasks", () => ({
   useProjectTasks: () => ({
@@ -120,5 +163,361 @@ describe("BoardView keyboard drag", () => {
     expect(
       second.container.querySelector("p.mb-4"),
     ).toBeNull();
+  });
+});
+
+describe("BoardView toolbar filters", () => {
+  beforeEach(() => {
+    mutateMock.mockClear();
+    sessionStorage.clear();
+  });
+
+  it("search text narrows the rendered cards and the mono counter", async () => {
+    const user = userEvent.setup();
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+
+    expect(screen.getByText(/4 \/ 4 tasks/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Search tasks"), "api");
+    expect(screen.getByTestId("task-card-12")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-card-10")).toBeNull();
+    expect(screen.queryByTestId("task-card-11")).toBeNull();
+    expect(screen.queryByTestId("task-card-13")).toBeNull();
+    expect(screen.getByText(/1 \/ 4 tasks/)).toBeInTheDocument();
+
+    // Clearing the query restores the full board.
+    const search = screen.getByLabelText("Search tasks");
+    await user.clear(search);
+    expect(search).toHaveValue("");
+    expect(screen.getByTestId("task-card-10")).toBeInTheDocument();
+    expect(screen.getByTestId("task-card-13")).toBeInTheDocument();
+    expect(screen.getByText(/4 \/ 4 tasks/)).toBeInTheDocument();
+  });
+
+  it("priority select filters to the chosen level", async () => {
+    const user = userEvent.setup();
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+
+    await user.selectOptions(screen.getByLabelText("Filter by priority"), "high");
+    expect(screen.getByTestId("task-card-12")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-card-10")).toBeNull();
+    expect(screen.queryByTestId("task-card-13")).toBeNull();
+    expect(screen.getByText(/1 \/ 4 tasks/)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by priority"), "medium");
+    expect(screen.getByTestId("task-card-10")).toBeInTheDocument();
+    expect(screen.getByTestId("task-card-11")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-card-12")).toBeNull();
+    expect(screen.getByText(/2 \/ 4 tasks/)).toBeInTheDocument();
+  });
+
+  it("assignee select filters by member and by unassigned", async () => {
+    const user = userEvent.setup();
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+
+    const select = screen.getByLabelText("Filter by assignee");
+    await user.selectOptions(select, "8"); // alice
+    expect(screen.getByTestId("task-card-12")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-card-10")).toBeNull();
+    expect(screen.getByText(/1 \/ 4 tasks/)).toBeInTheDocument();
+
+    await user.selectOptions(select, "none");
+    expect(screen.getByTestId("task-card-13")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-card-12")).toBeNull();
+    expect(screen.getByText(/1 \/ 4 tasks/)).toBeInTheDocument();
+  });
+
+  it("tag select filters by tag", async () => {
+    const user = userEvent.setup();
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+
+    await user.selectOptions(screen.getByLabelText("Filter by tag"), "docs");
+    expect(screen.getByTestId("task-card-12")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-card-13")).toBeNull();
+    expect(screen.getByText(/1 \/ 4 tasks/)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by tag"), "ui");
+    expect(screen.getByTestId("task-card-13")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-card-12")).toBeNull();
+  });
+
+  it("Overdue only toggle keeps just the overdue card and reports pressed state", async () => {
+    const user = userEvent.setup();
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+
+    const toggle = screen.getByRole("button", { name: "Overdue only" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("task-card-12")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-card-10")).toBeNull();
+    expect(screen.queryByTestId("task-card-11")).toBeNull();
+    expect(screen.queryByTestId("task-card-13")).toBeNull();
+    expect(screen.getByText(/1 \/ 4 tasks/)).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("task-card-10")).toBeInTheDocument();
+    expect(screen.getByText(/4 \/ 4 tasks/)).toBeInTheDocument();
+  });
+
+  it("Clear appears only while a filter is active and resets everything", async () => {
+    const user = userEvent.setup();
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+
+    await user.type(screen.getByLabelText("Search tasks"), "zzz-no-match");
+    await user.click(screen.getByRole("button", { name: "Overdue only" }));
+    expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+    expect(screen.queryByTestId(/^task-card-/)).toBeNull();
+    expect(screen.getByText(/0 \/ 4 tasks/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByLabelText("Search tasks")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Overdue only" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    expect(screen.getByTestId("task-card-10")).toBeInTheDocument();
+    expect(screen.getByText(/4 \/ 4 tasks/)).toBeInTheDocument();
+  });
+
+  it("empty columns explain themselves, per filter state", async () => {
+    const user = userEvent.setup();
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+
+    // Untouched board: backlog / in_review / completed are empty → "No tasks".
+    expect(screen.getAllByText("No tasks")).toHaveLength(3);
+    expect(screen.queryByText("No matches")).toBeNull();
+
+    // Any active filter switches every empty column to "No matches"; the todo
+    // column keeps its single match, so four columns are empty.
+    await user.type(screen.getByLabelText("Search tasks"), "api");
+    expect(screen.queryByText("No tasks")).toBeNull();
+    expect(screen.getAllByText("No matches")).toHaveLength(4);
+  });
+});
+
+/* -------------------------------------------------------------------------
+ * Why this describe mounts BoardView against a MOCKED @hello-pangea/dnd
+ * -------------------------------------------------------------------------
+ * The library's drag machinery is layout-driven: pointer drags need real
+ * hit-test coordinates and the keyboard sensor resolves destinations from
+ * measured column geometry. jsdom reports zero-sized, unpositioned boxes for
+ * everything, so the library never even enters a dragging state here —
+ * empirically verified: Space/arrow/Space on the drag handle (see the guard
+ * test above) runs without crashing but never lifts the card, and no
+ * `.drop-slot` placeholder renders at rest, after Space, after the arrows or
+ * after the second Space. Real-browser keyboard DnD is proven separately by
+ * the CDP probe in ui-review/kbd-dnd.mjs (Phase 3 note).
+ *
+ * The library-level drop therefore cannot COMMIT in jsdom, and synthesising
+ * pointer events would only exercise the library, not TaskFlow. The genuine
+ * seam that exists WITHOUT production refactors: BoardView hands its
+ * `onDragEnd` handler to <DragDropContext>. Replacing the module with a
+ * passthrough that captures that prop lets us drive the REAL handler with a
+ * synthetic DropResult — exactly the object the library passes on a completed
+ * drop — and assert both:
+ *   1. the id-based MoveTarget BoardView computes (the filter-safe drop
+ *      resolution), and
+ *   2. the PATCH variables useMoveTask will send, by running the captured
+ *      target through planTaskMoveByIds — the same helper its mutationFn
+ *      calls against the board cache.
+ *
+ * The static import above stays bound to the REAL library for the keyboard
+ * tests, so the seam resets the module registry and imports an isolated copy
+ * (vi.doMock + vi.resetModules + dynamic import).
+ * ------------------------------------------------------------------------- */
+
+async function mountWithMockedDnd(options: { withPlaceholder?: boolean } = {}) {
+  vi.resetModules();
+  dndCapture.onDragEnd = null;
+  dndCapture.withPlaceholder = options.withPlaceholder ?? false;
+  vi.doMock("@hello-pangea/dnd", async () => {
+    const React = await import("react");
+    const { createElement, Fragment } = React;
+
+    const DragDropContext = (props: {
+      onDragEnd: (result: DragEndLike) => void;
+      children?: ReactNode;
+    }) => {
+      dndCapture.onDragEnd = props.onDragEnd;
+      return createElement(Fragment, null, props.children);
+    };
+
+    const Droppable = (props: {
+      droppableId: string;
+      children: (
+        provided: {
+          innerRef: (element: Element | null) => void;
+          droppableProps: Record<string, unknown>;
+          placeholder: ReactNode;
+        },
+        snapshot: { isDraggingOver: boolean },
+      ) => ReactNode;
+    }) =>
+      props.children(
+        {
+          innerRef: () => {},
+          droppableProps: {},
+          // The library only supplies a non-null placeholder while a drag is
+          // in flight; the flag lets the placeholder test feed it that
+          // contract so BoardView's cloneElement styling path runs.
+          placeholder: dndCapture.withPlaceholder
+            ? createElement("div", { "data-testid": "library-placeholder" })
+            : null,
+        },
+        { isDraggingOver: false },
+      );
+
+    const Draggable = (props: {
+      draggableId: string;
+      index: number;
+      isDragDisabled?: boolean;
+      children: (
+        provided: {
+          innerRef: (element: Element | null) => void;
+          draggableProps: Record<string, unknown>;
+          dragHandleProps: Record<string, unknown>;
+        },
+        snapshot: { isDragging: boolean },
+      ) => ReactNode;
+    }) =>
+      props.children(
+        { innerRef: () => {}, draggableProps: {}, dragHandleProps: {} },
+        { isDragging: false },
+      );
+
+    return { DragDropContext, Draggable, Droppable };
+  });
+
+  const React = await import("react");
+  const rtl = await import("@testing-library/react");
+  const { BoardView: IsolatedBoardView } = await import("./BoardView");
+  return { React, rtl, IsolatedBoardView };
+}
+
+describe("BoardView drop handler (mocked-dnd seam)", () => {
+  beforeEach(() => {
+    mutateMock.mockClear();
+    sessionStorage.clear();
+  });
+
+  it("resolves a cross-column drop to neighbour ids and the expected PATCH variables", async () => {
+    const { React, rtl, IsolatedBoardView } = await mountWithMockedDnd();
+    rtl.render(React.createElement(IsolatedBoardView));
+    expect(rtl.screen.getAllByTestId(/^task-card-/)).toHaveLength(4);
+
+    const onDragEnd = dndCapture.onDragEnd!;
+    // Drag "Ship API docs" (todo, visible index 2) below the only In
+    // Progress card (destination index 1 = bottom of that column).
+    rtl.act(() => {
+      onDragEnd({
+        source: { droppableId: "todo", index: 2 },
+        destination: { droppableId: "in_progress", index: 1 },
+      });
+    });
+
+    expect(mutateMock).toHaveBeenCalledTimes(1);
+    const variables = mutateMock.mock.calls[0][0] as {
+      projectId: number;
+      target: MoveTarget;
+    };
+    expect(variables).toEqual({
+      projectId: 1,
+      target: { taskId: 12, status: "in_progress", beforeId: 13, afterId: null },
+    });
+
+    // The boundary useMoveTask crosses: planTaskMoveByIds turns the id-based
+    // target into the PATCH /api/tasks/{id}/move variables {status, position}.
+    const plan = planTaskMoveByIds(taskFixtures, variables.target);
+    expect(plan).not.toBeNull();
+    expect(plan!.taskId).toBe(12);
+    expect({ status: plan!.status, position: plan!.position }).toEqual({
+      status: "in_progress",
+      position: 13100, // 100 below the existing In Progress card (13000)
+    });
+    expect(plan!.tasks.find((task) => task.id === 12)?.status).toBe("in_progress");
+    rtl.cleanup();
+  });
+
+  it("resolves a same-column reorder to neighbour ids and the expected PATCH variables", async () => {
+    const { React, rtl, IsolatedBoardView } = await mountWithMockedDnd();
+    rtl.render(React.createElement(IsolatedBoardView));
+
+    const onDragEnd = dndCapture.onDragEnd!;
+    // Drag "Second card" (todo, visible index 1) above "First card".
+    rtl.act(() => {
+      onDragEnd({
+        source: { droppableId: "todo", index: 1 },
+        destination: { droppableId: "todo", index: 0 },
+      });
+    });
+
+    expect(mutateMock).toHaveBeenCalledTimes(1);
+    const variables = mutateMock.mock.calls[0][0] as {
+      projectId: number;
+      target: MoveTarget;
+    };
+    // Same-column drops exclude the dragged card from the neighbour list.
+    expect(variables.target).toEqual({
+      taskId: 11,
+      status: "todo",
+      beforeId: null,
+      afterId: 10,
+    });
+
+    const plan = planTaskMoveByIds(taskFixtures, variables.target);
+    expect(plan).not.toBeNull();
+    expect({ status: plan!.status, position: plan!.position }).toEqual({
+      status: "todo",
+      position: 9900, // 100 above the card that now sits below the drop point
+    });
+    rtl.cleanup();
+  });
+
+  it("ignores no-op drops and drops outside any droppable", async () => {
+    const { React, rtl, IsolatedBoardView } = await mountWithMockedDnd();
+    rtl.render(React.createElement(IsolatedBoardView));
+
+    const onDragEnd = dndCapture.onDragEnd!;
+    rtl.act(() => {
+      onDragEnd({
+        source: { droppableId: "todo", index: 0 },
+        destination: { droppableId: "todo", index: 0 },
+      });
+    });
+    rtl.act(() => {
+      onDragEnd({ source: { droppableId: "todo", index: 0 }, destination: null });
+    });
+    expect(mutateMock).not.toHaveBeenCalled();
+    rtl.cleanup();
+  });
+
+  it("clones the library drop-slot placeholder with the accent class", async () => {
+    const { React, rtl, IsolatedBoardView } = await mountWithMockedDnd({
+      withPlaceholder: true,
+    });
+    rtl.render(React.createElement(IsolatedBoardView));
+
+    // One placeholder per column, each cloned with the .drop-slot accent line
+    // (BoardView's cloneElement branch; the real library supplies it mid-drag,
+    // which jsdom cannot produce — see the header comment above).
+    const slots = rtl.screen.getAllByTestId("library-placeholder");
+    expect(slots).toHaveLength(KANBAN_COLUMNS.length);
+    for (const slot of slots) {
+      expect(slot).toHaveClass("drop-slot");
+    }
+    rtl.cleanup();
   });
 });

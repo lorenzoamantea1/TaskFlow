@@ -53,7 +53,9 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
    events published by its own process unless you add a Redis pub/sub relay.
    Keep one WS worker (or add sticky routing + the relay) for guaranteed
    fan-out.
-9. **Backups**: `pg_dump` on a schedule; snapshot the `uploads` volume.
+9. **Backups**: run `scripts/backup.sh` on a schedule (see
+   [Backups & restore](#backups--restore) below); `./deploy.sh --backup`
+   takes a backup before every deploy.
 10. **Health**: `GET /api/health` → `{"ok":true}` and probes the database
    (`SELECT 1`; 503 when Postgres is unreachable, so orchestrators stop
    routing traffic before the API 500s). Redis is deliberately not probed —
@@ -97,6 +99,106 @@ for real users (only `DEBUG=true` exposes tokens, and that must stay off).
   `https`/`wss`. Otherwise tailnet WireGuard already encrypts transport —
   plain `http://<tailscale-ip>:3000` is fine inside the tailnet.
 
+## Backups & restore
+
+`scripts/backup.sh` produces two artifacts per run into a configurable
+directory (default `./backups`, override with `--out DIR` or `$BACKUP_DIR`):
+
+1. `taskflow-<timestamp>.dump` — `pg_dump -Fc` of the compose `postgres`
+   service, run via `docker compose exec` (loopback-safe: no DB port needs
+   to be reachable; the dump is verified with `pg_restore --list` before
+   the run is considered complete), and
+2. `taskflow-<timestamp>-uploads.tar.gz` — tar of the `uploads` volume
+   contents (attachments), taken from inside the backend container.
+
+Retention/rotation: only the newest **`--keep N`** generations (default 7,
+or `$KEEP`) are kept; older dump+tar pairs are deleted automatically, so the
+script is safe to run unattended from cron.
+
+`scripts/restore.sh <dump> [--uploads <tar>] [--yes]` restores a dump with
+`pg_restore --clean --if-exists` (**destructive** — it replaces the current
+database) and optionally extracts the uploads tar over `/data/uploads`. It
+refuses to run without an explicit dump path and, without `--yes`, requires
+an interactive confirmation (it will not proceed from a non-TTY stdin, so a
+mis-scheduled cron job cannot silently wipe data).
+
+### Scheduling — cron
+
+```cron
+# /etc/cron.d/taskflow-backup  (adjust path; run as a user in the docker group)
+MAILTO=ops@example.com
+30 2 * * *  deploy  cd /opt/TaskFlow && BACKUP_DIR=/var/backups/taskflow ./scripts/backup.sh >> /var/log/taskflow-backup.log 2>&1
+```
+
+Point `BACKUP_DIR` at a disk **separate from the Docker host's data disk**
+(or rsync/copy the artifacts off-box afterwards) — a backup on the same
+failing disk is not a backup.
+
+### Scheduling — systemd timer
+
+`/etc/systemd/system/taskflow-backup.service`:
+
+```ini
+[Unit]
+Description=TaskFlow backup (pg_dump + uploads tar)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/TaskFlow
+Environment=BACKUP_DIR=/var/backups/taskflow
+ExecStart=/opt/TaskFlow/scripts/backup.sh
+```
+
+`/etc/systemd/system/taskflow-backup.timer`:
+
+```ini
+[Unit]
+Description=Nightly TaskFlow backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Then `systemctl daemon-reload && systemctl enable --now taskflow-backup.timer`.
+`Persistent=true` catches up a missed run after downtime.
+
+### Retention guidance
+
+- **Default 7 generations** suits a daily job (one week of history). For a
+  nightly cron keep 7–14; for hourly runs (higher change rate) keep 24–48.
+- Keep at least one generation **older than your longest realistic outage**
+  and consider a weekly/monthly copy kept for 30+ days (rotation only prunes
+  within `BACKUP_DIR`; copy the artifact you want to keep long-term
+  elsewhere before it ages out).
+- `./deploy.sh --backup` snapshots before every deploy — cheap insurance
+  against a bad release.
+
+### Restore drills
+
+A backup you have never restored is a rumor. **Drill the restore
+quarterly.** Never drill against the live database — restore into a scratch
+database on the same Postgres container (loopback-safe, no extra stack):
+
+```bash
+DUMP=/var/backups/taskflow/taskflow-<timestamp>.dump
+docker compose exec postgres createdb -U taskflow taskflow_drill
+docker compose exec -T postgres pg_restore -U taskflow -d taskflow_drill \
+    --no-owner < "$DUMP"
+# sanity-check the scratch DB, then clean up:
+docker compose exec postgres psql -U taskflow -d taskflow_drill -c '\dt'
+docker compose exec postgres dropdb  -U taskflow taskflow_drill
+```
+
+Also verify the uploads tar (`tar -tf <tar> | head`) and, on a staging host
+if you have one, a full `scripts/restore.sh <dump> --uploads <tar> --yes`
+followed by `curl -s http://localhost:8000/api/health` and a spot-check of
+known rows/attachments. Record the date and duration of each drill; if a
+drill fails, the backup strategy is not done.
+
 ## Scaling notes
 
 - Analytics endpoints compute aggregates in Python over scoped project sets —
@@ -109,5 +211,10 @@ for real users (only `DEBUG=true` exposes tokens, and that must stay off).
 ## Roll-back
 
 Images are immutable tags per build; roll back by redeploying the previous tag.
-Migrations are forward-only; keep a `pg_dump` before applying releases that
-alter schema.
+Migrations are forward-only; keep a backup (`scripts/backup.sh`, or
+`./deploy.sh --backup` which does it automatically before every deploy)
+before applying releases that alter schema, and restore with
+`scripts/restore.sh` if a release has to be walked back (see
+[Backups & restore](#backups--restore)). After a deploy, `./deploy.sh`
+always smoke-checks `/api/health`; add `--smoke` to also run the full
+end-to-end scenario against the deployed stack.

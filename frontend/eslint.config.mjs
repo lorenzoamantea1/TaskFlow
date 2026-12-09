@@ -13,6 +13,12 @@ const eslintConfig = defineConfig([
     "build/**",
     "coverage/**",
     "next-env.d.ts",
+    // Playwright (e2e) artifacts — can appear in-tree on dev machines with
+    // read-only home caches (docs/TESTING.md §3.1).
+    "test-results/**",
+    "playwright-report/**",
+    "blob-report/**",
+    ".ms-playwright/**",
   ]),
 ]);
 

@@ -26,6 +26,12 @@ backend/media/
 media/
 uploads/
 
+# local database backups (scripts/backup.sh)
+backups/
+
+# local tool caches (never commit)
+.uv-cache/
+
 # playwright
 test-results/
 playwright-report/

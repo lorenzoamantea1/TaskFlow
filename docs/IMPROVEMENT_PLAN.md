@@ -478,4 +478,16 @@ detail). Items are NOT struck out here; this log is the resume point.
   error/empty states, §5.4 confirmations on destructive paths, §5.7 dead
   exports (`STATUS_BADGE`; `canViewProject` deferred to the §3.5 rbac test
   work) and §4.7a dynamic chart imports. Remaining Batch-4/5 perf and product
-  items untouched.
+  items untouched.- **2026-12-09 — Batch 3 complete** (3.3–3.7): migration drift gate
+  `scripts/check_migrations.sh` + `migration-drift` CI job (3.3); Playwright
+  browser E2E suite `frontend/e2e/` (7 specs: golden-path drag+persist,
+  task-delete redirect, two-context realtime, 401 refresh/dead-session,
+  auth redirects; self-pacing against the auth rate limit) + `e2e` CI job
+  (3.4); frontend unit test expansion — useWebSocket 13, rbac 93, BoardView
+  drag seam 13, files 50 (221 total) (3.5); `scripts/backup.sh` +
+  `scripts/restore.sh` with retention, cron recipe, verified scratch-DB
+  restore drill (3.6); `deploy.sh` loud pull failure, health smoke,
+  `--smoke`/`--backup` flags (3.7). Gates: pytest 107/107, ruff/mypy clean,
+  vitest 221/221, tsc + eslint green, E2E 7/7 against the live stack ×3.
+  All of `docs/IMPROVEMENT_PLAN.md` Batch 1–3 done; Batch 4 (performance)
+  and Batch 5 (polish) remain.

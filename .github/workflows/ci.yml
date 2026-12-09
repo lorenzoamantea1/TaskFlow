@@ -66,6 +66,58 @@ jobs:
       - name: Build backend + frontend images
         run: docker compose build
 
+  migration-drift:
+    name: Migration drift check (alembic check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Boots a throwaway postgres:16, applies every migration, then asserts
+      # the models produce an empty diff against the migrated schema
+      # (scripts/check_migrations.sh; docs/TESTING.md §4.1).
+      - name: Run drift check
+        run: ./scripts/check_migrations.sh
+
+  e2e:
+    name: Browser E2E (Playwright)
+    runs-on: ubuntu-latest
+    env:
+      # CI-only placeholders; compose requires them to exist (fail-fast).
+      SECRET_KEY: ci-only-secret-key-not-for-production-use
+      POSTGRES_PASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Build + start stack (waits on healthchecks)
+        run: docker compose up -d --wait
+      - name: Wait for API health
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/api/health; then
+              echo
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::backend never became healthy"
+          docker compose logs backend
+          exit 1
+      - name: Run E2E suite
+        run: npm run test:e2e
+        working-directory: frontend
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v
+
   scenario-smoke:
     name: Compose stack + §14 scenario
     runs-on: ubuntu-latest
