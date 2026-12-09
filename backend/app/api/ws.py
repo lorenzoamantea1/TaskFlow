@@ -71,7 +71,7 @@ async def websocket_endpoint(
                 message = await asyncio.wait_for(
                     ws.receive_json(), timeout=SCOPE_REFRESH_SECONDS
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass  # silent client — fall through to the refresh/expiry check
             except WebSocketDisconnect:
                 break

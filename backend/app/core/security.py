@@ -6,7 +6,7 @@ import hashlib
 import secrets
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt  # noqa: F401  (used in _create_token/decode_token)
@@ -25,7 +25,7 @@ class TokenError(Exception):
 
 def utcnow() -> datetime:
     """Naive UTC now (portable across SQLite/Postgres)."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def hash_password(password: str) -> str:
@@ -42,7 +42,7 @@ def verify_password(password: str, hashed: str) -> bool:
 def _create_token(
     user_id: int, token_type: str, ttl: timedelta, epoch: int | None = None
 ) -> tuple[str, str, datetime]:
-    now_aware = datetime.now(timezone.utc)
+    now_aware = datetime.now(UTC)
     exp_aware = now_aware + ttl
     jti = uuid.uuid4().hex
     payload = {

@@ -32,4 +32,9 @@ async def get_activity(
         db, accessible, project_id, limit, team_ids=team_ids, viewer_id=user.id
     )
     actors = await activity_repo.actors_for(db, logs)
-    return {"items": [activity_out(a, actors.get(a.user_id)) for a in logs]}
+    return {
+        "items": [
+            activity_out(a, actors.get(a.user_id) if a.user_id is not None else None)
+            for a in logs
+        ]
+    }

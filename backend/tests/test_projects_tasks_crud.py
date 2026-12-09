@@ -158,7 +158,7 @@ async def test_task_move_rejects_non_finite_positions(client):
         resp = await client.request(
             "PATCH",
             f"/api/tasks/{task['id']}/move",
-            content='{"status": "in_progress", "position": %s}' % literal,
+            content=f'{{"status": "in_progress", "position": {literal}}}',
             headers={**owner["headers"], "Content-Type": "application/json"},
         )
         assert resp.status_code == 422, (literal, resp.text)

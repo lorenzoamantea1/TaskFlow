@@ -2,11 +2,20 @@
 
 Three complementary layers, all runnable from a clean checkout.
 
-## 1 · Backend — pytest (55 tests)
+## 1 · Backend — pytest (56 tests)
 
 ```bash
 cd backend && .venv/bin/python -m pytest tests/ -q
+# quality gates (also run in CI):
+.venv/bin/ruff check app/ tests/ migrations/    # lint
+.venv/bin/mypy app/                              # types
+.venv/bin/python -m pytest tests/ -q --cov=app  # tests + coverage
 ```
+
+Dev tooling (`ruff`, `mypy`, `pytest-cov`) is pinned in
+`requirements-dev.txt`; config lives in `backend/pyproject.toml`. Ruff's
+selection deliberately ignores `B008` (the FastAPI `Depends()` default-argument
+idiom).
 
 - **No services required**: each test gets a fresh in-memory SQLite
   (StaticPool) with the real SQLAlchemy models, injected by overriding the
@@ -25,11 +34,13 @@ cd backend && .venv/bin/python -m pytest tests/ -q
   password limit, null-on-update 422s, LIKE wildcard escaping, reset
   session revocation, and activity-feed visibility gating.
 
-## 2 · Frontend — vitest (42 tests)
+## 2 · Frontend — vitest (59 tests)
 
 ```bash
 cd frontend && npm run test          # single run
 npm run test:watch
+npm run typecheck                    # tsc --noEmit
+npm run coverage                     # vitest run --coverage (v8 provider)
 # memory-constrained machines (fork workers can time out):
 npx vitest run --maxWorkers=2
 ```
@@ -60,6 +71,17 @@ Register → verify → projects/members → tasks with tags → Kanban drag mov
 → comments & mentions → notification fan-out → **two concurrent WebSocket
 sessions** observing the same board live → attachments → analytics → RBAC
 negative checks → password recovery → ordering persistence.
+
+## 4 · CI — `.github/workflows/ci.yml`
+
+Four jobs mirror the commands above plus the documented Docker stack:
+**backend** (ruff + mypy + pytest with coverage), **frontend** (eslint +
+`tsc --noEmit` + vitest), **docker-build** (`docker compose build` for both
+images), and **scenario-smoke** (boots the compose stack with `DEBUG=true`,
+waits on `/api/health`, then runs `scripts/scenario.py` — the §14 acceptance
+scenario; `DEBUG=true` is deliberate there because the debug-token flows are
+otherwise unreachable without an SMTP server). No extra secrets or services:
+every step is a command that runs locally.
 
 ## Known intentional behaviours asserted by tests
 

@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import time
 
-from starlette.requests import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import settings
@@ -93,7 +92,7 @@ class RateLimitMiddleware:
             key = _user_from_headers(scope) or f"ip:{_client_ip(scope)}"
             limit = settings.RATE_LIMIT_WRITE_PER_MIN
 
-        if bucket is not None:
+        if bucket is not None and key is not None:
             allowed = await _hit(bucket, key, limit)
             if not allowed:
                 body = json.dumps({"detail": "Rate limit exceeded, try again later"}).encode()

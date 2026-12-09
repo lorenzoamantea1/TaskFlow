@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any, cast
 
-from sqlalchemy import String, case, func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Attachment, Comment, Tag, Task, TaskTag, User
@@ -99,7 +100,7 @@ async def list_tasks_paginated(
     base = _apply_filters(base, filters)
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
 
-    col = SORT_COLUMNS.get(sort, Task.created_at)
+    col: Any = SORT_COLUMNS.get(sort, Task.created_at)
     if sort == "priority":
         col = PRIORITY_ORDER
     ordering = col.desc() if order == "desc" else col.asc()
@@ -127,12 +128,14 @@ async def attach_info_for(db: AsyncSession, tasks: list[Task]) -> tuple[dict[int
     rows = await db.execute(
         select(Comment.task_id, func.count(Comment.id)).where(Comment.task_id.in_(task_ids)).group_by(Comment.task_id)
     )
-    comment_counts = {int(r[0]): int(r[1]) for r in rows.all()}
+    count_pairs = cast("list[tuple[Any, Any]]", rows.tuples().all())
+    comment_counts = {int(a): int(b) for a, b in count_pairs}
 
     rows = await db.execute(
         select(Attachment.task_id, func.count(Attachment.id)).where(Attachment.task_id.in_(task_ids)).group_by(Attachment.task_id)
     )
-    attach_counts = {int(r[0]): int(r[1]) for r in rows.all()}
+    count_pairs = cast("list[tuple[Any, Any]]", rows.tuples().all())
+    attach_counts = {int(a): int(b) for a, b in count_pairs}
 
     rows = await db.execute(
         select(TaskTag.task_id, Tag.name)
@@ -140,7 +143,7 @@ async def attach_info_for(db: AsyncSession, tasks: list[Task]) -> tuple[dict[int
         .where(TaskTag.task_id.in_(task_ids))
         .order_by(Tag.name)
     )
-    for tid, name in rows.all():
+    for tid, name in cast("list[tuple[Any, Any]]", rows.tuples().all()):
         tag_map.setdefault(int(tid), []).append(str(name))
 
     return assignees, comment_counts, attach_counts, tag_map

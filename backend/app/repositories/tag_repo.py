@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Tag, Task, TaskTag
@@ -24,7 +24,7 @@ async def get_or_create_tags(db: AsyncSession, names: list[str]) -> list[Tag]:
 
 
 async def set_task_tags(db: AsyncSession, task_id: int, tags: list[Tag]) -> None:
-    await db.execute(TaskTag.__table__.delete().where(TaskTag.task_id == task_id))
+    await db.execute(delete(TaskTag).where(TaskTag.task_id == task_id))
     for tag in tags:
         db.add(TaskTag(task_id=task_id, tag_id=tag.id))
     await db.flush()

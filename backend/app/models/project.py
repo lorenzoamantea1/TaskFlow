@@ -1,9 +1,15 @@
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Date, DateTime, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, utcnow
+
+if TYPE_CHECKING:
+    from app.models.task import Task
+    from app.models.team import Team
+    from app.models.user import User
 
 
 class Project(Base, TimestampMixin):
@@ -28,12 +34,12 @@ class Project(Base, TimestampMixin):
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
 
-    owner: Mapped["User"] = relationship("User", back_populates="owned_projects")  # noqa: F821
-    team: Mapped["Team | None"] = relationship("Team")  # noqa: F821
+    owner: Mapped["User"] = relationship("User", back_populates="owned_projects")
+    team: Mapped["Team | None"] = relationship("Team")
     members: Mapped[list["ProjectMember"]] = relationship(
         back_populates="project", cascade="all, delete-orphan", passive_deletes=True
     )
-    tasks: Mapped[list["Task"]] = relationship(  # noqa: F821
+    tasks: Mapped[list["Task"]] = relationship(
         back_populates="project", cascade="all, delete-orphan", passive_deletes=True
     )
 
@@ -56,4 +62,4 @@ class ProjectMember(Base):
     added_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
     project: Mapped[Project] = relationship(back_populates="members")
-    user: Mapped["User"] = relationship("User")  # noqa: F821
+    user: Mapped["User"] = relationship("User")

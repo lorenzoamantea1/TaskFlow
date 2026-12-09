@@ -5,7 +5,7 @@ Aggregations run in Python over scoped rows for SQLite/Postgres portability.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -59,7 +59,7 @@ def _is_overdue(t: Task, today: date) -> bool:
 async def _all_tasks(db: AsyncSession, pids: list[int]) -> list[Task]:
     if not pids:
         return []
-    return (await db.execute(select(Task).where(Task.project_id.in_(pids)))).scalars().all()
+    return list((await db.execute(select(Task).where(Task.project_id.in_(pids)))).scalars().all())
 
 
 async def overview(db: AsyncSession, user: User) -> dict[str, Any]:
@@ -81,25 +81,27 @@ async def overview(db: AsyncSession, user: User) -> dict[str, Any]:
     active = [t for t in tasks if t.status != "completed"]
     overdue = [t for t in tasks if _is_overdue(t, today)]
 
+    # Pair each task with its (already filtered non-null) due date so the
+    # comprehension type carries `date` instead of `date | None`.
+    dated_upcoming = [
+        (t, t.due_date)
+        for t in tasks
+        if t.status != "completed"
+        and t.due_date is not None
+        and today <= t.due_date <= today + timedelta(days=UPCOMING_WINDOW_DAYS)
+    ]
+    dated_upcoming.sort(key=lambda pair: pair[1])
     upcoming = [
         {
             "task_id": t.id,
             "title": t.title,
-            "due_date": t.due_date.isoformat(),
+            "due_date": due.isoformat(),
             "project_id": t.project_id,
             "project_name": name_by_pid.get(t.project_id, ""),
             "assignee": user_min(assignees.get(t.assigned_user_id)) if t.assigned_user_id else None,
         }
-        for t in sorted(
-            (
-                t for t in tasks
-                if t.status != "completed"
-                and t.due_date is not None
-                and today <= t.due_date <= today + timedelta(days=UPCOMING_WINDOW_DAYS)
-            ),
-            key=lambda t: t.due_date,
-        )
-    ][:10]
+        for t, due in dated_upcoming[:10]
+    ]
 
     logs = await activity_repo.list_activity(db, set(pids), None, 10)
     actors = await activity_repo.actors_for(db, logs)
@@ -114,7 +116,10 @@ async def overview(db: AsyncSession, user: User) -> dict[str, Any]:
         "completed_tasks": len(completed),
         "overdue_tasks": len(overdue),
         "upcoming_deadlines": upcoming,
-        "recent_activity": [activity_out(a, actors.get(a.user_id)) for a in logs],
+        "recent_activity": [
+            activity_out(a, actors.get(a.user_id) if a.user_id is not None else None)
+            for a in logs
+        ],
         "tasks_completed_last_7_days": completed_since(7),
         "tasks_completed_last_30_days": completed_since(30),
         "avg_completion_hours": _avg_hours(completed),
@@ -217,7 +222,7 @@ async def team_analytics(db: AsyncSession, user: User) -> dict[str, Any]:
     week_index = {ws: i for i, ws in enumerate(weeks)}
     per_user_week: dict[int, list[int]] = {u.id: [0] * len(weeks) for u in users}
 
-    members = []
+    members: list[dict[str, Any]] = []
     for u in users:
         ut = [t for t in assigned if t.assigned_user_id == u.id]
         completed = [t for t in ut if t.status == "completed"]

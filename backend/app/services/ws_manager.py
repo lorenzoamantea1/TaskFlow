@@ -67,7 +67,7 @@ class ConnectionManager:
         project_id = event.get("project_id")
         if project_id is None:
             return
-        for user_id, sockets in list(self._by_user.items()):
+        for _user_id, sockets in list(self._by_user.items()):
             for ws in list(sockets):
                 if project_id in self._projects.get(id(ws), set()):
                     await self._send(ws, event)

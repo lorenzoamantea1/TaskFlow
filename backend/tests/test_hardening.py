@@ -17,7 +17,7 @@ import time
 from datetime import date, timedelta
 
 import jwt
-import pytest
+from conftest import make_project, make_task, register_user
 from httpx import AsyncClient
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -25,8 +25,6 @@ from starlette.websockets import WebSocketDisconnect
 from app.core.config import settings
 from app.main import app
 from app.middleware import rate_limit
-from conftest import make_project, make_task, register_user
-
 
 # ---------------------------------------------------------------------------
 # team_id RBAC
@@ -336,7 +334,7 @@ async def test_password_reset_revokes_refresh_tokens(client: AsyncClient):
 
 
 async def test_password_reset_burns_sibling_tokens(client: AsyncClient):
-    alice = await register_user(client, "sib-alice@test.dev", username="sibalice")
+    await register_user(client, "sib-alice@test.dev", username="sibalice")
     first = (
         await client.post("/api/auth/forgot-password", json={"email": "sib-alice@test.dev"})
     ).json()["debug_token"]

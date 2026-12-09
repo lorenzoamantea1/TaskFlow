@@ -1,7 +1,12 @@
+from typing import TYPE_CHECKING
+
 from sqlalchemy import Boolean, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.project import Project
 
 
 class User(Base, TimestampMixin):
@@ -18,4 +23,4 @@ class User(Base, TimestampMixin):
     # token (stolen-session protection) without tracking individual JTIs.
     token_epoch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
-    owned_projects: Mapped[list["Project"]] = relationship(back_populates="owner")  # noqa: F821
+    owned_projects: Mapped[list["Project"]] = relationship(back_populates="owner")

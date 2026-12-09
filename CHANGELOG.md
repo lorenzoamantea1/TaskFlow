@@ -35,6 +35,19 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   session was cleared/changed mid-flight; `clear()` resets the single-flight
   slot.
 
+### Added
+
+- **CI pipeline** (3.1): `.github/workflows/ci.yml` with backend
+  (ruff + mypy + pytest with coverage), frontend (eslint + `tsc --noEmit` +
+  vitest), `docker compose build`, and a scenario-smoke job that boots the
+  compose stack with `DEBUG=true`, waits on `/api/health` and runs
+  `scripts/scenario.py`.
+- **Quality tooling** (3.2): backend `ruff` / `mypy` / `pytest-cov` pinned in
+  `requirements-dev.txt` with minimal config in `backend/pyproject.toml`
+  (mypy now passes at zero errors on `app/`; ruff selection ignores only
+  `B008`, the FastAPI `Depends()` idiom); frontend `npm run typecheck` and
+  `npm run coverage` (`@vitest/coverage-v8`).
+
 ### Changed
 
 - **Sample env ships `DEBUG=false`** (1.8) with a warning comment; the deploy

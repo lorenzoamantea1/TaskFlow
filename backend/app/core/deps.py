@@ -18,8 +18,10 @@ async def get_current_user(
         raise HTTPException(status_code=401, detail="Not authenticated")
     try:
         claims = decode_token(creds.credentials, ACCESS)
-    except TokenError:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    except TokenError as err:
+        raise HTTPException(
+            status_code=401, detail="Invalid or expired token"
+        ) from err
     user = await db.get(User, int(claims["sub"]))
     if user is None:
         raise HTTPException(status_code=401, detail="User no longer exists")

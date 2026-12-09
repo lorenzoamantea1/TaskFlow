@@ -1,9 +1,10 @@
 """Notification creation (with WS outbox event) and listing/marking helpers."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
+from typing import cast
 
-from sqlalchemy import func, select, update
+from sqlalchemy import CursorResult, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import utcnow
@@ -83,7 +84,8 @@ async def mark_all_read(db: AsyncSession, user_id: int) -> int:
         .values(is_read=True)
     )
     await db.flush()
-    return int(result.rowcount or 0)
+    # UPDATE statements produce a CursorResult (rowcount) at runtime.
+    return int(cast("CursorResult", result).rowcount or 0)
 
 
 # Types the lazy deadline scan can regenerate — deleting one of these must

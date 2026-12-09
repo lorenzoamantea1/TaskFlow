@@ -1,9 +1,16 @@
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.attachment import Attachment
+    from app.models.comment import Comment
+    from app.models.project import Project
+    from app.models.user import User
 
 
 class Task(Base, TimestampMixin):
@@ -33,11 +40,11 @@ class Task(Base, TimestampMixin):
     position: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    project: Mapped["Project"] = relationship(back_populates="tasks")  # noqa: F821
-    assignee: Mapped["User | None"] = relationship("User", foreign_keys=[assigned_user_id])  # noqa: F821
-    comments: Mapped[list["Comment"]] = relationship(  # noqa: F821
+    project: Mapped["Project"] = relationship(back_populates="tasks")
+    assignee: Mapped["User | None"] = relationship("User", foreign_keys=[assigned_user_id])
+    comments: Mapped[list["Comment"]] = relationship(
         back_populates="task", cascade="all, delete-orphan", passive_deletes=True
     )
-    attachments: Mapped[list["Attachment"]] = relationship(  # noqa: F821
+    attachments: Mapped[list["Attachment"]] = relationship(
         back_populates="task", cascade="all, delete-orphan", passive_deletes=True
     )

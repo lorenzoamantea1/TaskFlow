@@ -10,7 +10,13 @@ from app.models import User
 from app.repositories import project_repo, task_repo
 from app.schemas.builders import task_out
 from app.schemas.common import PRIORITIES, TASK_STATUSES, envelope, paginate_params
-from app.schemas.task import TaskAssignRequest, TaskCreate, TaskMoveRequest, TaskStatusRequest, TaskUpdate
+from app.schemas.task import (
+    TaskAssignRequest,
+    TaskCreate,
+    TaskMoveRequest,
+    TaskStatusRequest,
+    TaskUpdate,
+)
 from app.services import task_service
 from app.services.permissions import require_project_role
 
@@ -57,8 +63,11 @@ async def list_tasks(
     if assignee_id is not None and not assignee_none:
         try:
             assignee_val = int(assignee_id)
-        except ValueError:
-            raise HTTPException(status_code=422, detail="assignee_id must be an integer or 'none'")
+        except ValueError as err:
+            raise HTTPException(
+                status_code=422,
+                detail="assignee_id must be an integer or 'none'",
+            ) from err
 
     accessible = await project_repo.accessible_project_ids(db, user.id)
     if project_id is not None:

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import and_, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,7 +64,7 @@ async def list_activity(
     if project_id is not None:
         stmt = stmt.where(ActivityLog.project_id == project_id)
     elif project_ids is not None:
-        conditions = []
+        conditions: list[Any] = []
         if project_ids:
             conditions.append(ActivityLog.project_id.in_(project_ids))
         if team_ids:
@@ -81,7 +83,7 @@ async def list_activity(
 
 
 async def actors_for(db: AsyncSession, logs: list[ActivityLog]) -> dict[int, User]:
-    ids = {l.user_id for l in logs if l.user_id is not None}
+    ids = {log.user_id for log in logs if log.user_id is not None}
     if not ids:
         return {}
     rows = await db.execute(select(User).where(User.id.in_(ids)))

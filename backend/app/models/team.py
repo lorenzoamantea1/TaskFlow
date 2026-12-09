@@ -1,9 +1,13 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, Index
+from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, utcnow
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 
 class Team(Base):
@@ -16,7 +20,7 @@ class Team(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
-    owner: Mapped["User"] = relationship("User")  # noqa: F821
+    owner: Mapped["User"] = relationship("User")
     members: Mapped[list["TeamMember"]] = relationship(
         back_populates="team", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -40,4 +44,4 @@ class TeamMember(Base):
     joined_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
     team: Mapped[Team] = relationship(back_populates="members")
-    user: Mapped["User"] = relationship("User")  # noqa: F821
+    user: Mapped["User"] = relationship("User")

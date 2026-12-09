@@ -15,7 +15,18 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.api import activity, analytics, attachments, auth, comments, notifications, projects, tasks, teams, ws
+from app.api import (
+    activity,
+    analytics,
+    attachments,
+    auth,
+    comments,
+    notifications,
+    projects,
+    tasks,
+    teams,
+    ws,
+)
 from app.core.config import settings
 from app.core.database import engine, shutdown_outbox
 from app.core.log_sanitizing import install_log_scrubbing

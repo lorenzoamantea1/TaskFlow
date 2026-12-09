@@ -44,7 +44,7 @@ async def test_viewer_can_read_but_not_mutate(client):
 async def test_member_can_edit_but_not_manage_members_or_delete(client):
     owner = await register_user(client, "mm-owner@example.test")
     member = await register_user(client, "member@example.test")
-    outsider = await register_user(client, "outsider@example.test")
+    await register_user(client, "outsider@example.test")
     project = await make_project(client, owner["headers"])
     await add_member(client, owner["headers"], project["id"], "member@example.test")
 

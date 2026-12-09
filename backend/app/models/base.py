@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime
 from sqlalchemy.orm import DeclarativeBase, declared_attr, mapped_column
@@ -6,7 +6,7 @@ from sqlalchemy.orm import DeclarativeBase, declared_attr, mapped_column
 
 def utcnow() -> datetime:
     """Naive UTC now — stored consistently on SQLite and Postgres."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class Base(DeclarativeBase):

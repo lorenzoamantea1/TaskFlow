@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import after_commit, on_rollback
-from app.models import Attachment, Task, User
+from app.models import Attachment, User
 from app.repositories import activity_repo, task_repo
 from app.schemas.builders import attachment_out
 from app.services.permissions import get_project_role, has_role

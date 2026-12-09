@@ -455,6 +455,14 @@ detail). Items are NOT struck out here; this log is the resume point.
   `DEBUG=false` sample env + deploy checklist (1.8); doc drift incl.
   DATABASE.md regeneration (1.9). Gates: pytest 56/56, vitest 59/59, tsc,
   eslint green.
+- **2026-12-09 — 3.1 + 3.2 complete**: `.github/workflows/ci.yml` (backend
+  ruff+mypy+pytest+cov, frontend lint+typecheck+vitest, `docker compose
+  build`, compose-up + §14 scenario smoke); backend dev tooling (`ruff`,
+  `mypy`, `pytest-cov` pinned in `requirements-dev.txt`, config in
+  `backend/pyproject.toml`, mypy at zero errors on `app/`); frontend
+  `typecheck` + `coverage` scripts (`@vitest/coverage-v8`). Docs: TESTING.md
+  §1/§2/§4. Remaining CI-adjacent gap: 3.3 (migration drift check) is not in
+  the workflow yet.
 - **2026-12-09 — UI redesign Phases 1–4 complete** (see
   `docs/UI_REDESIGN_PLAN.md`): closes §5.5a/b/c/d (contrast tokens, inert
   drawer, drag focus + hint, table scopes + menu keys), §5.3 per-section

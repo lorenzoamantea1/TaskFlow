@@ -187,5 +187,8 @@ async def project_activity(
     )
     logs = list(rows.scalars().all())
     actors = await activity_repo.actors_for(db, logs)
-    items = [activity_out(a, actors.get(a.user_id)) for a in logs]
+    items = [
+        activity_out(a, actors.get(a.user_id) if a.user_id is not None else None)
+        for a in logs
+    ]
     return {"items": items, "total": int(total), "page": page, "page_size": page_size}

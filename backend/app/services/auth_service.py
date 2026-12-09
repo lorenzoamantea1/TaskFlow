@@ -100,8 +100,10 @@ async def login(db: AsyncSession, email: str, password: str) -> dict:
 async def refresh(db: AsyncSession, refresh_token: str) -> dict:
     try:
         claims = decode_token(refresh_token, REFRESH)
-    except TokenError:
-        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+    except TokenError as err:
+        raise HTTPException(
+            status_code=401, detail="Invalid or expired refresh token"
+        ) from err
     if await is_refresh_revoked(claims["jti"]):
         raise HTTPException(status_code=401, detail="Refresh token revoked")
     user = await db.get(User, int(claims["sub"]))
