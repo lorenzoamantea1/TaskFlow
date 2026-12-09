@@ -160,7 +160,7 @@ export function Topbar({
         type="button"
         onClick={onOpenMenu}
         aria-label="Open navigation"
-        className="btn btn-ghost h-8 w-8 p-0 lg:hidden"
+        className="btn btn-ghost h-10 w-10 p-0 lg:hidden"
       >
         <Icon icon={Menu} className="h-4 w-4" />
       </button>
@@ -185,7 +185,7 @@ export function Topbar({
         type="button"
         onClick={() => setMobileSearchOpen(true)}
         aria-label="Search tasks"
-        className="btn btn-ghost h-8 w-8 p-0 sm:hidden"
+        className="btn btn-ghost h-10 w-10 p-0 sm:hidden"
       >
         <Icon icon={Search} className="h-4 w-4" />
       </button>
@@ -215,7 +215,7 @@ export function Topbar({
           type="button"
           onClick={() => setTheme(nextTheme)}
           aria-label={`Switch to ${nextTheme} theme`}
-          className="btn btn-ghost h-8 w-8 p-0"
+          className="btn btn-ghost h-10 w-10 p-0 sm:h-8 sm:w-8"
         >
           <Icon icon={effectiveDark ? Sun : Moon} className="h-4 w-4" />
         </button>
@@ -223,7 +223,7 @@ export function Topbar({
         <Link
           href="/notifications"
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-          className="btn btn-ghost relative h-8 w-8 p-0"
+          className="btn btn-ghost relative h-10 w-10 p-0 sm:h-8 sm:w-8"
         >
           <Icon icon={Bell} className="h-4 w-4" />
           {unread > 0 && (
@@ -240,7 +240,7 @@ export function Topbar({
             onClick={() => setMenuOpen((current) => !current)}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            className="btn btn-ghost h-8 w-8 rounded-full p-0"
+            className="btn btn-ghost h-10 w-10 rounded-full p-0 sm:h-8 sm:w-8"
           >
             <Avatar
               name={user?.username}

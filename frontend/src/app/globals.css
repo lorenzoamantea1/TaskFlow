@@ -275,60 +275,6 @@
   color-scheme: dark;
 }
 
-/*
- * DEPRECATED ramp aliases (Phase 4 removes them once grep is clean).
- * They let not-yet-migrated components inherit the palette implicitly.
- */
-@theme {
-  --color-slate-50: #fafafa;
-  --color-slate-100: #f4f4f4;
-  --color-slate-200: #e6e6e4;
-  --color-slate-300: #d2d2d0;
-  --color-slate-400: #a4a4a2;
-  --color-slate-500: #787876;
-  --color-slate-600: #565654;
-  --color-slate-700: #3e3e3c;
-  --color-slate-800: #242527;
-  --color-slate-900: #1a1b1d;
-  --color-slate-950: #101113;
-
-  --color-indigo-50: #f4f7fa;
-  --color-indigo-100: #e8eef4;
-  --color-indigo-200: #d0dbe6;
-  --color-indigo-300: #acc0d3;
-  --color-indigo-400: #83a1bb;
-  --color-indigo-500: #61839f;
-  --color-indigo-600: #4c6b85;
-  --color-indigo-700: #3f586d;
-  --color-indigo-800: #364a5b;
-  --color-indigo-900: #2f3f4e;
-  --color-indigo-950: #18232d;
-
-  --color-sky-50: #f3f7f9;
-  --color-sky-100: #e6eef3;
-  --color-sky-200: #ccdde6;
-  --color-sky-300: #a6c2d1;
-  --color-sky-400: #7ca1b6;
-  --color-sky-500: #5d849d;
-  --color-sky-600: #4a6c84;
-  --color-sky-700: #3d586c;
-  --color-sky-800: #33495a;
-  --color-sky-900: #2c3e4c;
-  --color-sky-950: #16222c;
-
-  --color-violet-50: #f5f5f4;
-  --color-violet-100: #ebebea;
-  --color-violet-200: #d8d8d6;
-  --color-violet-300: #bfbfbe;
-  --color-violet-400: #9c9c9a;
-  --color-violet-500: #7a7a78;
-  --color-violet-600: #5c5c5a;
-  --color-violet-700: #474746;
-  --color-violet-800: #333433;
-  --color-violet-900: #242525;
-  --color-violet-950: #141515;
-}
-
 body {
   background: var(--canvas);
   color-scheme: inherit;

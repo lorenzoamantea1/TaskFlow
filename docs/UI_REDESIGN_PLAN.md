@@ -1040,6 +1040,21 @@ leaking in edge cases (tooltips, legends) — sweep all chart surfaces. DoD:
 - Full 21-shot re-capture; side-by-side review checklist signed off per page
   (§4 list); axe/keyboard audit per §9 checklist; vitest green; `next build` clean.
 
+**Phase 4 — COMPLETE (2026-12-09).** Deprecated ramp aliases (the `slate-*` /
+`indigo-*` / `sky-*` / `violet-*` `@theme` block) deleted after `grep` of `src/`
+returned zero matches; the last legacy files migrated onto semantic tokens
+(`app/layout.tsx`, `(app)/layout.tsx`, `Modal`, `Toaster`, `TagInput`,
+`RichText`, `Sidebar`, `Topbar`); mobile icon-buttons and drawer nav are now
+≥40px on coarse pointers with `sm:` desktop sizes (§9.4); dead `STATUS_BADGE`
+export removed (§5.7). Reduced-motion verification probe added:
+`ui-review/rm-probe.mjs` captures `/dashboard` under normal vs
+`prefers-reduced-motion: reduce` via CDP and the hashes differ (shimmer
+freezes under reduce). Gates: vitest 50/50, `tsc --noEmit`, `eslint`,
+`next build` all clean; full 21-shot re-capture in `shots-p4/` plus the rm
+pair; shell / dashboard (light + mobile 2×2 stat strip) / dark board reviewed
+against §3/§6 and match. Deferred: the dead `canViewProject` export stays until
+the §3.5 rbac matrix test work covers or removes it deliberately.
+
 **Verification strategy (all phases):** `node ui-review/shoot.mjs <filter>` reuses
 the existing CDP pipeline (2x, 1440×900 + 390×844); compare `shots-pN/` vs
 `shots/` per page for regressions in hierarchy/density (the *point* of the redesign

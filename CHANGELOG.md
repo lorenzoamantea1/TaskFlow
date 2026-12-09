@@ -6,7 +6,20 @@ the pinned wire format in `API_CONTRACT.md`.
 ## [0.4.0] — 2026-12-09
 
 UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).
-Phases 1–3 complete; phase 4 (motion polish, cleanup, a11y audit) follows.
+Phases 1–4 complete.
+
+### Added (phase 4)
+- Reduced-motion verification probe (`ui-review/rm-probe.mjs`): CDP capture of
+  the dashboard under normal vs `prefers-reduced-motion: reduce`; the hashes
+  differ, proving the shimmer/entrance motion collapses under the preference.
+- ≥40px touch targets for topbar icon-buttons, the drawer trigger and drawer
+  nav rows on coarse pointers (32px from `sm:` up), per the a11y checklist.
+
+### Changed (phase 4)
+- Deprecated `slate-*`/`indigo-*`/`sky-*`/`violet-*` ramp aliases deleted from
+  the theme after a grep of `src/` returned zero matches; the last legacy
+  files (root/app layouts, `Modal`, `Toaster`, `TagInput`, `RichText`) now use
+  semantic tokens only. Dead `STATUS_BADGE` export removed.
 
 ### Added (phase 3)
 - Kanban board rebuilt to spec: horizontal snap-scroll columns (288px desktop,

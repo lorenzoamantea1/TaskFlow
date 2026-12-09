@@ -13,7 +13,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 function AppShellFallback() {
   return (
     <div className="flex min-h-screen">
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 p-4 dark:border-slate-800 lg:block">
+      <aside className="hidden w-64 shrink-0 border-r border-line p-4 lg:block">
         <Skeleton className="h-8 w-32" />
         <div className="mt-6 space-y-2">
           <Skeleton className="h-9 w-full" />

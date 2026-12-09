@@ -8,7 +8,7 @@ import { cn } from "@/utils/cn";
 const ICONS = {
   success: <CheckCircle2 className="h-5 w-5 text-emerald-500" aria-hidden="true" />,
   error: <TriangleAlert className="h-5 w-5 text-red-500" aria-hidden="true" />,
-  info: <Info className="h-5 w-5 text-sky-500" aria-hidden="true" />,
+  info: <Info className="h-5 w-5 text-accent" aria-hidden="true" />,
 };
 
 function ToastRow({ toast }: { toast: Toast }) {
@@ -26,19 +26,19 @@ function ToastRow({ toast }: { toast: Toast }) {
     <div
       role="status"
       className={cn(
-        "animate-toast-in pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border bg-white p-4 shadow-lg dark:bg-slate-900",
+        "animate-toast-in pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-surface p-4 shadow-e2",
         toast.variant === "error"
           ? "border-red-200 dark:border-red-900"
-          : "border-slate-200 dark:border-slate-800",
+          : "border-line",
       )}
     >
       {ICONS[toast.variant]}
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <p className="text-ui font-semibold text-ink-1">
           {toast.title}
         </p>
         {toast.description && (
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-caption text-ink-3">
             {toast.description}
           </p>
         )}

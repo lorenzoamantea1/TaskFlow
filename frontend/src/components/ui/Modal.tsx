@@ -132,7 +132,7 @@ export function Modal({
         type="button"
         aria-label="Close dialog"
         onClick={onClose}
-        className="animate-overlay-fade fixed inset-0 cursor-default bg-slate-900/50 backdrop-blur-sm"
+        className="animate-overlay-fade fixed inset-0 cursor-default bg-scrim backdrop-blur-sm"
         tabIndex={-1}
       />
       <div
@@ -142,19 +142,19 @@ export function Modal({
         aria-label={title}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          "animate-dialog-in relative z-10 my-8 w-full rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900",
+          "animate-dialog-in relative z-10 my-8 w-full rounded-xl border border-line bg-surface shadow-e3",
           widths[size],
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-semibold text-ink-1">
               {title}
             </h2>
             {description && (
               <p
                 id={descriptionId}
-                className="mt-1 text-sm text-slate-500 dark:text-slate-400"
+                className="mt-1 text-caption text-ink-3"
               >
                 {description}
               </p>
@@ -172,7 +172,7 @@ export function Modal({
         <div className="space-y-4 p-5">
           {children}
           {footer && (
-            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
               {footer}
             </div>
           )}
@@ -221,7 +221,7 @@ export function ConfirmDialog({
         type="button"
         aria-label="Cancel"
         onClick={onCancel}
-        className="animate-overlay-fade fixed inset-0 cursor-default bg-slate-900/50 backdrop-blur-sm"
+        className="animate-overlay-fade fixed inset-0 cursor-default bg-scrim backdrop-blur-sm"
         tabIndex={-1}
       />
       <div
@@ -230,15 +230,15 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-label={title}
         aria-describedby={description ? descriptionId : undefined}
-        className="animate-dialog-in relative z-10 w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+        className="animate-dialog-in relative z-10 w-full max-w-sm rounded-xl border border-line bg-surface p-5 shadow-e3"
       >
-        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+        <h2 className="text-base font-semibold text-ink-1">
           {title}
         </h2>
         {description && (
           <p
             id={descriptionId}
-            className="mt-2 text-sm text-slate-500 dark:text-slate-400"
+            className="mt-2 text-caption text-ink-3"
           >
             {description}
           </p>

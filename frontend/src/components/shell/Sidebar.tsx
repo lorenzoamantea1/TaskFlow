@@ -132,7 +132,7 @@ export function Sidebar({
             type="button"
             onClick={onClose}
             aria-label="Close navigation"
-            className="btn btn-ghost h-8 w-8 p-0 lg:hidden"
+            className="btn btn-ghost h-10 w-10 p-0 lg:hidden"
           >
             <Icon icon={X} className="h-4 w-4" />
           </button>
@@ -153,7 +153,7 @@ export function Sidebar({
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-ui transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                    "relative flex h-10 items-center gap-2.5 rounded-md px-2.5 text-ui lg:h-8 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                     active
                       ? "bg-surface-2 font-medium text-ink-1"
                       : "text-ink-2 hover:bg-surface-2/60 hover:text-ink-1",

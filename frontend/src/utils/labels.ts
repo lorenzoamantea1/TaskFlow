@@ -30,17 +30,7 @@ export const STATUS_DOT: Record<TaskStatus, string> = {
   completed: "bg-status-completed-dot",
 };
 
-export const STATUS_BADGE: Record<TaskStatus, string> = {
-  backlog:
-    "bg-status-backlog-tint text-status-backlog-text ring-status-backlog-dot/25",
-  todo: "bg-status-todo-tint text-status-todo-text ring-status-todo-dot/25",
-  in_progress:
-    "bg-status-in-progress-tint text-status-in-progress-text ring-status-in-progress-dot/25",
-  in_review:
-    "bg-status-in-review-tint text-status-in-review-text ring-status-in-review-dot/25",
-  completed:
-    "bg-status-completed-tint text-status-completed-text ring-status-completed-dot/25",
-};
+
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
   low: "Low",

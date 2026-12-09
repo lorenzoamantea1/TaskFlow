@@ -58,14 +58,14 @@ export function TagInput({
           {value.map((tag) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-2"
             >
               #{tag}
               <button
                 type="button"
                 aria-label={`Remove tag ${tag}`}
                 onClick={() => onChange(value.filter((item) => item !== tag))}
-                className="text-slate-400 hover:text-red-500"
+                className="text-ink-3 hover:text-danger-text"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
               </button>
@@ -74,14 +74,14 @@ export function TagInput({
         </div>
       )}
       {unusedSuggestions.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
           <span>Recent:</span>
           {unusedSuggestions.map((tag) => (
             <button
               key={tag}
               type="button"
               onClick={() => addTag(tag)}
-              className="rounded-md border border-dashed border-slate-300 px-1.5 py-0.5 text-slate-500 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:text-slate-400"
+              className="rounded-md border border-dashed border-line-strong px-1.5 py-0.5 text-ink-3 hover:border-accent hover:text-accent-strong"
             >
               #{tag}
             </button>

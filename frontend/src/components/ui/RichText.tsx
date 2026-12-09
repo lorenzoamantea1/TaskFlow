@@ -19,7 +19,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(
         <code
           key={`${keyPrefix}-${index}`}
-          className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em] text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+          className="rounded-sm bg-surface-2 px-1 py-0.5 font-mono text-[0.85em] text-ink-2"
         >
           {token.slice(1, -1)}
         </code>,
@@ -31,7 +31,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
         <Link
           key={`${keyPrefix}-${index}`}
           href={href}
-          className="text-indigo-600 underline hover:text-indigo-500 dark:text-indigo-400"
+          className="text-accent-strong underline hover:text-accent"
         >
           {label}
         </Link>,
@@ -81,5 +81,5 @@ export function RichText({ content }: { content: string }) {
   });
   flushList("list-end");
 
-  return <div className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{blocks}</div>;
+  return <div className="text-body leading-relaxed text-ink-2">{blocks}</div>;
 }
