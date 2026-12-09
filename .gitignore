@@ -37,3 +37,8 @@ playwright/.cache/
 *.log
 .idea/
 .vscode/
+
+# ui-review artifacts (CDP profile + local screenshot runs)
+ui-review/.chrome-profile/
+ui-review/shots/
+ui-review/shots-*/
