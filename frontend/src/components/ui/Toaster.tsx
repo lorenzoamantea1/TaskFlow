@@ -26,7 +26,7 @@ function ToastRow({ toast }: { toast: Toast }) {
     <div
       role="status"
       className={cn(
-        "pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border bg-white p-4 shadow-lg dark:bg-slate-900",
+        "animate-toast-in pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border bg-white p-4 shadow-lg dark:bg-slate-900",
         toast.variant === "error"
           ? "border-red-200 dark:border-red-900"
           : "border-slate-200 dark:border-slate-800",

@@ -67,23 +67,32 @@ export default function LandingPage() {
       </header>
 
       <main className="flex-1">
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
-              Projects · Tasks · Teams · Analytics
-            </span>
-            <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
-              Plan the work. Then watch it move.
-            </h1>
-            <p className="mt-4 text-lg text-slate-600 dark:text-slate-300">
-              {APP_NAME} pairs a fast kanban board with teams, comments, attachments
-              and analytics, so your project never loses its status — and your
-              weekly report writes itself.
-            </p>
-            <div className="mt-8">
-              <Suspense fallback={<div className="h-10 w-64 skeleton" />}>
-                <LandingCta />
-              </Suspense>
+        <section className="relative overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-40 right-[-10%] h-[28rem] w-[28rem] rounded-full bg-indigo-200/50 blur-3xl dark:bg-indigo-900/30"
+          />
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
+                Projects · Tasks · Teams · Analytics
+              </span>
+              <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
+                Plan the work. Then{" "}
+                <span className="bg-linear-to-r from-indigo-600 to-sky-500 bg-clip-text text-transparent dark:from-indigo-400 dark:to-sky-400">
+                  watch it move.
+                </span>
+              </h1>
+              <p className="mt-4 text-lg text-slate-600 dark:text-slate-300">
+                {APP_NAME} pairs a fast kanban board with teams, comments, attachments
+                and analytics, so your project never loses its status — and your
+                weekly report writes itself.
+              </p>
+              <div className="mt-8">
+                <Suspense fallback={<div className="h-10 w-64 skeleton" />}>
+                  <LandingCta />
+                </Suspense>
+              </div>
             </div>
           </div>
         </section>
@@ -97,8 +106,8 @@ export default function LandingPage() {
             </p>
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {FEATURES.map((feature) => (
-                <div key={feature.title} className="card card-hover p-5">
-                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <div key={feature.title} className="card card-hover group p-5">
+                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950 dark:group-hover:text-indigo-400">
                     <feature.icon className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <h3 className="mt-3 text-sm font-semibold">{feature.title}</h3>

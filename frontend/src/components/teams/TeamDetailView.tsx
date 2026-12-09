@@ -31,8 +31,8 @@ export function TeamDetailView() {
   if (teamQuery.isLoading) {
     return (
       <div className="grid gap-4">
-        <div className="card h-16 animate-pulse" />
-        <div className="card h-64 animate-pulse" />
+        <div className="skeleton h-16 w-full" />
+        <div className="skeleton h-64 w-full" />
       </div>
     );
   }

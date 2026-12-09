@@ -96,7 +96,7 @@ export function ProjectDetailView() {
   if (projectQuery.isLoading) {
     return (
       <div className="grid gap-4">
-        <div className="card h-24 animate-pulse" />
+        <div className="skeleton h-24 w-full" />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
             <SkeletonCard key={i} />
@@ -641,7 +641,7 @@ function ActivityTab({ projectId }: { projectId: number }) {
     return (
       <div className="space-y-2">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="card h-12 animate-pulse" />
+          <div key={i} className="skeleton h-12 w-full" />
         ))}
       </div>
     );

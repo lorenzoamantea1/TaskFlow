@@ -1,13 +1,24 @@
 "use client";
 
-import { LogOut, RotateCcw } from "lucide-react";
+import { LogOut, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { PageHeader, SectionCard } from "@/components/shell/Blocks";
-import { Field, Select } from "@/components/ui/Field";
 import { useSettingsStore, type ThemePreference } from "@/stores/settings";
 import { useAuthStore } from "@/stores/auth";
+import { toast } from "@/stores/toast";
 import { NOTIFICATION_TYPES } from "@/types/api";
 import { NOTIFICATION_TYPE_LABELS } from "@/utils/labels";
+import { cn } from "@/utils/cn";
+
+const THEME_OPTIONS: {
+  value: ThemePreference;
+  label: string;
+  icon: typeof Monitor;
+}[] = [
+  { value: "system", label: "System", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+];
 
 export function SettingsView() {
   const router = useRouter();
@@ -28,17 +39,29 @@ export function SettingsView() {
           title="Appearance"
           description="System follows your operating mode; a pre-hydration script avoids flashing."
         >
-          <Field label="Theme" htmlFor="settings-theme" className="max-w-xs">
-            <Select
-              id="settings-theme"
-              value={theme}
-              onChange={(event) => setTheme(event.target.value as ThemePreference)}
-            >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </Select>
-          </Field>
+          <div
+            role="group"
+            aria-label="Theme"
+            className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900"
+          >
+            {THEME_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={theme === option.value}
+                onClick={() => setTheme(option.value)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition",
+                  theme === option.value
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+                )}
+              >
+                <option.icon className="h-4 w-4" aria-hidden="true" />
+                {option.label}
+              </button>
+            ))}
+          </div>
         </SectionCard>
 
         <SectionCard
@@ -87,6 +110,10 @@ export function SettingsView() {
               className="btn btn-secondary"
               onClick={() => {
                 resetSettings();
+                toast.success(
+                  "Preferences reset",
+                  "Theme and notification filters are back to defaults.",
+                );
               }}
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />

@@ -21,7 +21,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ErrorState, SkeletonStats } from "@/components/ui/States";
 import { useAnalyticsOverview, useAnalyticsTasks } from "@/hooks/useAnalytics";
 import { useAuthStore } from "@/stores/auth";
-import { describeActivity, initials } from "@/utils/labels";
+import { describeActivity } from "@/utils/labels";
 import {
   daysUntil,
   formatDate,
@@ -233,9 +233,10 @@ export function DashboardView() {
           <ul className="space-y-3">
             {overview.recent_activity.map((log) => (
               <li key={log.id} className="flex items-start gap-3 text-sm">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {initials(log.actor.username)}
-                </span>
+                <Avatar
+                  name={log.actor.username}
+                  avatarUrl={log.actor.avatar_url}
+                />
                 <span className="min-w-0 flex-1">
                   <span className="font-medium text-slate-900 dark:text-slate-100">
                     {log.actor.username}

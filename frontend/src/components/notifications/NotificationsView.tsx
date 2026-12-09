@@ -147,13 +147,19 @@ export function NotificationsView() {
                 >
                   <span
                     className={cn(
-                      "mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg",
+                      "relative mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg",
                       item.type === "overdue"
                         ? "bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400"
                         : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
                     )}
                   >
                     <Icon className="h-4 w-4" aria-hidden="true" />
+                    {!item.is_read && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-indigo-500 ring-2 ring-white dark:ring-slate-900"
+                      />
+                    )}
                   </span>
                   <button
                     type="button"

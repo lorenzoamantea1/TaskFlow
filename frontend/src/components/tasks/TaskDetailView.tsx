@@ -48,8 +48,8 @@ export function TaskDetailView() {
   if (taskQuery.isLoading) {
     return (
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-        <div className="card h-64 animate-pulse" />
-        <div className="card h-64 animate-pulse" />
+        <div className="skeleton h-64 w-full" />
+        <div className="skeleton h-64 w-full" />
       </div>
     );
   }

@@ -13,7 +13,7 @@ export function AuthShell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950">
+    <div className="flex min-h-screen flex-col bg-slate-50 bg-[radial-gradient(50rem_24rem_at_50%_-8%,var(--color-indigo-100),transparent_70%)] dark:bg-slate-950 dark:bg-[radial-gradient(50rem_24rem_at_50%_-8%,var(--color-indigo-950),transparent_70%)]">
       <header className="px-4 py-5 sm:px-6">
         <Link href="/" className="inline-flex items-center gap-2 font-semibold">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900">

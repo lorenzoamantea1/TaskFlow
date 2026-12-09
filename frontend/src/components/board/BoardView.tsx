@@ -99,7 +99,7 @@ export function BoardView() {
     return (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="card h-64 animate-pulse" />
+          <div key={i} className="skeleton h-64 w-full" />
         ))}
       </div>
     );
@@ -273,7 +273,8 @@ export function BoardView() {
                   {...provided.droppableProps}
                   className={cn(
                     "card flex min-h-40 flex-col p-3",
-                    snapshot.isDraggingOver && "bg-indigo-50 dark:bg-indigo-950/40",
+                    snapshot.isDraggingOver &&
+                      "border-indigo-300 bg-indigo-50 dark:border-indigo-800 dark:bg-indigo-950/40",
                   )}
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
@@ -289,8 +290,15 @@ export function BoardView() {
                   <div className="flex flex-col gap-2">
                     {tasksQuery.isLoading &&
                       Array.from({ length: 2 }).map((_, i) => (
-                        <div key={i} className="h-20 animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />
+                        <div key={i} className="skeleton h-20 w-full" />
                       ))}
+                    {!tasksQuery.isLoading &&
+                      columns[status].length === 0 &&
+                      !snapshot.isDraggingOver && (
+                        <div className="rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500">
+                          {filtersActive ? "No matches" : "No tasks"}
+                        </div>
+                      )}
                     {columns[status].map((task, index) => (
                       <Draggable
                         key={task.id}
@@ -303,7 +311,11 @@ export function BoardView() {
                             ref={dragProvided.innerRef}
                             {...dragProvided.draggableProps}
                             {...dragProvided.dragHandleProps}
-                            className={cn(dragSnapshot.isDragging && "opacity-80")}
+                            className={cn(
+                              canDrag && "cursor-grab active:cursor-grabbing",
+                              dragSnapshot.isDragging &&
+                                "rounded-lg opacity-90 shadow-xl shadow-slate-900/10 dark:shadow-black/40",
+                            )}
                           >
                             <TaskCard
                               task={task}

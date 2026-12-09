@@ -3,6 +3,44 @@
 All notable changes to TaskFlow. Built against the spec in `TASKFLOW.md` and
 the pinned wire format in `API_CONTRACT.md`.
 
+## [0.3.0] — 2026-12-09
+
+Second UI polish pass: motion, micro-interactions, accessibility and
+consistency across the app.
+
+### Added
+- Entrance motion for overlays: dialogs, confirm dialogs, the account menu
+  and toasts fade/scale in; everything collapses under
+  `prefers-reduced-motion` (global rule, not per-component).
+- Keyboard: `/` focuses the topbar search from anywhere (kbd hint inside the
+  field, Escape blurs it) and a skip-to-content link opens the app shell.
+- Mobile drawer a11y: Escape closes the sidebar, focus lands inside on open,
+  background scroll locks, and navigating dismisses the drawer.
+- Settings theme picker is a segmented System/Light/Dark control with icons;
+  resetting preferences now confirms with a toast.
+- Projects "List" view is a real compact row (name, badges, progress,
+  deadline, avatars, icon actions) instead of stacked grid cards, with a
+  matching row skeleton while loading.
+- Kanban: empty columns show a dashed "No tasks"/"No matches" hint, dragged
+  cards lift with a shadow, and draggable cards get a grab cursor.
+- Unread notifications get a dot on their type icon; the active sidebar item
+  gets an accent bar; the sidebar footer links to the profile with an avatar.
+- Custom favicon (ink kanban mark at 16/32/48) replacing the Next.js
+  default, plus per-scheme `theme-color` viewport meta.
+
+### Changed
+- Skeletons shimmer instead of pulsing; buttons get a subtle press scale and
+  interactive cards a slight hover lift.
+- Native checkboxes/radios use the accent color; `appearance-none` selects
+  get a theme-aware chevron (they previously rendered without any dropdown
+  indicator).
+- Thin, theme-aware scrollbars; balanced heading wrap.
+- Dashboard "Recent activity" uses the shared Avatar component (real avatars
+  instead of initials-only circles); all loading placeholders use the
+  shimmer skeleton.
+- Auth and landing screens get a soft radial glow; feature-card icons tint on
+  hover; unused Next.js boilerplate SVGs removed from `public/`.
+
 ## [0.2.0] — 2026-12-09
 
 Security hardening, correctness fixes and deployment polish from a

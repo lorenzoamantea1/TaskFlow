@@ -132,7 +132,7 @@ export function Modal({
         type="button"
         aria-label="Close dialog"
         onClick={onClose}
-        className="fixed inset-0 cursor-default bg-slate-900/50 backdrop-blur-sm"
+        className="animate-overlay-fade fixed inset-0 cursor-default bg-slate-900/50 backdrop-blur-sm"
         tabIndex={-1}
       />
       <div
@@ -142,7 +142,7 @@ export function Modal({
         aria-label={title}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          "relative z-10 my-8 w-full rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900",
+          "animate-dialog-in relative z-10 my-8 w-full rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900",
           widths[size],
         )}
       >
@@ -221,7 +221,7 @@ export function ConfirmDialog({
         type="button"
         aria-label="Cancel"
         onClick={onCancel}
-        className="fixed inset-0 cursor-default bg-slate-900/50 backdrop-blur-sm"
+        className="animate-overlay-fade fixed inset-0 cursor-default bg-slate-900/50 backdrop-blur-sm"
         tabIndex={-1}
       />
       <div
@@ -230,7 +230,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-label={title}
         aria-describedby={description ? descriptionId : undefined}
-        className="relative z-10 w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+        className="animate-dialog-in relative z-10 w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
       >
         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
           {title}

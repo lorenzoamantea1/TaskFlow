@@ -41,6 +41,32 @@ export function Topbar({
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // "/" jumps to search from anywhere in the app — unless the user is already
+  // typing somewhere or a dialog owns the keyboard.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target.isContentEditable
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Track the OS scheme so the "system" preference can be resolved to the
   // theme that is actually on screen.
@@ -98,13 +124,26 @@ export function Topbar({
           aria-hidden="true"
         />
         <input
+          ref={searchRef}
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") event.currentTarget.blur();
+          }}
           placeholder="Search all tasks…"
           aria-label="Search tasks"
-          className="field-input pl-9"
+          aria-keyshortcuts="/"
+          className="field-input pl-9 pr-9"
         />
+        {!query && (
+          <kbd
+            aria-hidden="true"
+            className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-400 sm:block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+          >
+            /
+          </kbd>
+        )}
       </form>
 
       <div className="ml-auto flex items-center gap-1">
@@ -170,7 +209,7 @@ export function Topbar({
           {menuOpen && (
             <div
               role="menu"
-              className="absolute right-0 top-full z-30 mt-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900"
+              className="animate-menu-in absolute right-0 top-full z-30 mt-2 w-52 origin-top-right overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                 <p className="text-sm font-medium text-slate-900 dark:text-slate-100">

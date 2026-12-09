@@ -87,7 +87,7 @@ export function Select({
       {...props}
       aria-invalid={invalid || undefined}
       className={cn(
-        "field-input appearance-none bg-white pr-8 dark:bg-slate-950",
+        "field-input select-chevron appearance-none bg-white pr-8 dark:bg-slate-950",
         invalid && "border-red-400 focus:border-red-500",
         className,
       )}

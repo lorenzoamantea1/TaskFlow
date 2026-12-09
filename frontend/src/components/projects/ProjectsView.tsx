@@ -5,9 +5,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { ProjectCard } from "@/components/projects/ProjectCard";
+import { ProjectListRow } from "@/components/projects/ProjectListRow";
 import { ProjectFormModal } from "@/components/projects/ProjectFormModal";
 import { ConfirmDialog } from "@/components/ui/Modal";
-import { EmptyState, ErrorState, SkeletonCard } from "@/components/ui/States";
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonCard,
+  SkeletonRows,
+} from "@/components/ui/States";
 import { Select, Input } from "@/components/ui/Field";
 import { Tabs, Pagination } from "@/components/ui/Tabs";
 import { useProjects } from "@/hooks/useProjects";
@@ -178,13 +184,16 @@ export function ProjectsView() {
         )}
       </div>
 
-      {projectsQuery.isLoading && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <SkeletonCard key={index} />
-          ))}
-        </div>
-      )}
+      {projectsQuery.isLoading &&
+        (view === "grid" ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <SkeletonCard key={index} />
+            ))}
+          </div>
+        ) : (
+          <SkeletonRows rows={6} />
+        ))}
 
       {projectsQuery.isError && (
         <ErrorState
@@ -213,25 +222,23 @@ export function ProjectsView() {
       )}
 
       {projectsQuery.data && projectsQuery.data.items.length > 0 && (
-        <div
-          className={
-            view === "grid"
-              ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-              : "grid gap-3"
-          }
-        >
+        <div className={view === "grid" ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3" : "grid gap-3"}>
           {projectsQuery.data.items.map((project) => {
             const role = roleFor(project);
-            return (
-              <ProjectCard
-                key={project.id}
-                project={project}
-                canManage={canEditProject(role)}
-                canDelete={canDeleteProject(role)}
-                busy={archive.isPending}
-                onArchive={(archived) => archive.mutate({ id: project.id, archived })}
-                onDelete={() => setPendingDelete(project)}
-              />
+            const shared = {
+              key: project.id,
+              project,
+              canManage: canEditProject(role),
+              canDelete: canDeleteProject(role),
+              busy: archive.isPending,
+              onArchive: (archived: boolean) =>
+                archive.mutate({ id: project.id, archived }),
+              onDelete: () => setPendingDelete(project),
+            };
+            return view === "grid" ? (
+              <ProjectCard {...shared} />
+            ) : (
+              <ProjectListRow {...shared} />
             );
           })}
         </div>
