@@ -3,6 +3,39 @@
 All notable changes to TaskFlow. Built against the spec in `TASKFLOW.md` and
 the pinned wire format in `API_CONTRACT.md`.
 
+## [0.4.0] — 2026-12-09
+
+UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).
+Phases 1–2 complete; phases 3–4 (board/analytics/charts, motion polish) follow.
+
+### Added
+- Semantic token layer: canvas/surface/ink/line ramp plus status and priority
+  text/tint/dot pairs, light and dark values, all WCAG-verified by a new
+  contrast test suite (text ≥ 4.5:1, dots ≥ 3:1 on surface).
+- Rebuilt app shell: 240px grouped sidebar (Workspace / You) with accent
+  active-rail and unread chips; 56px topbar with live indicator and unified
+  theme/bell/avatar cluster; mobile drawer now `inert` + `aria-hidden` while
+  closed and keeps its scrim, Escape and focus-return behavior.
+- New primitives: `Icon` wrapper (1.75 stroke), `DotBadge` / `CountChip`,
+  `AvatarGroup`, underline `Tabs`, `InlineEmpty` / `InlineError` section
+  states, `Segmented`, `Menu`, and a shared `MemberTable` used by project and
+  team detail (replaces duplicated member-management markup).
+- Landing page hero gains a live-looking mock board panel.
+
+### Changed
+- Type scale (micro / caption / ui / body / stat) with IBM Plex Sans and Mono;
+  tabular figures for every numeric readout.
+- All core flows restyled onto the tokens: dashboard, projects grid + list,
+  project / task / team detail, notifications, profile, settings, search, the
+  auth suite and landing.
+- Button hierarchy: ink-inverted primary, secondary-danger for destructive
+  entry points, solid red reserved for the final action inside ConfirmDialog;
+  every destructive flow now routes through ConfirmDialog.
+- Status / priority badges and dots are meaning-keyed, fixing the Backlog vs
+  To Do dot collision from the old palette.
+- Per-section loading, empty and error states across all core flows; tables
+  gained `scope="col"` headers.
+
 ## [0.3.0] — 2026-12-09
 
 Second UI polish pass: motion, micro-interactions, accessibility and
