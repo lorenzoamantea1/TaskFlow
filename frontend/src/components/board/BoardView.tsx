@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { cloneElement, useEffect, useMemo, useState, type ReactElement } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -9,10 +9,11 @@ import {
   Droppable,
   type DropResult,
 } from "@hello-pangea/dnd";
-import { ArrowLeft, Filter, Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
+import { CountChip } from "@/components/ui/Badge";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { Input, Select } from "@/components/ui/Field";
 import { useProject, useProjectTags } from "@/hooks/useProjects";
@@ -29,6 +30,10 @@ import {
 import { PRIORITIES, type Priority, type TaskStatus } from "@/types/api";
 import { PRIORITY_LABELS, STATUS_DOT } from "@/utils/labels";
 import { cn } from "@/utils/cn";
+
+// One-line keyboard hint per session (plan §6.4): discoverability without
+// permanent chrome. sessionStorage, not localStorage — the hint is per visit.
+const BOARD_HINT_KEY = "taskflow:board-hint";
 
 export function BoardView() {
   const params = useParams<{ id: string }>();
@@ -51,6 +56,32 @@ export function BoardView() {
   const [tag, setTag] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [addIn, setAddIn] = useState<TaskStatus | null>(null);
+  const [showHint, setShowHint] = useState(false);
+
+  // Deferred one tick: the hint must not exist in the server render or the
+  // first client paint (hydration safety), and react-hooks forbids a
+  // synchronous setState in the effect body — so arm it from a callback.
+  // The session flag is written when the hint actually shows, never in the
+  // effect body: StrictMode's mount→cleanup→mount cycle would otherwise
+  // burn the flag on the pass whose timeout gets cleared.
+  useEffect(() => {
+    let id = 0;
+    try {
+      if (!sessionStorage.getItem(BOARD_HINT_KEY)) {
+        id = window.setTimeout(() => {
+          setShowHint(true);
+          try {
+            sessionStorage.setItem(BOARD_HINT_KEY, "1");
+          } catch {
+            // Storage unavailable mid-flight: show the hint anyway.
+          }
+        }, 0);
+      }
+    } catch {
+      // Storage unavailable (private mode): skip the hint, keep the board.
+    }
+    return () => window.clearTimeout(id);
+  }, []);
 
   const filtered = useMemo(
     () =>
@@ -97,9 +128,9 @@ export function BoardView() {
 
   if (projectQuery.isLoading) {
     return (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5">
+      <div className="flex gap-3">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="skeleton h-64 w-full" />
+          <div key={i} className="skeleton h-64 w-[85vw] shrink-0 rounded-md lg:w-72" />
         ))}
       </div>
     );
@@ -131,11 +162,11 @@ export function BoardView() {
         description="Drag cards between columns to update status and order."
         breadcrumbs={
           <>
-            <Link href="/projects" className="hover:text-indigo-600">
+            <Link href="/projects" className="transition-colors hover:text-ink-1">
               Projects
             </Link>
             <span className="mx-1">/</span>
-            <Link href={`/projects/${project.id}`} className="hover:text-indigo-600">
+            <Link href={`/projects/${project.id}`} className="transition-colors hover:text-ink-1">
               {project.name}
             </Link>
           </>
@@ -148,93 +179,107 @@ export function BoardView() {
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
-          <Filter className="h-3.5 w-3.5" aria-hidden="true" />
-          Filters
-        </span>
-        <Input
-          value={q}
-          onChange={(event) => setQ(event.target.value)}
-          placeholder="Search tasks…"
-          aria-label="Search tasks"
-          className="max-w-52"
-        />
-        <Select
-          value={priority}
-          onChange={(event) => setPriority(event.target.value as "" | Priority)}
-          aria-label="Filter by priority"
-          className="w-auto"
-        >
-          <option value="">All priorities</option>
-          {PRIORITIES.map((value) => (
-            <option key={value} value={value}>
-              {PRIORITY_LABELS[value]}
-            </option>
-          ))}
-        </Select>
-        <Select
-          value={String(assigneeId)}
-          onChange={(event) =>
-            setAssigneeId(
-              event.target.value === "all" || event.target.value === "none"
-                ? (event.target.value as "all" | "none")
-                : Number(event.target.value),
-            )
-          }
-          aria-label="Filter by assignee"
-          className="w-auto"
-        >
-          <option value="all">All assignees</option>
-          <option value="none">Unassigned</option>
-          {project.members.map((member) => (
-            <option key={member.user_id} value={member.user_id}>
-              {member.username}
-            </option>
-          ))}
-        </Select>
-        <Select
-          value={tag}
-          onChange={(event) => setTag(event.target.value)}
-          aria-label="Filter by tag"
-          className="w-auto"
-        >
-          <option value="">All tags</option>
-          {(tagsQuery.data?.items ?? []).map((item) => (
-            <option key={item.id} value={item.name}>
-              #{item.name}
-            </option>
-          ))}
-        </Select>
-        <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-          <input
-            type="checkbox"
-            checked={overdueOnly}
-            onChange={(event) => setOverdueOnly(event.target.checked)}
+      {/* Filter toolbar: one quiet row; the chrome labels itself, no kicker (§6.2). */}
+      <div className="relative mb-3 overflow-hidden rounded-md border border-line bg-surface">
+        <div className="flex min-h-12 flex-wrap items-center gap-2 px-3 py-2">
+          <Input
+            value={q}
+            onChange={(event) => setQ(event.target.value)}
+            placeholder="Search tasks…"
+            aria-label="Search tasks"
+            className="w-52"
           />
-          Overdue only
-        </label>
-        {filtersActive && (
+          <Select
+            value={priority}
+            onChange={(event) => setPriority(event.target.value as "" | Priority)}
+            aria-label="Filter by priority"
+            className="w-auto"
+          >
+            <option value="">All priorities</option>
+            {PRIORITIES.map((value) => (
+              <option key={value} value={value}>
+                {PRIORITY_LABELS[value]}
+              </option>
+            ))}
+          </Select>
+          <Select
+            value={String(assigneeId)}
+            onChange={(event) =>
+              setAssigneeId(
+                event.target.value === "all" || event.target.value === "none"
+                  ? (event.target.value as "all" | "none")
+                  : Number(event.target.value),
+              )
+            }
+            aria-label="Filter by assignee"
+            className="w-auto"
+          >
+            <option value="all">All assignees</option>
+            <option value="none">Unassigned</option>
+            {project.members.map((member) => (
+              <option key={member.user_id} value={member.user_id}>
+                {member.username}
+              </option>
+            ))}
+          </Select>
+          <Select
+            value={tag}
+            onChange={(event) => setTag(event.target.value)}
+            aria-label="Filter by tag"
+            className="w-auto"
+          >
+            <option value="">All tags</option>
+            {(tagsQuery.data?.items ?? []).map((item) => (
+              <option key={item.id} value={item.name}>
+                #{item.name}
+              </option>
+            ))}
+          </Select>
           <button
             type="button"
-            className="btn btn-ghost text-sm"
-            onClick={() => {
-              setQ("");
-              setPriority("");
-              setAssigneeId("all");
-              setTag("");
-              setOverdueOnly(false);
-            }}
+            aria-pressed={overdueOnly}
+            onClick={() => setOverdueOnly((value) => !value)}
+            className={cn(
+              "h-7 shrink-0 rounded-full border px-2.5 text-caption font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+              overdueOnly
+                ? "border-accent/40 bg-accent-soft text-accent-strong"
+                : "border-line bg-surface text-ink-3 hover:bg-surface-2 hover:text-ink-2",
+            )}
           >
-            Clear
+            Overdue only
           </button>
-        )}
-        {tasksQuery.data && (
-          <span className="ml-auto text-xs text-slate-400">
-            {filtered.length} / {tasksQuery.data.length} tasks
-          </span>
+          {filtersActive && (
+            <button
+              type="button"
+              className="btn btn-ghost text-caption"
+              onClick={() => {
+                setQ("");
+                setPriority("");
+                setAssigneeId("all");
+                setTag("");
+                setOverdueOnly(false);
+              }}
+            >
+              Clear
+            </button>
+          )}
+          {tasksQuery.data && (
+            <span className="ml-auto font-mono text-caption text-ink-3">
+              {filtered.length} / {tasksQuery.data.length} tasks
+            </span>
+          )}
+        </div>
+        {/* Indeterminate progress hairline while a move is in flight (§6.4). */}
+        {move.isPending && (
+          <span aria-hidden="true" className="skeleton absolute inset-x-0 bottom-0 h-0.5" />
         )}
       </div>
+
+      {showHint && (
+        <p className="mb-4 text-micro text-ink-3">
+          Drag with the mouse, or focus a card and press Space, then arrow keys.
+        </p>
+      )}
 
       {tasksQuery.isError && (
         <ErrorState
@@ -264,30 +309,31 @@ export function BoardView() {
       )}
 
       <DragDropContext onDragEnd={onDragEnd}>
-        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {/* Horizontal snap-scroll board: fixed 288px columns on desktop, 85vw
+            on mobile so the next column peeks (§6.1/§6.5). */}
+        <div className="flex snap-x snap-proximity items-start gap-3 overflow-x-auto pb-2">
           {KANBAN_COLUMNS.map((status) => (
             <Droppable key={status} droppableId={status}>
               {(provided, snapshot) => (
-                <div
+                <section
                   ref={provided.innerRef}
                   {...provided.droppableProps}
                   className={cn(
-                    "card flex min-h-40 flex-col p-3",
-                    snapshot.isDraggingOver &&
-                      "border-indigo-300 bg-indigo-50 dark:border-indigo-800 dark:bg-indigo-950/40",
+                    "flex w-[85vw] shrink-0 snap-start flex-col rounded-md border border-line bg-surface-2 lg:w-72",
+                    snapshot.isDraggingOver && "border-accent bg-accent-soft/50",
                   )}
                 >
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  <header className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
+                    <span className="flex items-center gap-2 text-ui font-semibold text-ink-1">
                       <span className={cn("h-2 w-2 rounded-full", STATUS_DOT[status])} />
                       {COLUMN_TITLES[status]}
                     </span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                    <CountChip className="bg-surface">
                       {tasksQuery.isLoading ? "·" : columns[status].length}
-                    </span>
-                  </div>
+                    </CountChip>
+                  </header>
 
-                  <div className="flex flex-col gap-2">
+                  <div className="flex max-h-[calc(100vh-220px)] flex-col gap-2 overflow-y-auto p-2">
                     {tasksQuery.isLoading &&
                       Array.from({ length: 2 }).map((_, i) => (
                         <div key={i} className="skeleton h-20 w-full" />
@@ -295,7 +341,7 @@ export function BoardView() {
                     {!tasksQuery.isLoading &&
                       columns[status].length === 0 &&
                       !snapshot.isDraggingOver && (
-                        <div className="rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500">
+                        <div className="rounded-md border border-dashed border-line-strong px-3 py-6 text-center text-caption text-ink-3">
                           {filtersActive ? "No matches" : "No tasks"}
                         </div>
                       )}
@@ -312,34 +358,43 @@ export function BoardView() {
                             {...dragProvided.draggableProps}
                             {...dragProvided.dragHandleProps}
                             className={cn(
-                              canDrag && "cursor-grab active:cursor-grabbing",
-                              dragSnapshot.isDragging &&
-                                "rounded-lg opacity-90 shadow-xl shadow-slate-900/10 dark:shadow-black/40",
+                              "rounded-md",
+                              canDrag &&
+                                "cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                              dragSnapshot.isDragging && "shadow-e3 opacity-95",
                             )}
                           >
                             <TaskCard
                               task={task}
                               href={`/projects/${project.id}/tasks/${task.id}`}
-                              compact
+                              draggable={canDrag}
                             />
                           </div>
                         )}
                       </Draggable>
                     ))}
-                    {provided.placeholder}
+                    {/* Drop slot indicator: the placeholder element keeps its
+                        library-driven height; .drop-slot draws the accent line. */}
+                    {provided.placeholder != null &&
+                      cloneElement(
+                        provided.placeholder as ReactElement<{ className?: string }>,
+                        { className: "drop-slot" },
+                      )}
                   </div>
 
                   {canDrag && (
-                    <button
-                      type="button"
-                      onClick={() => setAddIn(status)}
-                      className="btn btn-ghost mt-2 justify-start text-slate-500"
-                    >
-                      <Plus className="h-4 w-4" aria-hidden="true" />
-                      Add task
-                    </button>
+                    <div className="shrink-0 p-2 pt-0">
+                      <button
+                        type="button"
+                        onClick={() => setAddIn(status)}
+                        className="btn btn-ghost h-8 justify-start text-ink-3 hover:text-ink-2"
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        Add task
+                      </button>
+                    </div>
                   )}
-                </div>
+                </section>
               )}
             </Droppable>
           ))}

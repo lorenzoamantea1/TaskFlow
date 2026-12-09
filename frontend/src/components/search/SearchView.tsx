@@ -193,7 +193,6 @@ export function SearchView() {
                   <TaskCard
                     key={task.id}
                     task={task}
-                    compact
                     href={`/projects/${task.project_id}/tasks/${task.id}`}
                   />
                 ))}

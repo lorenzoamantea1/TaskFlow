@@ -1,96 +1,121 @@
 import Link from "next/link";
 import { Paperclip, MessageSquare, CalendarDays } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
-import { PillBadge } from "@/components/ui/Badge";
 import type { Task } from "@/types/api";
-import { PRIORITY_BADGE, PRIORITY_LABELS } from "@/utils/labels";
+import { PRIORITY_DOT, PRIORITY_LABELS } from "@/utils/labels";
 import { cn } from "@/utils/cn";
 import { dueLabel, formatDate } from "@/utils/dates";
 import { isTaskOverdue } from "@/utils/kanban";
 
+/**
+ * Board/list task card (plan §6.3).
+ * Row 1 title (2-line clamp) · row 2 tags (max 2 + overflow chip) ·
+ * row 3 meta: due chip, mono counters, right-aligned priority dot+label and
+ * assignee avatar. Overdue is expressed with a quiet 2px left rail plus the
+ * danger-tinted due chip — never a full border wash.
+ */
 export function TaskCard({
   task,
   href,
-  compact = false,
+  draggable = false,
 }: {
   task: Task;
   href?: string;
-  compact?: boolean;
+  /** Hover elevation only makes sense on cards the user can actually drag. */
+  draggable?: boolean;
 }) {
   const overdue = isTaskOverdue(task);
+  const visibleTags = task.tags.slice(0, 2);
+  const hiddenTags = task.tags.length - visibleTags.length;
 
   return (
     <article
       data-testid={`task-card-${task.id}`}
       data-overdue={overdue ? "true" : "false"}
       className={cn(
-        "card card-hover w-full p-3",
-        overdue && "border-red-200 dark:border-red-900",
+        "relative w-full overflow-hidden rounded-md border border-line bg-surface p-3",
+        draggable && "card-hover",
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="min-w-0 flex-1 text-sm font-medium text-slate-900 dark:text-slate-100">
-          {href ? (
-            <Link href={href} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-              {task.title}
-            </Link>
-          ) : (
-            task.title
-          )}
-        </h3>
-        <PillBadge className={PRIORITY_BADGE[task.priority]}>
-          {PRIORITY_LABELS[task.priority]}
-        </PillBadge>
-      </div>
+      {overdue && (
+        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-danger" />
+      )}
+
+      <h3 className="line-clamp-2 text-ui font-medium text-ink-1">
+        {href ? (
+          <Link href={href} className="transition-colors hover:text-accent-strong">
+            {task.title}
+          </Link>
+        ) : (
+          task.title
+        )}
+      </h3>
 
       {task.tags.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
-          {task.tags.map((tag) => (
+          {visibleTags.map((tag) => (
             <span
               key={tag}
-              className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-micro text-ink-2"
             >
               #{tag}
             </span>
           ))}
+          {hiddenTags > 0 && (
+            <span className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-micro text-ink-3">
+              +{hiddenTags}
+            </span>
+          )}
         </div>
       )}
 
-      <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+      <div className="mt-3 flex items-center gap-2">
         <span
           className={cn(
-            "inline-flex items-center gap-1",
-            overdue
-              ? "font-medium text-red-600 dark:text-red-400"
-              : "text-slate-500 dark:text-slate-400",
+            "inline-flex items-center gap-1 text-caption",
+            overdue ? "font-medium text-danger-text" : "text-ink-3",
           )}
           title={task.due_date ? formatDate(task.due_date) : "No due date"}
         >
-          <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+          <CalendarDays className="h-3 w-3" aria-hidden="true" />
           {task.due_date ? dueLabel(task.due_date) : "No due date"}
         </span>
 
-        <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
-          {task.comment_count > 0 && (
-            <span className="inline-flex items-center gap-1" title="Comments">
-              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              {task.comment_count}
-            </span>
-          )}
-          {task.attachment_count > 0 && (
-            <span className="inline-flex items-center gap-1" title="Attachments">
-              <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-              {task.attachment_count}
-            </span>
-          )}
-          {!compact && (
+        {task.comment_count > 0 && (
+          <span
+            className="inline-flex items-center gap-1 font-mono text-caption text-ink-3"
+            title="Comments"
+          >
+            <MessageSquare className="h-3 w-3" aria-hidden="true" />
+            {task.comment_count}
+          </span>
+        )}
+        {task.attachment_count > 0 && (
+          <span
+            className="inline-flex items-center gap-1 font-mono text-caption text-ink-3"
+            title="Attachments"
+          >
+            <Paperclip className="h-3 w-3" aria-hidden="true" />
+            {task.attachment_count}
+          </span>
+        )}
+
+        <span className="ml-auto inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-micro text-ink-2">
+            <span
+              aria-hidden="true"
+              className={cn("h-1.5 w-1.5 shrink-0 rounded-full", PRIORITY_DOT[task.priority])}
+            />
+            {PRIORITY_LABELS[task.priority]}
+          </span>
+          {task.assignee && (
             <Avatar
-              name={task.assignee?.username ?? "Unassigned"}
-              avatarUrl={task.assignee?.avatar_url}
-              size="sm"
+              name={task.assignee.username}
+              avatarUrl={task.assignee.avatar_url}
+              size="xs"
             />
           )}
-        </div>
+        </span>
       </div>
     </article>
   );

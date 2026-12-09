@@ -1002,6 +1002,31 @@ no overlay). Note: the Next 16.5 dev-only "instant navigation" console error fir
 page incl. untouched ones (pre-existing Suspense-layout validation warning, not Phase 3; left alone —
 would need `export const instant = false` page-wide, out of scope).
 
+**M2 — board + TaskCard (2026-12-09, DONE).** BoardView per §6: horizontal
+snap-scroll board (288px columns desktop / 85vw mobile with next-column peek),
+in-column `max-h` scroll, quiet 48px toolbar (toggle-chip "Overdue only", mono
+`n / m tasks`, no FILTERS kicker), accent drag-over tint, `.drop-slot` recipe
+drawing the 2px accent line inside the library placeholder (cloneElement keeps
+its library-driven height), per-session keyboard hint (sessionStorage, armed
+from a timeout callback so StrictMode's mount→cleanup→mount cycle can't burn
+the flag), skeleton progress hairline under the toolbar while `move.isPending`.
+TaskCard per §6.3: 2-line clamped title, ≤2 tags + `+n` chip, mono counters,
+priority dot+label, 20px assignee avatar; overdue = 2px danger left rail +
+danger due chip (no full border wash); hover elevation only on draggable cards.
+`utils/kanban.ts` / `useMoveTask` untouched. `compact` prop dropped (call sites
+updated); gates green.
+
+**M3 — keyboard DnD test + verification (2026-12-09, DONE).**
+`BoardView.test.tsx` (2 tests): library handle reachability (tabindex 0,
+role=button, `data-rfd-drag-handle-*` attributes — the entry point a restyle
+can silently break), one-per-session hint, and a crash-safety guard for the
+Space/arrow/Space sequence. jsdom has no layout so the library's keyboard state
+machine cannot commit moves there (verified empirically; rect stubs did not
+help); real-browser proof lives in `ui-review/kbd-dnd.mjs`: CDP trusted key
+events on the live board — focus handle → Space → ArrowRight → Space → task
+status `todo → in_progress` via API, then reversed (`in_progress → todo`),
+`KEYBOARD-DND: PASS`. Gates: tsc, 50/50 vitest, eslint; `shots-p3/` captured.
+
 ### Phase 4 — Polish, motion, cleanup, a11y audit
 
 Files: `components/ui/{Modal,Toaster,TagInput,RichText}.tsx`; remaining views'

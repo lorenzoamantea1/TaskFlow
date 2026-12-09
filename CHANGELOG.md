@@ -6,7 +6,19 @@ the pinned wire format in `API_CONTRACT.md`.
 ## [0.4.0] — 2026-12-09
 
 UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).
-Phases 1–2 complete; phases 3–4 (board/analytics/charts, motion polish) follow.
+Phases 1–3 complete; phase 4 (motion polish, cleanup, a11y audit) follows.
+
+### Added (phase 3)
+- Kanban board rebuilt to spec: horizontal snap-scroll columns (288px desktop,
+  85vw mobile with next-column peek), per-column internal scroll, accent
+  drag-over tint, an accent drop-slot line inside the drag placeholder, a
+  one-per-session keyboard hint ("focus a card and press Space, then arrow
+  keys"), and an indeterminate progress hairline while a move is saving.
+- Analytics rebuilt: priority donut with legend, status bar-list, throughput
+  trio and team workload table, all painted from one token-derived chart
+  palette that re-resolves on theme flip.
+- Keyboard drag verified end to end in a real browser (`ui-review/kbd-dnd.mjs`
+  CDP probe) plus a render test guarding the focusable drag handle.
 
 ### Added
 - Semantic token layer: canvas/surface/ink/line ramp plus status and priority
@@ -35,6 +47,12 @@ Phases 1–2 complete; phases 3–4 (board/analytics/charts, motion polish) foll
   To Do dot collision from the old palette.
 - Per-section loading, empty and error states across all core flows; tables
   gained `scope="col"` headers.
+- Kanban task cards: 2-line clamped title, tag cap with `+n` overflow chip,
+  mono counters, priority dot+label and 20px assignee avatar; overdue cards
+  carry a 2px danger left rail and a danger-tinted due chip instead of an
+  all-over red border.
+- Dashboard "Completed per week" chart uses the shared theme-aware chart
+  components (dynamic import) instead of an inline hex-styled Recharts block.
 
 ## [0.3.0] — 2026-12-09
 

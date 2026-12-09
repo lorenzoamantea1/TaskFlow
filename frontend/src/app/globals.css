@@ -423,6 +423,15 @@ html {
   .card-hover {
     @apply transition duration-150 hover:border-ink-3/50 hover:shadow-e1;
   }
+  /* Kanban drop slot (plan §6.4): the library's placeholder opens the gap
+     while dragging; draw the 2px accent slot line centered inside it. */
+  .drop-slot {
+    @apply relative shrink-0;
+  }
+  .drop-slot::before {
+    content: "";
+    @apply absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-accent;
+  }
   .field-label {
     @apply mb-1 block text-micro font-medium uppercase tracking-[0.04em] text-ink-2;
   }
