@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 import time
-from datetime import date, timedelta
+from datetime import timedelta
 
 import jwt
 from conftest import make_project, make_task, register_user
@@ -23,6 +23,7 @@ from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.core.config import settings
+from app.core.security import utcnow
 from app.main import app
 from app.middleware import rate_limit
 
@@ -197,7 +198,9 @@ async def test_auth_rate_limit_returns_429(client: AsyncClient, monkeypatch):
 async def test_overdue_notification_generated_then_stays_deleted(client: AsyncClient):
     alice = await register_user(client, "scan-alice@test.dev", username="scanicalice")
     project = await make_project(client, alice["headers"], "Scan")
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    # UTC-consistent: the scan classifies with utcnow().date(); a local
+    # date.today() would flap between local and UTC midnight (Rome winter).
+    yesterday = (utcnow() - timedelta(days=1)).date().isoformat()
     task = await make_task(
         client, alice["headers"], project["id"],
         title="Overdue thing", due_date=yesterday, assigned_user_id=alice["user"]["id"],
@@ -222,7 +225,7 @@ async def test_deadline_scan_skips_archived_projects(client: AsyncClient):
     await client.post(
         f"/api/projects/{project['id']}/archive", json={"archived": True}, headers=alice["headers"]
     )
-    yesterday = (date.today() - timedelta(days=2)).isoformat()
+    yesterday = (utcnow() - timedelta(days=2)).date().isoformat()
     await make_task(
         client, alice["headers"], project["id"],
         title="Old task", due_date=yesterday, assigned_user_id=alice["user"]["id"],

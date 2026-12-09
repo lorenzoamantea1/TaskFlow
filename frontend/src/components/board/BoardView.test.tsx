@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BoardView } from "./BoardView";
 import { KANBAN_COLUMNS, planTaskMoveByIds, type MoveTarget } from "@/utils/kanban";
@@ -13,7 +13,8 @@ interface DragEndLike {
 }
 
 // Fixtures must exist before the vi.mock factories run (hoisting), hence hoisted.
-const { projectFixture, taskFixtures, mutateMock, dndCapture } = vi.hoisted(() => {
+const { projectFixture, taskFixtures, taskFactory, boardTasks, mutateMock, dndCapture } =
+  vi.hoisted(() => {
   const projectFixture: Project = {
     id: 1,
     name: "Board Test Project",
@@ -53,26 +54,31 @@ const { projectFixture, taskFixtures, mutateMock, dndCapture } = vi.hoisted(() =
     attachment_count: 0,
     ...overrides,
   });
+  const taskFixtures = [
+    task(10, "First card"),
+    task(11, "Second card"),
+    task(12, "Ship API docs", {
+      priority: "high",
+      assigned_user_id: 8,
+      assignee: { id: 8, username: "alice", avatar_url: null },
+      tags: ["docs"],
+      due_date: "2000-01-01", // far past the due date → overdue while open
+    }),
+    task(13, "Refine billing page", {
+      status: "in_progress",
+      priority: "low",
+      assigned_user_id: null,
+      assignee: null,
+      tags: ["ui"],
+    }),
+  ];
   return {
     projectFixture,
-    taskFixtures: [
-      task(10, "First card"),
-      task(11, "Second card"),
-      task(12, "Ship API docs", {
-        priority: "high",
-        assigned_user_id: 8,
-        assignee: { id: 8, username: "alice", avatar_url: null },
-        tags: ["docs"],
-        due_date: "2000-01-01", // far past the due date → overdue while open
-      }),
-      task(13, "Refine billing page", {
-        status: "in_progress",
-        priority: "low",
-        assigned_user_id: null,
-        assignee: null,
-        tags: ["ui"],
-      }),
-    ],
+    taskFixtures,
+    taskFactory: task,
+    // Mutable board contents: the render-cap tests swap this in before
+    // rendering; every describe's beforeEach restores the 4-card default.
+    boardTasks: { current: taskFixtures as Task[] },
     mutateMock: vi.fn(),
     // Seam capture for the mocked-dnd describe (see its header comment).
     dndCapture: {
@@ -107,7 +113,7 @@ vi.mock("@/hooks/useProjects", () => ({
 }));
 vi.mock("@/hooks/useTasks", () => ({
   useProjectTasks: () => ({
-    data: taskFixtures,
+    data: boardTasks.current,
     isLoading: false,
     isError: false,
     error: null,
@@ -116,6 +122,16 @@ vi.mock("@/hooks/useTasks", () => ({
   }),
   useMoveTask: () => ({ mutate: mutateMock, isPending: false }),
 }));
+
+/**
+ * Wait out the board search debounce (300 ms, IMPROVEMENT_PLAN 4.7b): the
+ * input updates instantly, but filtering only reads the debounced query.
+ */
+async function settleBoardSearch() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  });
+}
 vi.mock("@/stores/auth", () => ({
   useAuthStore: (selector: (state: { user: { id: number } }) => unknown) =>
     selector({ user: { id: 9 } }),
@@ -125,6 +141,7 @@ describe("BoardView keyboard drag", () => {
   beforeEach(() => {
     mutateMock.mockClear();
     sessionStorage.clear();
+    boardTasks.current = taskFixtures;
   });
 
   it("exposes a keyboard-reachable drag handle and runs Space/arrows/Space safely", async () => {
@@ -170,6 +187,7 @@ describe("BoardView toolbar filters", () => {
   beforeEach(() => {
     mutateMock.mockClear();
     sessionStorage.clear();
+    boardTasks.current = taskFixtures;
   });
 
   it("search text narrows the rendered cards and the mono counter", async () => {
@@ -180,6 +198,10 @@ describe("BoardView toolbar filters", () => {
     expect(screen.getByText(/4 \/ 4 tasks/)).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Search tasks"), "api");
+    // The input is instant; the applied filter trails by the debounce window
+    // (IMPROVEMENT_PLAN 4.7b), so the board catches up after the settle.
+    expect(screen.getByLabelText("Search tasks")).toHaveValue("api");
+    await settleBoardSearch();
     expect(screen.getByTestId("task-card-12")).toBeInTheDocument();
     expect(screen.queryByTestId("task-card-10")).toBeNull();
     expect(screen.queryByTestId("task-card-11")).toBeNull();
@@ -190,6 +212,7 @@ describe("BoardView toolbar filters", () => {
     const search = screen.getByLabelText("Search tasks");
     await user.clear(search);
     expect(search).toHaveValue("");
+    await settleBoardSearch();
     expect(screen.getByTestId("task-card-10")).toBeInTheDocument();
     expect(screen.getByTestId("task-card-13")).toBeInTheDocument();
     expect(screen.getByText(/4 \/ 4 tasks/)).toBeInTheDocument();
@@ -277,6 +300,7 @@ describe("BoardView toolbar filters", () => {
     await user.type(screen.getByLabelText("Search tasks"), "zzz-no-match");
     await user.click(screen.getByRole("button", { name: "Overdue only" }));
     expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+    await settleBoardSearch();
     expect(screen.queryByTestId(/^task-card-/)).toBeNull();
     expect(screen.getByText(/0 \/ 4 tasks/)).toBeInTheDocument();
 
@@ -287,6 +311,7 @@ describe("BoardView toolbar filters", () => {
       "false",
     );
     expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    await settleBoardSearch();
     expect(screen.getByTestId("task-card-10")).toBeInTheDocument();
     expect(screen.getByText(/4 \/ 4 tasks/)).toBeInTheDocument();
   });
@@ -301,10 +326,53 @@ describe("BoardView toolbar filters", () => {
     expect(screen.queryByText("No matches")).toBeNull();
 
     // Any active filter switches every empty column to "No matches"; the todo
-    // column keeps its single match, so four columns are empty.
+    // column keeps its single match, so four columns are empty. (The applied
+    // query is debounced — 4.7b — so settle before asserting the board.)
     await user.type(screen.getByLabelText("Search tasks"), "api");
+    await settleBoardSearch();
     expect(screen.queryByText("No tasks")).toBeNull();
     expect(screen.getAllByText("No matches")).toHaveLength(4);
+  });
+});
+
+describe("BoardView column render cap (IMPROVEMENT_PLAN 4.8)", () => {
+  beforeEach(() => {
+    mutateMock.mockClear();
+    sessionStorage.clear();
+    boardTasks.current = taskFixtures;
+  });
+
+  it("caps a huge column at 50 cards and toggles via Show all / Show less", async () => {
+    boardTasks.current = Array.from({ length: 55 }, (_, index) =>
+      taskFactory(100 + index, `Card ${index}`, { position: index * 1000 }),
+    );
+    const user = userEvent.setup();
+    render(<BoardView />);
+
+    // The todo column holds all 55 tasks but renders only the first 50…
+    expect(screen.getAllByTestId(/^task-card-/)).toHaveLength(50);
+    // …while the header chip and toolbar counter keep telling the truth.
+    expect(screen.getByText("55")).toBeInTheDocument();
+    expect(screen.getByText(/55 \/ 55 tasks/)).toBeInTheDocument();
+
+    const showAll = screen.getByRole("button", { name: /Show all \(55\)/ });
+    await user.click(showAll);
+    expect(screen.getAllByTestId(/^task-card-/)).toHaveLength(55);
+    expect(screen.getByRole("button", { name: "Show less" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.getAllByTestId(/^task-card-/)).toHaveLength(50);
+    expect(
+      screen.getByRole("button", { name: /Show all \(55\)/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves columns at or below the cap untouched", async () => {
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show less" })).toBeNull();
   });
 });
 
@@ -411,6 +479,7 @@ describe("BoardView drop handler (mocked-dnd seam)", () => {
   beforeEach(() => {
     mutateMock.mockClear();
     sessionStorage.clear();
+    boardTasks.current = taskFixtures;
   });
 
   it("resolves a cross-column drop to neighbour ids and the expected PATCH variables", async () => {
@@ -501,6 +570,42 @@ describe("BoardView drop handler (mocked-dnd seam)", () => {
       onDragEnd({ source: { droppableId: "todo", index: 0 }, destination: null });
     });
     expect(mutateMock).not.toHaveBeenCalled();
+    rtl.cleanup();
+  });
+
+  it("resolves drops against the FULL column when the render cap hides cards", async () => {
+    const { React, rtl, IsolatedBoardView } = await mountWithMockedDnd();
+    // 55 todo cards; the render cap (4.8) shows only the first 50.
+    boardTasks.current = Array.from({ length: 55 }, (_, index) =>
+      taskFactory(200 + index, `C${index}`, { position: index * 1000 }),
+    );
+    rtl.render(React.createElement(IsolatedBoardView));
+    expect(rtl.screen.getAllByTestId(/^task-card-/)).toHaveLength(50);
+
+    const onDragEnd = dndCapture.onDragEnd!;
+    // Drag the LAST VISIBLE card (rendered index 49) into the empty In
+    // Progress column.
+    rtl.act(() => {
+      onDragEnd({
+        source: { droppableId: "todo", index: 49 },
+        destination: { droppableId: "in_progress", index: 0 },
+      });
+    });
+
+    expect(mutateMock).toHaveBeenCalledTimes(1);
+    const variables = mutateMock.mock.calls[0][0] as {
+      projectId: number;
+      target: MoveTarget;
+    };
+    // The cap slices a PREFIX, so rendered index 49 is still full-column
+    // index 49 — visible-card drag resolution is never shifted by the cap.
+    expect(variables.target.taskId).toBe(249);
+    expect(variables.target).toEqual({
+      taskId: 249,
+      status: "in_progress",
+      beforeId: null,
+      afterId: null,
+    });
     rtl.cleanup();
   });
 

@@ -162,6 +162,38 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
 - **+21 backend tests** (case normalization 5, analytics 9, teams/search 7):
   suite 107 → 128.
 
+### Changed (Batch 4 — performance, wave 2)
+
+- **Kanban positions are race-free and self-healing** (4.4): moves and
+  creates take a transaction-scoped PostgreSQL advisory lock per
+  `(project, status)`; the client float becomes a slot hint and the server
+  persists a position recomputed between the destination column's real
+  neighbours; columns renormalize to 1000-spacing when gaps collapse below
+  1e-6; creates append at `max(position) + 1000` (the old `1000 * count`
+  collided under concurrency). Wire shape unchanged; `API_CONTRACT.md`
+  §Kanban updated and DEVIATIONS #18 added. Lock is a documented no-op on
+  SQLite; verified live against Postgres.
+- **Board churn cut** (4.7b): `TaskCard` is memoized (call sites already
+  pass cache-stable props — audited, no fixes needed) and the board search
+  input debounces the applied filter at 300 ms while staying instant.
+- **WS invalidation storm fixed** (4.7c): task events coalesce into one
+  trailing-edge invalidation pass per project per ~500 ms window (optimistic
+  cache patches stay synchronous); `analyticsAll` dropped from per-task
+  events (60 s staleTime covers them); reconnect reconciliation untouched.
+- **Comments show the recent ones** (4.8): `useTaskDetail` fetches the last
+  page computed from the envelope `total` (single fetch when ≤ 100), so
+  >100-comment tasks show the newest 100 with the composer at the bottom.
+- **Huge boards capped** (4.8): each kanban column renders at most 50 cards
+  with a per-column "Show all (N)" / "Show less" toggle; the cap slices a
+  prefix so drag resolution is unaffected.
+- **Flaky test fixed**: the overdue-scan hardening tests used local
+  `date.today()` against the scan's UTC classification (flapped between
+  local/UTC midnight); now UTC-consistent.
+- **+15 backend tests** (positions: recompute, renormalization, create
+  no-collision, lock compile/scoping) and **+15 frontend tests** (coalescing,
+  comment pagination boundaries, column cap, memo): backend 128 → 137,
+  frontend 221 → 236.
+
 ## [0.4.0] — 2026-12-09
 
 UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).

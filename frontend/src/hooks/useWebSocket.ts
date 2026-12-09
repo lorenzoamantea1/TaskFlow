@@ -3,6 +3,11 @@
  *
  * Sends `{"type":"ping"}` every 25 s, reconnects with exponential backoff and
  * patches / invalidates the react-query cache for every server event.
+ *
+ * Task-event refetches are coalesced per project (IMPROVEMENT_PLAN 4.7c):
+ * optimistic cache patches stay synchronous, but the refetch reconciliation
+ * (board + project list + global task list) runs as ONE trailing pass per
+ * project after a ~500 ms quiet window — a burst no longer storms the cache.
  */
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -22,6 +27,45 @@ const BASE_RECONNECT_DELAY_MS = 1_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
 const UNAUTHORIZED_CLOSE_CODE = 4401;
 
+/**
+ * Per-project invalidation coalescing window (IMPROVEMENT_PLAN 4.7c). Every
+ * task event used to invalidate board + projectsAll + analyticsAll +
+ * tasksListAll on its own (~6 refetches per event); now a burst for one
+ * project collapses into ONE trailing refetch pass. `analyticsAll` is gone
+ * from task events entirely — analytics queries carry a 60 s staleTime and
+ * refresh on their own.
+ */
+const PROJECT_INVALIDATION_WINDOW_MS = 500;
+
+/** Pending trailing-edge timers keyed by project id (module-level: the WS
+ *  hook is an app singleton, and the map keeps the helper testable). */
+const projectInvalidationTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+/** Drop pending coalescing timers — test/teardown seam. */
+export function cancelPendingProjectInvalidations(): void {
+  for (const timer of projectInvalidationTimers.values()) clearTimeout(timer);
+  projectInvalidationTimers.clear();
+}
+
+/**
+ * Schedule ONE invalidation pass per project, debounced on the trailing edge:
+ * every call restarts the ~500 ms window; when it expires, the board, project
+ * list and global task list are invalidated once for that project.
+ */
+function scheduleProjectInvalidation(queryClient: QueryClient, projectId: number): void {
+  const pending = projectInvalidationTimers.get(projectId);
+  if (pending !== undefined) clearTimeout(pending);
+  projectInvalidationTimers.set(
+    projectId,
+    setTimeout(() => {
+      projectInvalidationTimers.delete(projectId);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projectTasks(projectId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
+    }, PROJECT_INVALIDATION_WINDOW_MS),
+  );
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -37,7 +81,8 @@ export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
     case "task.moved": {
       if (!isRecord(payload)) return;
       const task = payload as unknown as Task;
-      const boardKey = queryKeys.projectTasks(task.project_id ?? projectId ?? 0);
+      const scopedProjectId = task.project_id ?? projectId;
+      const boardKey = queryKeys.projectTasks(scopedProjectId ?? 0);
       queryClient.setQueryData<Task[]>(boardKey, (current) => {
         if (!current) return current;
         const exists = current.some((item) => item.id === task.id);
@@ -46,12 +91,19 @@ export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
           : [...current, task];
       });
       queryClient.setQueryData(queryKeys.task(task.id), task);
-      queryClient.invalidateQueries({ queryKey: boardKey, exact: true });
-      queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
-      queryClient.invalidateQueries({ queryKey: queryKeys.analyticsAll });
-      // The global task list (/search) must not keep serving stale rows
-      // (IMPROVEMENT_PLAN 1.6).
-      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
+      // Refetch reconciliation is coalesced per project (4.7c): the optimistic
+      // patches above keep the UI live, and ONE trailing pass refreshes board
+      // + project counts + the global task list (/search, 1.6) for the whole
+      // burst. analyticsAll is intentionally NOT invalidated here: the
+      // analytics queries carry a 60 s staleTime and refresh on their own.
+      if (scopedProjectId !== null && scopedProjectId !== undefined) {
+        scheduleProjectInvalidation(queryClient, scopedProjectId);
+      } else {
+        // Degenerate: no project scope resolvable — keep the old per-event
+        // invalidation so nothing rots.
+        queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
+        queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
+      }
       return;
     }
     case "task.deleted": {
@@ -65,9 +117,15 @@ export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
         );
       }
       queryClient.removeQueries({ queryKey: queryKeys.task(taskId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
+      // Coalesced per project like the other task events (4.7c); the shared
+      // pass also re-fetches the board so deletions reconcile counts/positions.
       // Remotely deleted tasks must vanish from the global list too (1.6).
-      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
+      if (scopedProjectId !== null && scopedProjectId !== undefined) {
+        scheduleProjectInvalidation(queryClient, scopedProjectId);
+      } else {
+        queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
+        queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
+      }
       return;
     }
     case "project.updated": {

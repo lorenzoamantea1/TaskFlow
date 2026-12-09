@@ -181,7 +181,7 @@ ActivityLog object: `{"id": 1, "user_id": 2, "actor": {"id": 2, "username": "bob
 
 ## Kanban ordering rule
 `position` is a float, ascending inside each column. On drop the client computes
-`position = (before.position + after.position) / 2` (or `first - 100` / `last + 100` at edges) and calls `PATCH /api/tasks/{id}/move {status, position}`. Initial tasks get `position = 1000 * existing_count_in_column`.
+`position = (before.position + after.position) / 2` (or `first - 100` / `last + 100` at edges) and calls `PATCH /api/tasks/{id}/move {status, position}`. The server treats the client float as a **slot hint**: under a per-`(project, status)` advisory lock it recomputes the persisted position from the destination column's real neighbours (midpoint; `first - 1000` / `last + 1000` at edges) and renormalizes the column when gaps collapse below 1e-6, so the response's `position` can differ from the hint while ordering matches the drop intent (IMPROVEMENT_PLAN 4.4). Initial tasks get `position = max(position) + 1000` in the target column, assigned under the same lock.
 
 ## Database extras (beyond the spec's table list — allowed)
 `project_members(project_id, user_id, role, added_at)`, `tags(id, name, created_at)` + `task_tags(task_id, tag_id)`, `tokens(id, user_id, token_hash, type[verification|password_reset], expires_at, used_at)`, plus `tasks.position REAL NOT NULL DEFAULT 0`, `tasks.completed_at`, `projects.team_id FK`, `notifications.type`, `notifications.link`, `attachments.mime_type`, `users.is_verified`.

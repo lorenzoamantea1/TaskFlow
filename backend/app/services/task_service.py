@@ -100,7 +100,11 @@ async def create_task(db: AsyncSession, user: User, data: dict[str, Any]) -> dic
     if assignee_id is not None:
         await _validate_assignee(db, project, assignee_id)
 
-    count = await task_repo.column_task_count(db, project.id, status)
+    # IMPROVEMENT_PLAN 4.4: serialize position assignment per (project, status)
+    # and append at max(position) + gap, so concurrent creates cannot collide
+    # (the old `1000 * count` scheme also reused positions after deletions).
+    await task_repo.lock_task_column(db, project.id, status)
+    position = await task_repo.next_column_position(db, project.id, status)
     task = Task(
         project_id=project.id,
         title=data["title"],
@@ -110,7 +114,7 @@ async def create_task(db: AsyncSession, user: User, data: dict[str, Any]) -> dic
         due_date=data.get("due_date"),
         assigned_user_id=assignee_id,
         created_by_id=user.id,
-        position=1000.0 * count,
+        position=position,
     )
     if status == "completed":
         task.completed_at = utcnow().replace(microsecond=0)
@@ -246,11 +250,18 @@ async def move(db: AsyncSession, task: Task, user: User, status: str, position: 
     project = await task_access(db, task, user, "member")
     old_status = task.status
     changed = _apply_status(task, status)
-    task.position = float(position)
+    # IMPROVEMENT_PLAN 4.4: the client float is a *hint* for slot selection
+    # only. The persisted position is recomputed server-side between the real
+    # neighbours of the destination column under a (project, status) advisory
+    # lock, with renormalization when gaps collapse. The request/response
+    # shape ({status, position} in, task out) is unchanged.
+    task.position = await task_repo.recompute_move_position(
+        db, project.id, status, task.id, float(position)
+    )
     await db.flush()
     await activity_repo.log(
         db, user.id, project.id, task.id, "task.moved",
-        {"from": old_status, "to": status, "position": position},
+        {"from": old_status, "to": status, "position": task.position},
     )
     if changed:
         await _notify_status_change(db, task, user, old_status)

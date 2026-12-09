@@ -115,3 +115,18 @@ observable JSON shape unless noted.
     collisions. Member-add errors keep per-reason messages: only project/team
     admins can call them and the member roster is already visible to them, so
     no anonymous signal leaks (IMPROVEMENT_PLAN 2.8, assessed per endpoint).
+
+18. **Kanban move positions are server-recomputed, not client-persisted.**
+    The spec's Kanban rule has the client compute the midpoint float and the
+    server persist it verbatim. Repeated midpoint insertion under concurrency
+    collapses floats toward equality and races (`1000 * count` create
+    positions collide), so since IMPROVEMENT_PLAN 4.4 the server treats the
+    client float as a slot hint only: under a per-`(project, status)`
+    transaction-scoped advisory lock it recomputes the position between the
+    destination column's real neighbours and renormalizes the column when the
+    smallest gap drops below 1e-6. The wire shape is unchanged (the response
+    carries a float `position`), ordering matches the drop intent, but the
+    persisted value can differ from the hint. The lock is PostgreSQL-only
+    (a silent no-op on SQLite, the test dialect); true-concurrency proofs ran
+    against live Postgres. `API_CONTRACT.md` §Kanban ordering rule was
+    updated to match.

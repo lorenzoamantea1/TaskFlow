@@ -2,7 +2,11 @@ import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, act } from "@testing-library/react";
-import { applyWsEvent, useWebSocket } from "@/hooks/useWebSocket";
+import {
+  applyWsEvent,
+  cancelPendingProjectInvalidations,
+  useWebSocket,
+} from "@/hooks/useWebSocket";
 import { queryKeys } from "@/services/queryKeys";
 import { useAuthStore } from "@/stores/auth";
 import type {
@@ -113,24 +117,44 @@ describe("applyWsEvent", () => {
   });
 
   it("invalidates the global task list on task.created and task.deleted", () => {
-    const listKey = queryKeys.tasks({});
-    const createdClient = new QueryClient();
-    createdClient.setQueryData(listKey, { items: [taskFixture()], total: 1, page: 1, page_size: 20 });
-    applyWsEvent(createdClient, {
-      type: "task.created",
-      payload: taskFixture({ id: 12 }),
-      project_id: 3,
-    } as WsEvent);
-    expect(createdClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    // Since 4.7c the invalidation is coalesced per project: it lands on the
+    // trailing edge of the ~500 ms window, not synchronously with the event.
+    vi.useFakeTimers();
+    try {
+      cancelPendingProjectInvalidations();
+      const listKey = queryKeys.tasks({});
 
-    const deletedClient = new QueryClient();
-    deletedClient.setQueryData(listKey, { items: [], total: 0, page: 1, page_size: 20 });
-    applyWsEvent(deletedClient, {
-      type: "task.deleted",
-      payload: { task_id: 10, project_id: 3 },
-      project_id: 3,
-    } as WsEvent);
-    expect(deletedClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+      const createdClient = new QueryClient();
+      createdClient.setQueryData(listKey, { items: [taskFixture()], total: 1, page: 1, page_size: 20 });
+      applyWsEvent(createdClient, {
+        type: "task.created",
+        payload: taskFixture({ id: 12 }),
+        project_id: 3,
+      } as WsEvent);
+      expect(createdClient.getQueryState(listKey)?.isInvalidated).toBeFalsy();
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(createdClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+      // The module-level timer map is shared: clear it so the second client's
+      // schedule is not swallowed by the first client's pending timer.
+      cancelPendingProjectInvalidations();
+
+      const deletedClient = new QueryClient();
+      deletedClient.setQueryData(listKey, { items: [], total: 0, page: 1, page_size: 20 });
+      applyWsEvent(deletedClient, {
+        type: "task.deleted",
+        payload: { task_id: 10, project_id: 3 },
+        project_id: 3,
+      } as WsEvent);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(deletedClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    } finally {
+      cancelPendingProjectInvalidations();
+      vi.useRealTimers();
+    }
   });
 
   it("appends comment.new to the comments cache, dedupes by id, invalidates comments + board", () => {
@@ -213,35 +237,47 @@ describe("applyWsEvent", () => {
   });
 
   it("removes task.deleted from the board cache and drops the task detail key", () => {
-    const queryClient = new QueryClient();
-    const boardKey = queryKeys.projectTasks(3);
-    queryClient.setQueryData(boardKey, [taskFixture({ id: 10 }), taskFixture({ id: 11 })]);
-    queryClient.setQueryData(queryKeys.task(10), taskFixture({ id: 10 }));
-    queryClient.setQueryData(queryKeys.projects(), {
-      items: [projectFixture()],
-      total: 1,
-      page: 1,
-      page_size: 20,
-    });
-    // A concrete /search list key so the tasksListAll prefix invalidation has
-    // an existing query to mark (invalidateQueries never creates entries).
-    const listKey = queryKeys.tasks({});
-    queryClient.setQueryData(listKey, { items: [taskFixture({ id: 10 })], total: 1, page: 1, page_size: 20 });
+    vi.useFakeTimers();
+    try {
+      cancelPendingProjectInvalidations();
+      const queryClient = new QueryClient();
+      const boardKey = queryKeys.projectTasks(3);
+      queryClient.setQueryData(boardKey, [taskFixture({ id: 10 }), taskFixture({ id: 11 })]);
+      queryClient.setQueryData(queryKeys.task(10), taskFixture({ id: 10 }));
+      queryClient.setQueryData(queryKeys.projects(), {
+        items: [projectFixture()],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      });
+      // A concrete /search list key so the tasksListAll prefix invalidation has
+      // an existing query to mark (invalidateQueries never creates entries).
+      const listKey = queryKeys.tasks({});
+      queryClient.setQueryData(listKey, { items: [taskFixture({ id: 10 })], total: 1, page: 1, page_size: 20 });
 
-    applyWsEvent(queryClient, {
-      type: "task.deleted",
-      payload: { task_id: 10 },
-      project_id: 3,
-    } as WsEvent);
+      applyWsEvent(queryClient, {
+        type: "task.deleted",
+        payload: { task_id: 10 },
+        project_id: 3,
+      } as WsEvent);
 
-    // Gone from the board…
-    expect(queryClient.getQueryData<Task[]>(boardKey)?.map((t) => t.id)).toEqual([11]);
-    // …and the detail cache entry is removed outright (removeQueries, not patch).
-    expect(queryClient.getQueryData(queryKeys.task(10))).toBeUndefined();
-    expect(queryClient.getQueryState(queryKeys.task(10))).toBeUndefined();
-    // Project counts and the global task list are reconciled.
-    expect(queryClient.getQueryState(queryKeys.projects())?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+      // Gone from the board immediately (optimistic patch, still synchronous)…
+      expect(queryClient.getQueryData<Task[]>(boardKey)?.map((t) => t.id)).toEqual([11]);
+      // …and the detail cache entry is removed outright (removeQueries, not patch).
+      expect(queryClient.getQueryData(queryKeys.task(10))).toBeUndefined();
+      expect(queryClient.getQueryState(queryKeys.task(10))).toBeUndefined();
+      // Project counts and the global task list are reconciled — on the
+      // trailing edge of the coalescing window (4.7c).
+      expect(queryClient.getQueryState(queryKeys.projects())?.isInvalidated).toBeFalsy();
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(queryClient.getQueryState(queryKeys.projects())?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    } finally {
+      cancelPendingProjectInvalidations();
+      vi.useRealTimers();
+    }
   });
 
   it("resolves the task.deleted board scope from the payload when the envelope has none", () => {
@@ -302,6 +338,216 @@ describe("applyWsEvent", () => {
 
     expect(queryClient.getQueryData<Comment[]>(queryKeys.comments(42))).toHaveLength(1);
     expect(queryClient.getQueryData<Project>(queryKeys.project(1))?.name).toBe("Atlas");
+  });
+});
+
+describe("applyWsEvent invalidation coalescing (IMPROVEMENT_PLAN 4.7c)", () => {
+  it("collapses a burst of task events for one project into ONE invalidation pass", () => {
+    vi.useFakeTimers();
+    try {
+      cancelPendingProjectInvalidations();
+      const queryClient = new QueryClient();
+      const boardKey = queryKeys.projectTasks(3);
+      queryClient.setQueryData(boardKey, [taskFixture()]);
+      queryClient.setQueryData(queryKeys.projects(), {
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 20,
+      });
+      const listKey = queryKeys.tasks({});
+      queryClient.setQueryData(listKey, {
+        items: [taskFixture()],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      });
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+      applyWsEvent(queryClient, {
+        type: "task.created",
+        payload: taskFixture({ id: 11 }),
+        project_id: 3,
+      } as WsEvent);
+      applyWsEvent(queryClient, {
+        type: "task.updated",
+        payload: taskFixture({ id: 10, title: "Renamed" }),
+        project_id: 3,
+      } as WsEvent);
+      applyWsEvent(queryClient, {
+        type: "task.moved",
+        payload: taskFixture({ id: 10, status: "in_progress" }),
+        project_id: 3,
+      } as WsEvent);
+
+      // Optimistic patches land immediately…
+      expect(queryClient.getQueryData<Task[]>(boardKey)?.map((t) => t.id)).toEqual([10, 11]);
+      expect(queryClient.getQueryData<Task>(queryKeys.task(11))?.id).toBe(11);
+      // …but a burst triggers NO refetch until the window goes quiet.
+      expect(invalidateSpy).not.toHaveBeenCalled();
+      expect(queryClient.getQueryState(boardKey)?.isInvalidated).toBeFalsy();
+      expect(queryClient.getQueryState(listKey)?.isInvalidated).toBeFalsy();
+
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      // ONE pass for the whole burst: board + projects + task list, once each.
+      expect(invalidateSpy).toHaveBeenCalledTimes(3);
+      expect(queryClient.getQueryState(boardKey)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(queryKeys.projects())?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    } finally {
+      cancelPendingProjectInvalidations();
+      vi.useRealTimers();
+    }
+  });
+
+  it("restarts the window on every event — trailing edge, not leading", () => {
+    vi.useFakeTimers();
+    try {
+      cancelPendingProjectInvalidations();
+      const queryClient = new QueryClient();
+      const listKey = queryKeys.tasks({});
+      queryClient.setQueryData(listKey, {
+        items: [taskFixture()],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      });
+
+      applyWsEvent(queryClient, {
+        type: "task.updated",
+        payload: taskFixture(),
+        project_id: 3,
+      } as WsEvent);
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      // A second event 400 ms in restarts the ~500 ms window…
+      applyWsEvent(queryClient, {
+        type: "task.moved",
+        payload: taskFixture({ status: "in_review" }),
+        project_id: 3,
+      } as WsEvent);
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      // …so 800 ms after the first event nothing is stale yet…
+      expect(queryClient.getQueryState(listKey)?.isInvalidated).toBeFalsy();
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      // …and the single pass lands 500 ms after the LAST event.
+      expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    } finally {
+      cancelPendingProjectInvalidations();
+      vi.useRealTimers();
+    }
+  });
+
+  it("schedules each project independently", () => {
+    vi.useFakeTimers();
+    try {
+      cancelPendingProjectInvalidations();
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(queryKeys.projectTasks(3), [taskFixture()]);
+      queryClient.setQueryData(
+        queryKeys.projectTasks(5),
+        [taskFixture({ id: 20, project_id: 5 })],
+      );
+
+      applyWsEvent(queryClient, {
+        type: "task.created",
+        payload: taskFixture({ id: 11 }),
+        project_id: 3,
+      } as WsEvent);
+      applyWsEvent(queryClient, {
+        type: "task.created",
+        payload: taskFixture({ id: 21, project_id: 5 }),
+        project_id: 5,
+      } as WsEvent);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(queryClient.getQueryState(queryKeys.projectTasks(3))?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(queryKeys.projectTasks(5))?.isInvalidated).toBe(true);
+    } finally {
+      cancelPendingProjectInvalidations();
+      vi.useRealTimers();
+    }
+  });
+
+  it("never invalidates analytics on task events (60 s staleTime covers them)", () => {
+    vi.useFakeTimers();
+    try {
+      cancelPendingProjectInvalidations();
+      const queryClient = new QueryClient();
+      // 4.7c dropped analyticsAll from per-task events; seed an analytics
+      // entry so a missing invalidation is observable, not just an absent key.
+      const analyticsKey = queryKeys.analytics("overview");
+      queryClient.setQueryData(analyticsKey, { total_projects: 0, active_tasks: 0 });
+      queryClient.setQueryData(queryKeys.projectTasks(3), [taskFixture()]);
+      const listKey = queryKeys.tasks({});
+      queryClient.setQueryData(listKey, {
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 20,
+      });
+
+      applyWsEvent(queryClient, {
+        type: "task.created",
+        payload: taskFixture({ id: 11 }),
+        project_id: 3,
+      } as WsEvent);
+      applyWsEvent(queryClient, {
+        type: "task.deleted",
+        payload: { task_id: 10, project_id: 3 },
+        project_id: 3,
+      } as WsEvent);
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+
+      // The coalesced pass ran for board/projects/task list…
+      expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+      // …and analytics was left alone entirely.
+      expect(queryClient.getQueryState(analyticsKey)?.isInvalidated).toBeFalsy();
+    } finally {
+      cancelPendingProjectInvalidations();
+      vi.useRealTimers();
+    }
+  });
+
+  it("falls back to synchronous invalidation when no project scope resolves", () => {
+    cancelPendingProjectInvalidations();
+    try {
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(queryKeys.projects(), {
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 20,
+      });
+      const listKey = queryKeys.tasks({});
+      queryClient.setQueryData(listKey, {
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 20,
+      });
+
+      // Degenerate frame: no project_id on the payload or the envelope.
+      applyWsEvent(queryClient, {
+        type: "task.updated",
+        payload: { id: 5, title: "orphan" } as unknown as Task,
+      } as WsEvent);
+
+      expect(queryClient.getQueryState(queryKeys.projects())?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    } finally {
+      cancelPendingProjectInvalidations();
+    }
   });
 });
 

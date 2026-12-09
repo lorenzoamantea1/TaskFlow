@@ -1,6 +1,13 @@
 "use client";
 
-import { cloneElement, useEffect, useMemo, useState, type ReactElement } from "react";
+import {
+  cloneElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -35,6 +42,17 @@ import { cn } from "@/utils/cn";
 // permanent chrome. sessionStorage, not localStorage — the hint is per visit.
 const BOARD_HINT_KEY = "taskflow:board-hint";
 
+// Board search debounce (IMPROVEMENT_PLAN 4.7b): the input stays controlled
+// and instant; only the applied filter trails, mirroring ProjectsView's 300 ms
+// pattern — a keystroke no longer re-renders every card mid-typing.
+const BOARD_SEARCH_DEBOUNCE_MS = 300;
+
+// Huge-board render cap (IMPROVEMENT_PLAN 4.8): a column renders at most this
+// many cards until the user expands it. The cap slices a PREFIX of the
+// position-sorted column, so visible-card indices still line up with the full
+// column and onDragEnd's id-based drop resolution is unaffected.
+const COLUMN_RENDER_CAP = 50;
+
 export function BoardView() {
   const params = useParams<{ id: string }>();
   const projectId = Number(params.id);
@@ -51,12 +69,43 @@ export function BoardView() {
   const canDrag = canEditTasks(role);
 
   const [q, setQ] = useState("");
+  // The debounced twin of `q` — the ONLY value filtering reads (4.7b).
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [priority, setPriority] = useState<"" | Priority>("");
   const [assigneeId, setAssigneeId] = useState<"all" | "none" | number>("all");
   const [tag, setTag] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [addIn, setAddIn] = useState<TaskStatus | null>(null);
   const [showHint, setShowHint] = useState(false);
+  // Per-column "Show all" expansion for the huge-board render cap (4.8).
+  const [expandedColumns, setExpandedColumns] = useState<
+    Partial<Record<TaskStatus, boolean>>
+  >({});
+
+  // Search debounce (4.7b), mirroring ProjectsView: the input updates `q`
+  // instantly; the applied filter follows 300 ms after the last keystroke.
+  const searchTimerRef = useRef<number | null>(null);
+  const clearSearchTimer = () => {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+  };
+  // Cancel a pending debounce on unmount.
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+    };
+  }, []);
+
+  const applySearch = (value: string) => {
+    setQ(value);
+    clearSearchTimer();
+    searchTimerRef.current = window.setTimeout(
+      () => setDebouncedQ(value),
+      BOARD_SEARCH_DEBOUNCE_MS,
+    );
+  };
 
   // Deferred one tick: the hint must not exist in the server render or the
   // first client paint (hydration safety), and react-hooks forbids a
@@ -86,13 +135,15 @@ export function BoardView() {
   const filtered = useMemo(
     () =>
       filterBoardTasks(tasksQuery.data ?? [], {
-        q: q || undefined,
+        // `q` stays the instant input value; filtering only ever reads the
+        // debounced copy (4.7b).
+        q: debouncedQ || undefined,
         priority: priority ? [priority] : undefined,
         assigneeId,
         tag: tag || undefined,
         showOverdueOnly: overdueOnly,
       }),
-    [tasksQuery.data, q, priority, assigneeId, tag, overdueOnly],
+    [tasksQuery.data, debouncedQ, priority, assigneeId, tag, overdueOnly],
   );
   const columns = useMemo(() => groupTasksByStatus(filtered), [filtered]);
 
@@ -184,7 +235,7 @@ export function BoardView() {
         <div className="flex min-h-12 flex-wrap items-center gap-2 px-3 py-2">
           <Input
             value={q}
-            onChange={(event) => setQ(event.target.value)}
+            onChange={(event) => applySearch(event.target.value)}
             placeholder="Search tasks…"
             aria-label="Search tasks"
             className="w-52"
@@ -253,7 +304,9 @@ export function BoardView() {
               type="button"
               className="btn btn-ghost text-caption"
               onClick={() => {
+                clearSearchTimer();
                 setQ("");
+                setDebouncedQ("");
                 setPriority("");
                 setAssigneeId("all");
                 setTag("");
@@ -314,88 +367,118 @@ export function BoardView() {
         <div className="flex snap-x snap-proximity items-start gap-3 overflow-x-auto pb-2">
           {KANBAN_COLUMNS.map((status) => (
             <Droppable key={status} droppableId={status}>
-              {(provided, snapshot) => (
-                <section
-                  ref={provided.innerRef}
-                  {...provided.droppableProps}
-                  className={cn(
-                    "flex w-[85vw] shrink-0 snap-start flex-col rounded-md border border-line bg-surface-2 lg:w-72",
-                    snapshot.isDraggingOver && "border-accent bg-accent-soft/50",
-                  )}
-                >
-                  <header className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
-                    <span className="flex items-center gap-2 text-ui font-semibold text-ink-1">
-                      <span className={cn("h-2 w-2 rounded-full", STATUS_DOT[status])} />
-                      {COLUMN_TITLES[status]}
-                    </span>
-                    <CountChip className="bg-surface">
-                      {tasksQuery.isLoading ? "·" : columns[status].length}
-                    </CountChip>
-                  </header>
+              {(provided, snapshot) => {
+                // Huge-board render cap (IMPROVEMENT_PLAN 4.8): at most
+                // COLUMN_RENDER_CAP cards per column until the user expands
+                // it. The cap slices a PREFIX of the position-sorted column,
+                // so Draggable indices still line up with the full column and
+                // onDragEnd's id-based drop resolution is unaffected for the
+                // visible cards.
+                const columnTasks = columns[status];
+                const expanded = expandedColumns[status] === true;
+                const capped = columnTasks.length > COLUMN_RENDER_CAP;
+                const visibleTasks =
+                  capped && !expanded
+                    ? columnTasks.slice(0, COLUMN_RENDER_CAP)
+                    : columnTasks;
 
-                  <div className="flex max-h-[calc(100vh-220px)] flex-col gap-2 overflow-y-auto p-2">
-                    {tasksQuery.isLoading &&
-                      Array.from({ length: 2 }).map((_, i) => (
-                        <div key={i} className="skeleton h-20 w-full" />
-                      ))}
-                    {!tasksQuery.isLoading &&
-                      columns[status].length === 0 &&
-                      !snapshot.isDraggingOver && (
-                        <div className="rounded-md border border-dashed border-line-strong px-3 py-6 text-center text-caption text-ink-3">
-                          {filtersActive ? "No matches" : "No tasks"}
-                        </div>
-                      )}
-                    {columns[status].map((task, index) => (
-                      <Draggable
-                        key={task.id}
-                        draggableId={String(task.id)}
-                        index={index}
-                        isDragDisabled={!canDrag}
-                      >
-                        {(dragProvided, dragSnapshot) => (
-                          <div
-                            ref={dragProvided.innerRef}
-                            {...dragProvided.draggableProps}
-                            {...dragProvided.dragHandleProps}
-                            className={cn(
-                              "rounded-md",
-                              canDrag &&
-                                "cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                              dragSnapshot.isDragging && "shadow-e3 opacity-95",
-                            )}
-                          >
-                            <TaskCard
-                              task={task}
-                              href={`/projects/${project.id}/tasks/${task.id}`}
-                              draggable={canDrag}
-                            />
+                return (
+                  <section
+                    ref={provided.innerRef}
+                    {...provided.droppableProps}
+                    className={cn(
+                      "flex w-[85vw] shrink-0 snap-start flex-col rounded-md border border-line bg-surface-2 lg:w-72",
+                      snapshot.isDraggingOver && "border-accent bg-accent-soft/50",
+                    )}
+                  >
+                    <header className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
+                      <span className="flex items-center gap-2 text-ui font-semibold text-ink-1">
+                        <span className={cn("h-2 w-2 rounded-full", STATUS_DOT[status])} />
+                        {COLUMN_TITLES[status]}
+                      </span>
+                      <CountChip className="bg-surface">
+                        {tasksQuery.isLoading ? "·" : columnTasks.length}
+                      </CountChip>
+                    </header>
+
+                    <div className="flex max-h-[calc(100vh-220px)] flex-col gap-2 overflow-y-auto p-2">
+                      {tasksQuery.isLoading &&
+                        Array.from({ length: 2 }).map((_, i) => (
+                          <div key={i} className="skeleton h-20 w-full" />
+                        ))}
+                      {!tasksQuery.isLoading &&
+                        columnTasks.length === 0 &&
+                        !snapshot.isDraggingOver && (
+                          <div className="rounded-md border border-dashed border-line-strong px-3 py-6 text-center text-caption text-ink-3">
+                            {filtersActive ? "No matches" : "No tasks"}
                           </div>
                         )}
-                      </Draggable>
-                    ))}
-                    {/* Drop slot indicator: the placeholder element keeps its
-                        library-driven height; .drop-slot draws the accent line. */}
-                    {provided.placeholder != null &&
-                      cloneElement(
-                        provided.placeholder as ReactElement<{ className?: string }>,
-                        { className: "drop-slot" },
+                      {visibleTasks.map((task, index) => (
+                        <Draggable
+                          key={task.id}
+                          draggableId={String(task.id)}
+                          index={index}
+                          isDragDisabled={!canDrag}
+                        >
+                          {(dragProvided, dragSnapshot) => (
+                            <div
+                              ref={dragProvided.innerRef}
+                              {...dragProvided.draggableProps}
+                              {...dragProvided.dragHandleProps}
+                              className={cn(
+                                "rounded-md",
+                                canDrag &&
+                                  "cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                                dragSnapshot.isDragging && "shadow-e3 opacity-95",
+                              )}
+                            >
+                              <TaskCard
+                                task={task}
+                                href={`/projects/${project.id}/tasks/${task.id}`}
+                                draggable={canDrag}
+                              />
+                            </div>
+                          )}
+                        </Draggable>
+                      ))}
+                      {/* Drop slot indicator: the placeholder element keeps its
+                          library-driven height; .drop-slot draws the accent line. */}
+                      {provided.placeholder != null &&
+                        cloneElement(
+                          provided.placeholder as ReactElement<{ className?: string }>,
+                          { className: "drop-slot" },
+                        )}
+                      {capped && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedColumns((current) => ({
+                              ...current,
+                              [status]: !expanded,
+                            }))
+                          }
+                          className="btn btn-ghost h-8 shrink-0 justify-center text-caption text-ink-3 hover:text-ink-2"
+                        >
+                          {expanded ? "Show less" : `Show all (${columnTasks.length})`}
+                        </button>
                       )}
-                  </div>
-
-                  {canDrag && (
-                    <div className="shrink-0 p-2 pt-0">
-                      <button
-                        type="button"
-                        onClick={() => setAddIn(status)}
-                        className="btn btn-ghost h-8 justify-start text-ink-3 hover:text-ink-2"
-                      >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                        Add task
-                      </button>
                     </div>
-                  )}
-                </section>
-              )}
+
+                    {canDrag && (
+                      <div className="shrink-0 p-2 pt-0">
+                        <button
+                          type="button"
+                          onClick={() => setAddIn(status)}
+                          className="btn btn-ghost h-8 justify-start text-ink-3 hover:text-ink-2"
+                        >
+                          <Plus className="h-4 w-4" aria-hidden="true" />
+                          Add task
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                );
+              }}
             </Droppable>
           ))}
         </div>

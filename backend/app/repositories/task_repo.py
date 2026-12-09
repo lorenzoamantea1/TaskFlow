@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import math
 from datetime import date
 from typing import Any, cast
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import TextClause, case, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Attachment, Comment, Tag, Task, TaskTag, User
@@ -52,12 +53,142 @@ async def list_project_tasks(db: AsyncSession, project_id: int) -> list[Task]:
     return list(rows.scalars().all())
 
 
-async def column_task_count(db: AsyncSession, project_id: int, status: str) -> int:
-    return (
+# --- Kanban position management (IMPROVEMENT_PLAN 4.4) -----------------------
+#
+# `position` is a float ascending inside each (project, status) column. The
+# client's move payload carries a *hint* only: the final position is recomputed
+# server-side between the real neighbours of the destination column, so stale
+# client caches can never corrupt ordering and repeated midpoint insertions
+# cannot underflow the floats. All position writes for a column take a
+# transaction-scoped advisory lock first, so concurrent creates/moves on the
+# same column serialize end-to-end.
+
+#: Default spacing between adjacent positions; new tasks append at max + gap.
+POSITION_GAP = 1000.0
+
+#: When the gap between adjacent positions in a column drops below this, the
+#: column is renormalized to evenly spaced integers (1000, 2000, ...). Every
+#: midpoint insertion halves the local gap, so without renormalization
+#: positions would eventually collapse to equal floats (only the `id`
+#: tiebreak would keep ordering deterministic).
+POSITION_MIN_GAP = 1e-6
+
+
+def _column_lock_key(project_id: int, status: str) -> str:
+    return f"taskflow:task_position:{project_id}:{status}"
+
+
+def column_lock_statement(key: str) -> TextClause:
+    """Transaction-scoped PostgreSQL advisory lock on a text key.
+
+    `pg_advisory_xact_lock` is held until the transaction commits/rolls back,
+    which covers the whole read-recompute-write of the column. Exposed as a
+    separate builder so tests can compile it against the Postgres dialect.
+    """
+    return text("SELECT pg_advisory_xact_lock(hashtext(:key))").bindparams(key=key)
+
+
+async def lock_task_column(db: AsyncSession, project_id: int, status: str) -> None:
+    """Serialize position writes for one (project, status) column.
+
+    PostgreSQL only: takes `pg_advisory_xact_lock(hashtext(key))` for the rest
+    of the transaction. On other dialects (SQLite in tests) this is a no-op —
+    SQLite has no advisory locks and serializes writers at the database level;
+    true cross-session concurrency therefore cannot be exercised in tests.
+    """
+    bind = db.bind
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    await db.execute(column_lock_statement(_column_lock_key(project_id, status)))
+
+
+async def column_tasks(
+    db: AsyncSession, project_id: int, status: str, exclude_task_id: int | None = None
+) -> list[Task]:
+    """Tasks of one column in board order (position asc, id as tiebreak)."""
+    stmt = select(Task).where(Task.project_id == project_id, Task.status == status)
+    if exclude_task_id is not None:
+        stmt = stmt.where(Task.id != exclude_task_id)
+    rows = await db.execute(stmt.order_by(Task.position.asc(), Task.id.asc()))
+    return list(rows.scalars().all())
+
+
+async def next_column_position(db: AsyncSession, project_id: int, status: str) -> float:
+    """Position for a new task appended to the column: max(position) + gap.
+
+    Must be called while holding `lock_task_column` for (project, status) so
+    concurrent creates cannot collide (the old `1000 * count` scheme reused
+    positions after deletions and under concurrency).
+    """
+    top = (
         await db.execute(
-            select(func.count(Task.id)).where(Task.project_id == project_id, Task.status == status)
+            select(func.max(Task.position)).where(
+                Task.project_id == project_id, Task.status == status
+            )
         )
     ).scalar_one()
+    return float(top) + POSITION_GAP if top is not None else POSITION_GAP
+
+
+async def renormalize_column(
+    db: AsyncSession, project_id: int, status: str, exclude_task_id: int | None = None
+) -> None:
+    """Rewrite the column's positions to evenly spaced integers (1000, 2000, ...).
+
+    Preserves the current (position, id) ordering. Must be called while
+    holding `lock_task_column` for (project, status).
+    """
+    tasks = await column_tasks(db, project_id, status, exclude_task_id)
+    for i, t in enumerate(tasks, start=1):
+        t.position = POSITION_GAP * i
+
+
+def _min_gap(tasks: list[Task]) -> float:
+    """Smallest adjacent-position gap in a board-ordered column (inf if <2)."""
+    return min(
+        (b.position - a.position for a, b in zip(tasks, tasks[1:], strict=False)),
+        default=math.inf,
+    )
+
+
+async def recompute_move_position(
+    db: AsyncSession, project_id: int, status: str, task_id: int, hint: float
+) -> float:
+    """Server-side position for a Kanban drop into (project, status).
+
+    Takes the column's advisory lock, reads the real neighbours, renormalizes
+    the column when the smallest adjacent gap collapsed below
+    `POSITION_MIN_GAP`, then derives the final position between the neighbours
+    bracketing `hint` (the client-supplied float, used only to pick the slot):
+
+    * between two neighbours -> midpoint;
+    * after the last neighbour -> last + POSITION_GAP (append);
+    * before the first neighbour -> first - POSITION_GAP (prepend);
+    * empty column -> POSITION_GAP.
+
+    The moved task itself is excluded from the neighbour read, so in-column
+    reorders work too.
+    """
+    await lock_task_column(db, project_id, status)
+    tasks = await column_tasks(db, project_id, status, exclude_task_id=task_id)
+    if _min_gap(tasks) < POSITION_MIN_GAP:
+        await renormalize_column(db, project_id, status, exclude_task_id=task_id)
+        # renormalize_column mutated the same ORM objects in place, preserving
+        # their board order, so `tasks` is still correctly sorted.
+    idx = len(tasks)
+    for i, t in enumerate(tasks):
+        if t.position > hint:
+            idx = i
+            break
+    before = tasks[idx - 1] if idx > 0 else None
+    after = tasks[idx] if idx < len(tasks) else None
+    if before is not None and after is not None:
+        return (before.position + after.position) / 2.0
+    if before is not None:
+        return before.position + POSITION_GAP
+    if after is not None:
+        return after.position - POSITION_GAP
+    return POSITION_GAP
 
 
 def _apply_filters(stmt, filters: dict, dialect: str):

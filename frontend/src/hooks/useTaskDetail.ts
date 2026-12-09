@@ -5,12 +5,31 @@ import { toast } from "@/stores/toast";
 import { validateAttachment } from "@/utils/files";
 import type { Attachment, Comment } from "@/types/api";
 
+/** Contract maximum for the comments endpoint (API_CONTRACT.md §comments). */
+const COMMENT_PAGE_SIZE = 100;
+
 export function useComments(taskId: number | null) {
   return useQuery<Comment[]>({
     queryKey: queryKeys.comments(taskId ?? 0),
     queryFn: async () => {
-      const data = await api.comments.list(taskId as number, { page_size: 100 });
-      return data.items;
+      // Comments are ordered oldest→newest and paginated, so page 1 holds the
+      // OLDEST comments: a task with more comments than one page used to show
+      // the first 100 forever and never the recent ones. Fetch the LAST page
+      // (computed from the envelope `total`) and keep the server's ascending
+      // order, so the newest comments are visible with the composer pinned at
+      // the bottom (IMPROVEMENT_PLAN 4.8). Tasks with ≤ 100 comments (0
+      // included) are fully covered by the first fetch — no second request.
+      const first = await api.comments.list(taskId as number, {
+        page: 1,
+        page_size: COMMENT_PAGE_SIZE,
+      });
+      const pageSize = first.page_size > 0 ? first.page_size : COMMENT_PAGE_SIZE;
+      if (first.total <= pageSize) return first.items;
+      const last = await api.comments.list(taskId as number, {
+        page: Math.ceil(first.total / pageSize),
+        page_size: pageSize,
+      });
+      return last.items;
     },
     enabled: taskId !== null,
   });

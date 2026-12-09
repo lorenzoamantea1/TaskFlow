@@ -503,3 +503,15 @@ detail). Items are NOT struck out here; this log is the resume point.
   for the unmapped FTS column (drift gate green), compose DB resynced.
   Gates: pytest 128/128, ruff + mypy clean, drift check OK. Remaining in
   Batch 4: 4.4 (kanban move serialization), 4.7/4.8 (frontend perf).
+- **2026-12-09 — Batch 4 wave 2 complete; BATCH 4 DONE** (4.4, 4.7, 4.8):
+  kanban moves/creates serialized per `(project, status)` with advisory
+  locks, server-recomputed positions from real neighbours, renormalization
+  at 1e-6 gap collapse, collision-free creates (4.4; API_CONTRACT §Kanban
+  updated, DEVIATIONS #18); `memo(TaskCard)` + 300 ms board search debounce
+  (4.7b); WS task-event invalidations coalesced per project (~500 ms
+  trailing) with `analyticsAll` dropped from task events (4.7c); comments
+  fetch the last page from envelope `total` and kanban columns cap at 50
+  cards with "Show all" toggle (4.8). 4.7a verified already done (dynamic
+  chart imports, redesign phase). Flaky UTC test fixed. Gates: pytest
+  137/137, ruff + mypy clean, vitest 236/236, tsc + eslint + next build
+  green. **Batch 5 (product gaps & polish) is the last remaining batch.**

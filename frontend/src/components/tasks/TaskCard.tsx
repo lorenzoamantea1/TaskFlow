@@ -1,3 +1,4 @@
+import { memo } from "react";
 import Link from "next/link";
 import { Paperclip, MessageSquare, CalendarDays } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -13,8 +14,14 @@ import { isTaskOverdue } from "@/utils/kanban";
  * row 3 meta: due chip, mono counters, right-aligned priority dot+label and
  * assignee avatar. Overdue is expressed with a quiet 2px left rail plus the
  * danger-tinted due chip — never a full border wash.
+ *
+ * Memoized (IMPROVEMENT_PLAN 4.7b): boards/lists re-render every card on
+ * filter, drag and query-cache churn. All call sites (BoardView,
+ * ProjectDetailView, SearchView) pass the cache-stable `task` object plus
+ * primitive `href`/`draggable` props — no inline callbacks or fresh objects —
+ * so the default shallow compare skips untouched cards entirely.
  */
-export function TaskCard({
+function TaskCardBase({
   task,
   href,
   draggable = false,
@@ -120,3 +127,5 @@ export function TaskCard({
     </article>
   );
 }
+
+export const TaskCard = memo(TaskCardBase);

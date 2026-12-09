@@ -1,7 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import type { Task } from "@/types/api";
+
+// Count Avatar renders: TaskCard renders an Avatar only when the task has an
+// assignee, so this is the observable proxy for "did the card subtree render?".
+const { avatarRenders } = vi.hoisted(() => ({ avatarRenders: { count: 0 } }));
+vi.mock("@/components/ui/Avatar", () => ({
+  Avatar: ({ name }: { name?: string | null }) => {
+    avatarRenders.count += 1;
+    return <span data-testid="avatar-mock" data-name={name ?? ""} />;
+  },
+}));
 
 function taskFixture(overrides: Partial<Task> = {}): Task {
   const past = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
@@ -49,5 +59,38 @@ describe("TaskCard", () => {
   it("shows a neutral label when there is no due date", () => {
     render(<TaskCard task={taskFixture({ due_date: null })} />);
     expect(screen.getByText("No due date")).toBeInTheDocument();
+  });
+});
+
+describe("TaskCard memoization (IMPROVEMENT_PLAN 4.7b)", () => {
+  it("skips re-renders on shallow-equal props and re-renders on task change", () => {
+    const task = taskFixture();
+
+    // Harness mirrors the real call sites (BoardView/ProjectDetailView/
+    // SearchView): a cache-stable task object plus primitive props, with
+    // unrelated parent state changing between renders.
+    function Harness({ task: taskProp, nonce }: { task: Task; nonce: number }) {
+      return (
+        <div>
+          <span data-testid="nonce">{nonce}</span>
+          <TaskCard task={taskProp} href="/projects/1/tasks/1" />
+        </div>
+      );
+    }
+
+    const { rerender } = render(<Harness task={task} nonce={0} />);
+    const rendersBefore = avatarRenders.count;
+    expect(rendersBefore).toBeGreaterThan(0);
+
+    // Unrelated parent re-render, identical TaskCard props → the memo must
+    // skip the card subtree entirely.
+    rerender(<Harness task={task} nonce={1} />);
+    expect(screen.getByTestId("nonce")).toHaveTextContent("1");
+    expect(avatarRenders.count).toBe(rendersBefore);
+
+    // A changed task object must re-render the card.
+    rerender(<Harness task={{ ...task, title: "Changed title" }} nonce={2} />);
+    expect(avatarRenders.count).toBeGreaterThan(rendersBefore);
+    expect(screen.getByText("Changed title")).toBeInTheDocument();
   });
 });

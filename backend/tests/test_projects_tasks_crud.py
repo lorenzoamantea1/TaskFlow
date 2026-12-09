@@ -133,16 +133,19 @@ async def test_task_move_persists_status_and_position(client):
     project = await make_project(client, owner["headers"])
     task = await make_task(client, owner["headers"], project["id"],
                            title="Move me", status="todo")
+    # The client float is a hint only: the destination column is empty, so the
+    # server-side recompute (IMPROVEMENT_PLAN 4.4) places the task at the
+    # default first position of 1000 regardless of the hint.
     resp = await client.patch(f"/api/tasks/{task['id']}/move",
                               json={"status": "in_progress", "position": 1500.5},
                               headers=owner["headers"])
     assert resp.status_code == 200
     assert resp.json()["status"] == "in_progress"
-    assert resp.json()["position"] == 1500.5
+    assert resp.json()["position"] == 1000.0
     board = await client.get(f"/api/projects/{project['id']}/tasks", headers=owner["headers"])
     moved = next(t for t in board.json()["items"] if t["id"] == task["id"])
     assert moved["status"] == "in_progress"
-    assert moved["position"] == 1500.5
+    assert moved["position"] == 1000.0
 
 
 async def test_task_move_rejects_non_finite_positions(client):
@@ -172,7 +175,8 @@ async def test_task_move_rejects_non_finite_positions(client):
                               json={"status": "in_progress", "position": 2500.0},
                               headers=owner["headers"])
     assert resp.status_code == 200
-    assert resp.json()["position"] == 2500.0
+    # Empty destination column -> server recompute places it at 1000.0.
+    assert resp.json()["position"] == 1000.0
 
 
 async def test_tasks_of_archived_project_stay_reachable_by_id(client):
