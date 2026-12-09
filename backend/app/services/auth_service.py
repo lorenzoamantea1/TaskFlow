@@ -60,12 +60,16 @@ async def _find_valid_email_token(db: AsyncSession, raw: str, token_type: str) -
 
 async def register(db: AsyncSession, email: str, username: str, password: str) -> dict:
     email = email.strip().lower()
+    # Usernames are stored lowercased (IMPROVEMENT_PLAN 4.1): the lookup and
+    # the unique index then work on direct column equality, and "Bob"/"bob"
+    # can never coexist. The display name is the lowercased form.
+    username = username.strip().lower()
     # One unified message: per-field details would let anonymous callers
     # enumerate accounts (IMPROVEMENT_PLAN 2.8).
     if await user_repo.get_by_email(db, email) or await user_repo.get_by_username(db, username):
         raise HTTPException(status_code=409, detail="Email or username already in use")
 
-    user = User(email=email, username=username.strip(), password_hash=hash_password(password))
+    user = User(email=email, username=username, password_hash=hash_password(password))
     db.add(user)
     await db.flush()
 

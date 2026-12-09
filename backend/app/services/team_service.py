@@ -41,10 +41,51 @@ async def require_team_role(db: AsyncSession, team: Team, user_id: int, minimum:
     return role
 
 
+async def _members_by_team(
+    db: AsyncSession, team_ids: list[int]
+) -> dict[int, list[tuple[int, str, str, str | None, str, object]]]:
+    """team_id -> member rows in one grouped query (mirrors project_repo.members_for_projects).
+
+    Tuple layout matches project_repo.team_members: (user_id, username, email,
+    avatar_url, role, joined_at), ordered by team_members.id.
+    """
+    if not team_ids:
+        return {}
+    rows = await db.execute(
+        select(
+            TeamMember.team_id,
+            TeamMember.user_id,
+            TeamMember.role,
+            TeamMember.joined_at,
+            User.username,
+            User.email,
+            User.avatar_url,
+        )
+        .join(User, User.id == TeamMember.user_id)
+        .where(TeamMember.team_id.in_(team_ids))
+        .order_by(TeamMember.id)
+    )
+    out: dict[int, list[tuple[int, str, str, str | None, str, object]]] = {tid: [] for tid in team_ids}
+    for tid, uid, role, ja, un, em, av in rows.all():
+        out[int(tid)].append((int(uid), str(un), str(em), av, str(role), ja))
+    return out
+
+
 async def build_team_out(db: AsyncSession, team: Team) -> dict[str, Any]:
-    rows = await project_repo.team_members(db, team.id)
-    members = [team_member_row(uid, un, em, av, role, ja) for uid, un, em, av, role, ja in rows]
-    return team_out(team, members)
+    return (await build_team_outs(db, [team]))[0]
+
+
+async def build_team_outs(db: AsyncSession, teams: list[Team]) -> list[dict[str, Any]]:
+    """Build team_out payloads for a whole page with a single member query.
+
+    Fixes the N+1 in GET /api/teams (IMPROVEMENT_PLAN 4.3): the old path ran
+    project_repo.team_members once per team. Response shape is unchanged.
+    """
+    members_by_team = await _members_by_team(db, [t.id for t in teams])
+    return [
+        team_out(team, [team_member_row(*row) for row in members_by_team.get(team.id, [])])
+        for team in teams
+    ]
 
 
 async def create_team(db: AsyncSession, user: User, name: str, invites: list[dict[str, Any]] | None) -> dict[str, Any]:

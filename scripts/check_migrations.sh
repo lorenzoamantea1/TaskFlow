@@ -138,9 +138,18 @@ from sqlalchemy import create_engine
 from app.models import Base  # noqa: F401  (imports all models, registers metadata)
 
 engine = create_engine(os.environ["DATABASE_URL"])
+
+def include_object(obj, name, type_, reflected, compare_to):
+    # Mirror migrations/env.py: the FTS artifacts are deliberately unmapped.
+    if name in {"search_vector", "ix_tasks_search_vector"}:
+        return False
+    return True
+
 try:
     with engine.connect() as connection:
-        context = MigrationContext.configure(connection, opts={"compare_type": True})
+        context = MigrationContext.configure(
+            connection, opts={"compare_type": True, "include_object": include_object}
+        )
         diffs = compare_metadata(context, Base.metadata)
 finally:
     engine.dispose()

@@ -130,6 +130,38 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   `playwright-report/`, `blob-report/`, `.ms-playwright/`) so a local browser
   dir can never pollute the lint gate.
 
+### Changed (Batch 4 — performance, wave 1)
+
+- **Index-serving user lookups** (4.1): usernames are normalized to lowercase
+  on write; `get_by_email`/`get_by_username` and @mention resolution compare
+  columns directly instead of `lower(col) = $1` (which forced full scans).
+  Migration `a7c4e1f9d2b8` lowercases legacy rows (idempotent); the unique
+  index now serves every login/register/forgot/mention lookup.
+- **Notification indexes** (4.6): `(user_id, type)` (deadline/overdue scan
+  dedup) and `(user_id, is_dismissed, created_at)` (listing/count query,
+  EXPLAIN-verified backward index scan); existing unique index untouched.
+- **Analytics pushed into SQL** (4.2): all four endpoints aggregate with
+  `count`/`sum(case(...))`/`GROUP BY` in the new
+  `repositories/analytics_repo.py` instead of loading full ORM rows; the team
+  roll-up is one `GROUP BY assigned_user_id` pass (was O(users × tasks));
+  week buckets are dialect-aware (Postgres `date_trunc` / SQLite weekday
+  arithmetic) with identical UTC semantics; response shapes byte-identical.
+- **`GET /api/teams` N+1 eliminated** (4.3): one grouped member query per
+  page via `build_team_outs`, mirroring `members_for_projects`; response
+  shape unchanged.
+- **Full-text search** (4.5): generated `tsvector` column on tasks (title
+  weight 'A', description 'B') + GIN index (migration `a7c2e9f41b83`),
+  `websearch_to_tsquery` matching and `ts_rank` relevance ordering on
+  PostgreSQL; the escaped-LIKE path remains as the SQLite/fallback dialect.
+  Verified with EXPLAIN (bitmap index scan) and a real-DB ranking drill.
+- **Migration chain + drift gate integration**: the two parallel Batch-4
+  migrations rewired into one chain (`3d8b2f9a1c64` → `a7c4e1f9d2b8` →
+  `a7c2e9f41b83`); `migrations/env.py` gained an `include_object` filter so
+  the deliberately-unmapped FTS column doesn't read as drift; the
+  case-normalization downgrade is now `IF EXISTS`-guarded.
+- **+21 backend tests** (case normalization 5, analytics 9, teams/search 7):
+  suite 107 → 128.
+
 ## [0.4.0] — 2026-12-09
 
 UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).

@@ -39,6 +39,13 @@ class Task(Base, TimestampMixin):
     )
     position: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # NOTE (IMPROVEMENT_PLAN 4.5): PostgreSQL deployments additionally have a
+    # generated `search_vector tsvector` column + GIN index on this table
+    # (migration a7c2e9f41b83), built from title (weight 'A') and description
+    # (weight 'B'). It is deliberately NOT mapped here: a Computed(tsvector)
+    # column breaks SQLite's create_all (the test dialect has no to_tsvector)
+    # and SQLAlchemy's Computed has no per-dialect variant. Full-text queries
+    # reference the column via raw SQL in app/repositories/_search.py.
 
     project: Mapped["Project"] = relationship(back_populates="tasks")
     assignee: Mapped["User | None"] = relationship("User", foreign_keys=[assigned_user_id])

@@ -18,8 +18,9 @@ from app.services.task_service import task_access
 
 # `@username` tokens. Usernames are `^[a-zA-Z0-9_.-]+$` (register schema),
 # so the token charset matches that; trailing sentence punctuation is
-# trimmed afterwards (e.g. "thanks @bob." -> "bob"). Resolution against
-# project members is case-insensitive.
+# trimmed afterwards (e.g. "thanks @bob." -> "bob"). Tokens are lowercased
+# and usernames are stored lowercased (IMPROVEMENT_PLAN 4.1), so resolution
+# against project members stays case-insensitive via direct column equality.
 _MENTION_RE = re.compile(r"@([A-Za-z0-9_.-]+)")
 _MENTION_TRAILING_PUNCTUATION = ".,;:!?"
 
@@ -71,7 +72,10 @@ async def _mentioned_member_ids(
         .join(ProjectMember, ProjectMember.user_id == User.id)
         .where(
             ProjectMember.project_id == project_id,
-            func.lower(User.username).in_(tokens),
+            # Tokens are lowercased by ``_mention_tokens`` and usernames are
+            # stored lowercased (IMPROVEMENT_PLAN 4.1) — equality hits the
+            # users unique index instead of wrapping the column in ``lower()``.
+            User.username.in_(tokens),
         )
     )
     return {int(uid) for (uid,) in rows.all() if int(uid) != author_id}

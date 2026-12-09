@@ -491,3 +491,15 @@ detail). Items are NOT struck out here; this log is the resume point.
   vitest 221/221, tsc + eslint green, E2E 7/7 against the live stack ×3.
   All of `docs/IMPROVEMENT_PLAN.md` Batch 1–3 done; Batch 4 (performance)
   and Batch 5 (polish) remain.
+- **2026-12-09 — Batch 4 wave 1 complete** (4.1, 4.2, 4.3, 4.5, 4.6):
+  lowercase username normalization + direct index-serving lookups with data
+  migration `a7c4e1f9d2b8` (4.1); notification indexes `(user_id, type)` and
+  `(user_id, is_dismissed, created_at)` (4.6); analytics pushed into SQL with
+  one-pass team roll-up and dialect-aware week buckets, response shapes
+  unchanged (4.2); `GET /api/teams` N+1 batched (4.3); PostgreSQL FTS
+  (generated tsvector + GIN + `websearch_to_tsquery`/`ts_rank`, LIKE
+  fallback on SQLite) with migration `a7c2e9f41b83` (4.5). Integration:
+  migration chain rewired into a single head, `env.py` include_object filter
+  for the unmapped FTS column (drift gate green), compose DB resynced.
+  Gates: pytest 128/128, ruff + mypy clean, drift check OK. Remaining in
+  Batch 4: 4.4 (kanban move serialization), 4.7/4.8 (frontend perf).

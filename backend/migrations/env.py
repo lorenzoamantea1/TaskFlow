@@ -21,6 +21,22 @@ config.set_main_option("sqlalchemy.url", database_url)
 target_metadata = Base.metadata
 
 
+def _include_object(obj, name, type_, reflected, compare_to):
+    """Skip the PostgreSQL-FTS artifacts that are deliberately unmapped.
+
+    ``tasks.search_vector`` (generated tsvector) + ``ix_tasks_search_vector``
+    (GIN) are created by migration a7c2e9f41b83 and queried only through raw
+    SQL fragments (repositories/_search.py). They are NOT on the Task model
+    because a ``Computed(tsvector)`` column breaks SQLite's ``create_all``
+    (the test dialect), and SQLAlchemy's ``Computed`` has no per-dialect
+    variant. Without this filter ``alembic check`` reports phantom drift
+    (proposing to drop the column/index). See IMPROVEMENT_PLAN 4.5.
+    """
+    if name in {"search_vector", "ix_tasks_search_vector"}:
+        return False
+    return True
+
+
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
@@ -29,6 +45,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        include_object=_include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -36,7 +53,10 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     context.configure(
-        connection=connection, target_metadata=target_metadata, compare_type=True
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        include_object=_include_object,
     )
     with context.begin_transaction():
         context.run_migrations()

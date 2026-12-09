@@ -7,7 +7,12 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Attachment, Comment, Tag, Task, TaskTag, User
-from app.repositories._search import LIKE_ESCAPE, like_pattern
+from app.repositories._search import (
+    LIKE_ESCAPE,
+    fts_match,
+    fts_rank,
+    like_pattern,
+)
 
 STATUS_ORDER = case(
     *(
@@ -55,15 +60,21 @@ async def column_task_count(db: AsyncSession, project_id: int, status: str) -> i
     ).scalar_one()
 
 
-def _apply_filters(stmt, filters: dict):
+def _apply_filters(stmt, filters: dict, dialect: str):
     if filters.get("q"):
-        q = like_pattern(filters["q"])
-        stmt = stmt.where(
-            or_(
-                func.lower(Task.title).like(q, escape=LIKE_ESCAPE),
-                func.lower(func.coalesce(Task.description, "")).like(q, escape=LIKE_ESCAPE),
+        if dialect == "postgresql":
+            # Full-text match against the generated tsvector column
+            # (migration a7c2e9f41b83) — GIN-indexed, no seq scan.
+            stmt = stmt.where(fts_match(str(filters["q"])))
+        else:
+            # SQLite (tests) and any dialect without FTS: LIKE fallback.
+            q = like_pattern(filters["q"])
+            stmt = stmt.where(
+                or_(
+                    func.lower(Task.title).like(q, escape=LIKE_ESCAPE),
+                    func.lower(func.coalesce(Task.description, "")).like(q, escape=LIKE_ESCAPE),
+                )
             )
-        )
     if filters.get("project_id") is not None:
         stmt = stmt.where(Task.project_id == filters["project_id"])
     if filters.get("assignee_none"):
@@ -96,15 +107,25 @@ async def list_tasks_paginated(
     db: AsyncSession, project_ids: set[int], filters: dict, page: int, page_size: int,
     sort: str, order: str,
 ) -> tuple[list[Task], int]:
+    dialect = db.bind.dialect.name if db.bind is not None else ""
     base = select(Task).where(Task.project_id.in_(project_ids))
-    base = _apply_filters(base, filters)
+    base = _apply_filters(base, filters, dialect)
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
 
     col: Any = SORT_COLUMNS.get(sort, Task.created_at)
     if sort == "priority":
         col = PRIORITY_ORDER
     ordering = col.desc() if order == "desc" else col.asc()
-    stmt = base.order_by(ordering, Task.id.desc() if order == "desc" else Task.id.asc())
+    tiebreak = Task.id.desc() if order == "desc" else Task.id.asc()
+
+    # Relevance ranking (PostgreSQL only): when a text query is present, order
+    # by ts_rank against the weighted tsvector column first, then fall back to
+    # the requested sort/tiebreak so pagination stays deterministic. SQLite has
+    # no tsvector, so it keeps the plain ordering (LIKE path).
+    if filters.get("q") and dialect == "postgresql":
+        stmt = base.order_by(fts_rank(str(filters["q"])), ordering, tiebreak)
+    else:
+        stmt = base.order_by(ordering, tiebreak)
     stmt = stmt.offset((page - 1) * page_size).limit(page_size)
     rows = await db.execute(stmt)
     return list(rows.scalars().all()), int(total)

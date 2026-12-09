@@ -10,6 +10,16 @@ class Notification(Base):
     __tablename__ = "notifications"
     __table_args__ = (
         Index("ix_notifications_user_read", "user_id", "is_read"),
+        # Serves the deadline/overdue scan's dedup query
+        # (``WHERE user_id = ? AND type IN (...)``) and any per-type filtering
+        # (IMPROVEMENT_PLAN 4.6). Complements — does not replace — the unique
+        # index below, which leads with the same columns but includes ``link``.
+        Index("ix_notifications_user_type", "user_id", "type"),
+        # Serves the listing query
+        # (``WHERE user_id = ? AND is_dismissed = false ORDER BY created_at
+        # DESC``), including the count and unread-count aggregates
+        # (IMPROVEMENT_PLAN 4.6).
+        Index("ix_notifications_user_dismissed_created", "user_id", "is_dismissed", "created_at"),
         # Matches migration 3d8b2f9a1c64: the scan's dedup key. Declared on
         # the model so create_all (tests) and alembic (prod) agree — keeps a
         # future migration-drift check clean.
