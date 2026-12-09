@@ -16,25 +16,30 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   completed: COLUMN_TITLES.completed,
 };
 
+/*
+ * Meaning-keyed annotation classes (plan §2.1 / §5.4): every badge is a
+ * verified text-on-tint pair plus a 1px inset ring of the same hue at 25%;
+ * dots are the chart palette so badges, columns and charts never diverge.
+ * backlog and todo carry distinct dots (#7a8087 vs #6e93b8).
+ */
 export const STATUS_DOT: Record<TaskStatus, string> = {
-  backlog: "bg-slate-400",
-  todo: "bg-slate-400",
-  in_progress: "bg-indigo-500",
-  in_review: "bg-amber-500",
-  completed: "bg-emerald-500",
+  backlog: "bg-status-backlog-dot",
+  todo: "bg-status-todo-dot",
+  in_progress: "bg-status-in-progress-dot",
+  in_review: "bg-status-in-review-dot",
+  completed: "bg-status-completed-dot",
 };
 
 export const STATUS_BADGE: Record<TaskStatus, string> = {
   backlog:
-    "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
-  todo:
-    "bg-slate-50 text-slate-600 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-slate-700",
+    "bg-status-backlog-tint text-status-backlog-text ring-status-backlog-dot/25",
+  todo: "bg-status-todo-tint text-status-todo-text ring-status-todo-dot/25",
   in_progress:
-    "bg-indigo-50 text-indigo-700 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:ring-indigo-900",
+    "bg-status-in-progress-tint text-status-in-progress-text ring-status-in-progress-dot/25",
   in_review:
-    "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-900",
+    "bg-status-in-review-tint text-status-in-review-text ring-status-in-review-dot/25",
   completed:
-    "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900",
+    "bg-status-completed-tint text-status-completed-text ring-status-completed-dot/25",
 };
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
@@ -44,13 +49,18 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
   urgent: "Urgent",
 };
 
+export const PRIORITY_DOT: Record<Priority, string> = {
+  low: "bg-prio-low-dot",
+  medium: "bg-prio-medium-dot",
+  high: "bg-prio-high-dot",
+  urgent: "bg-prio-urgent-dot",
+};
+
 export const PRIORITY_BADGE: Record<Priority, string> = {
-  low: "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
-  medium:
-    "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-900",
-  high: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-900",
-  urgent:
-    "bg-red-50 text-red-700 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900",
+  low: "bg-prio-low-tint text-prio-low-text ring-prio-low-dot/25",
+  medium: "bg-prio-medium-tint text-prio-medium-text ring-prio-medium-dot/25",
+  high: "bg-prio-high-tint text-prio-high-text ring-prio-high-dot/25",
+  urgent: "bg-prio-urgent-tint text-prio-urgent-text ring-prio-urgent-dot/25",
 };
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
@@ -61,11 +71,11 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
 
 export const PROJECT_STATUS_BADGE: Record<ProjectStatus, string> = {
   active:
-    "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900",
+    "bg-status-in-progress-tint text-status-in-progress-text ring-status-in-progress-dot/25",
   completed:
-    "bg-indigo-50 text-indigo-700 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:ring-indigo-900",
+    "bg-status-completed-tint text-status-completed-text ring-status-completed-dot/25",
   archived:
-    "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
+    "bg-status-backlog-tint text-status-backlog-text ring-status-backlog-dot/25",
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -76,14 +86,10 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 export const ROLE_BADGE: Record<Role, string> = {
-  owner:
-    "bg-slate-900 text-slate-50 ring-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:ring-slate-200",
-  admin:
-    "bg-indigo-50 text-indigo-700 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:ring-indigo-900",
-  member:
-    "bg-sky-100 text-sky-700 ring-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-900",
-  viewer:
-    "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
+  owner: "bg-ink-1 text-canvas ring-ink-1",
+  admin: "bg-accent-soft text-accent-strong ring-accent/25",
+  member: "bg-status-todo-tint text-status-todo-text ring-status-todo-dot/25",
+  viewer: "bg-status-backlog-tint text-status-backlog-text ring-status-backlog-dot/25",
 };
 
 export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {

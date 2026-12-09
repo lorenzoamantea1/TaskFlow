@@ -27,7 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen">
       <a
         href="#main-content"
-        className="fixed left-4 top-4 z-50 -translate-y-24 rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-slate-50 shadow-lg transition-transform focus:translate-y-0 dark:bg-slate-100 dark:text-slate-900"
+        className="fixed left-4 top-4 z-50 -translate-y-24 rounded-md bg-ink-1 px-3 py-2 text-ui font-medium text-canvas shadow-e2 transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         Skip to content
       </a>
@@ -41,7 +41,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           wsConnected={connected}
           wsReconnecting={reconnecting}
         />
-        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 sm:px-6">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+        >
           {children}
         </main>
       </div>
@@ -52,11 +56,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 function ShellSplash() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3">
-      <span className="grid h-10 w-10 place-items-center rounded-lg bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900">
-        <KanbanSquare className="h-5 w-5" aria-hidden="true" />
+      <span className="grid h-10 w-10 place-items-center rounded-lg bg-ink-1 text-canvas">
+        <KanbanSquare className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
       </span>
-      <p className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+      <p className="flex items-center gap-2 text-ui text-ink-3">
+        <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
         Loading {APP_NAME}…
       </p>
     </div>
@@ -65,11 +69,11 @@ function ShellSplash() {
 
 function SidebarSkeleton() {
   return (
-    <aside className="hidden w-64 shrink-0 border-r border-slate-200 p-4 dark:border-slate-800 lg:block">
+    <aside className="hidden w-60 shrink-0 border-r border-line p-4 lg:block">
       <Skeleton className="h-8 w-32" />
       <div className="mt-6 space-y-2">
         {Array.from({ length: 7 }).map((_, index) => (
-          <Skeleton key={index} className="h-9 w-full" />
+          <Skeleton key={index} className="h-8 w-full" />
         ))}
       </div>
     </aside>

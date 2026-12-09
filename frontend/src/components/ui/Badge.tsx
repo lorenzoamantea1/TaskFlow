@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 import { cn } from "@/utils/cn";
 
+/*
+ * Badge / chip primitives (plan §5.4).
+ *
+ * Colour comes from meaning-keyed maps in utils/labels.ts (verified
+ * text-on-tint pairs + 25% hue ring), never from a raw ramp. `tone` remains
+ * for generic accents and is mapped onto the semantic pairs.
+ */
 type Tone =
   | "slate"
   | "indigo"
@@ -12,17 +19,17 @@ type Tone =
 
 const TONES: Record<Tone, string> = {
   slate:
-    "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
+    "bg-status-backlog-tint text-status-backlog-text ring-status-backlog-dot/25",
   indigo:
-    "bg-indigo-50 text-indigo-700 ring-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:ring-indigo-900",
+    "bg-status-in-progress-tint text-status-in-progress-text ring-status-in-progress-dot/25",
   emerald:
-    "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900",
+    "bg-status-completed-tint text-status-completed-text ring-status-completed-dot/25",
   amber:
-    "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-900",
-  red: "bg-red-50 text-red-700 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900",
-  sky: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-900",
+    "bg-status-in-review-tint text-status-in-review-text ring-status-in-review-dot/25",
+  red: "bg-prio-urgent-tint text-prio-urgent-text ring-prio-urgent-dot/25",
+  sky: "bg-status-todo-tint text-status-todo-text ring-status-todo-dot/25",
   violet:
-    "bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950 dark:text-violet-300 dark:ring-violet-900",
+    "bg-status-backlog-tint text-status-backlog-text ring-status-backlog-dot/25",
 };
 
 export function Badge({
@@ -39,7 +46,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-micro font-medium",
         ring && "ring-1 ring-inset",
         TONES[tone],
         className,
@@ -54,7 +61,39 @@ export function PillBadge({ className, children }: { className: string; children
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset",
+        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-micro font-medium ring-1 ring-inset",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Dot + label meta variant (plan §5.4): 6px dot + 11px ink-2 label, no tint. */
+export function DotBadge({
+  dotClass,
+  children,
+  className,
+}: {
+  dotClass: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-caption text-ink-2", className)}>
+      <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} />
+      {children}
+    </span>
+  );
+}
+
+/** Count chip (tab counts, column counts, plan §5.4). */
+export function CountChip({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-surface-2 px-1 font-mono text-[11px] font-medium tabular-nums text-ink-3",
         className,
       )}
     >

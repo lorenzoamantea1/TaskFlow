@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -14,21 +14,30 @@ import {
   UserCircle,
   X,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { Icon } from "@/components/ui/Icon";
 import { useUnreadNotificationCount } from "@/hooks/useNotifications";
 import { useAuthStore } from "@/stores/auth";
 import { cn } from "@/utils/cn";
 import { APP_NAME } from "@/utils/cn";
 
-const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/projects", label: "Projects", icon: FolderKanban },
-  { href: "/teams", label: "Teams", icon: Users },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/notifications", label: "Notifications", icon: Bell },
-  { href: "/profile", label: "Profile", icon: UserCircle },
-  { href: "/settings", label: "Settings", icon: Settings },
+type NavItem = { href: string; label: string; icon: LucideIcon; group: "workspace" | "you" };
+
+const NAV: NavItem[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, group: "workspace" },
+  { href: "/projects", label: "Projects", icon: FolderKanban, group: "workspace" },
+  { href: "/teams", label: "Teams", icon: Users, group: "workspace" },
+  { href: "/analytics", label: "Analytics", icon: BarChart3, group: "workspace" },
+  { href: "/notifications", label: "Notifications", icon: Bell, group: "you" },
+  { href: "/profile", label: "Profile", icon: UserCircle, group: "you" },
+  { href: "/settings", label: "Settings", icon: Settings, group: "you" },
 ];
+
+const GROUP_LABELS: Record<NavItem["group"], string> = {
+  workspace: "Workspace",
+  you: "You",
+};
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/dashboard") return pathname === "/" || pathname === href;
@@ -76,6 +85,18 @@ export function Sidebar({
     };
   }, [open]);
 
+  // The off-canvas drawer must leave the tab order and the accessibility tree
+  // when closed (mobile only — on desktop it is always visible).
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px)");
+    const update = () => setIsMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const hiddenFromAssistiveTech = !open && isMobile;
+
   return (
     <>
       {open && (
@@ -83,25 +104,27 @@ export function Sidebar({
           type="button"
           aria-label="Close navigation"
           onClick={onClose}
-          className="animate-overlay-fade fixed inset-0 z-30 bg-slate-900/50 lg:hidden"
+          className="animate-overlay-fade fixed inset-0 z-30 bg-scrim lg:hidden"
           tabIndex={-1}
         />
       )}
       <aside
         ref={asideRef}
         tabIndex={-1}
+        inert={hiddenFromAssistiveTech}
+        aria-hidden={hiddenFromAssistiveTech || undefined}
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white outline-none transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-line bg-surface outline-none transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="flex items-center justify-between px-4 py-4">
+        <div className="flex h-14 shrink-0 items-center justify-between px-4">
           <Link
             href="/dashboard"
-            className="flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100"
+            className="flex items-center gap-2.5 text-ui font-semibold text-ink-1"
           >
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900">
-              <KanbanSquare className="h-4 w-4" aria-hidden="true" />
+            <span className="grid h-7 w-7 place-items-center rounded-md bg-ink-1 text-canvas">
+              <Icon icon={KanbanSquare} className="h-4 w-4" />
             </span>
             {APP_NAME}
           </Link>
@@ -109,64 +132,66 @@ export function Sidebar({
             type="button"
             onClick={onClose}
             aria-label="Close navigation"
-            className="btn btn-ghost px-2 lg:hidden"
+            className="btn btn-ghost h-8 w-8 p-0 lg:hidden"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <Icon icon={X} className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 px-2 py-2">
-          {NAV.map((item) => {
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
+          {NAV.map((item, index) => {
             const active = isActive(pathname, item.href);
+            const showGroup = index === 0 || NAV[index - 1].group !== item.group;
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition",
-                  active
-                    ? "bg-slate-100 font-medium text-slate-900 dark:bg-slate-800 dark:text-slate-100"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200",
+              <div key={item.href}>
+                {showGroup && (
+                  <p className="px-2.5 pb-1 pt-4 text-micro font-medium uppercase tracking-[0.06em] text-ink-3">
+                    {GROUP_LABELS[item.group]}
+                  </p>
                 )}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-indigo-500"
-                  />
-                )}
-                <item.icon
+                <Link
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "h-4 w-4",
-                    active && "text-indigo-600 dark:text-indigo-400",
+                    "relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-ui transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                    active
+                      ? "bg-surface-2 font-medium text-ink-1"
+                      : "text-ink-2 hover:bg-surface-2/60 hover:text-ink-1",
                   )}
-                  aria-hidden="true"
-                />
-                <span className="flex-1">{item.label}</span>
-                {item.href === "/notifications" && unread > 0 && (
-                  <span className="num rounded-full bg-slate-900 px-1.5 py-0.5 text-slate-50 dark:bg-slate-100 dark:text-slate-900">
-                    {unread > 99 ? "99+" : unread}
-                  </span>
-                )}
-              </Link>
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-accent"
+                    />
+                  )}
+                  <Icon
+                    icon={item.icon}
+                    className={cn("h-4 w-4", active ? "text-accent" : "text-ink-3")}
+                  />
+                  <span className="flex-1">{item.label}</span>
+                  {item.href === "/notifications" && unread > 0 && (
+                    <span className="rounded-full bg-accent-soft px-1.5 font-mono text-micro font-medium tabular-nums text-accent-strong">
+                      {unread > 99 ? "99+" : unread}
+                    </span>
+                  )}
+                </Link>
+              </div>
             );
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-2 dark:border-slate-800">
+        <div className="border-t border-line p-2">
           <Link
             href="/profile"
-            className="flex items-center gap-3 rounded-md px-2 py-2 transition hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="flex h-10 items-center gap-2.5 rounded-md px-2 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <Avatar name={user?.username} avatarUrl={user?.avatar_url} size="sm" />
-            <span className="min-w-0 flex-1 text-xs">
-              <span className="block truncate font-medium text-slate-700 dark:text-slate-300">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-ui font-medium text-ink-1">
                 {user?.username ?? "Signed out"}
               </span>
-              <span className="block truncate text-slate-500 dark:text-slate-400">
-                {user?.email}
-              </span>
+              <span className="block truncate text-micro text-ink-3">{user?.email}</span>
             </span>
           </Link>
         </div>

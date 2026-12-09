@@ -256,7 +256,9 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={cn("btn", danger ? "btn-danger" : "btn-primary")}
+            // Solid red is reserved for a confirm dialog's final action
+            // (plan §5.1); other destructive actions use btn-danger.
+            className={cn("btn", danger ? "btn-danger-solid" : "btn-primary")}
           >
             {busy ? "Working…" : confirmLabel}
           </button>

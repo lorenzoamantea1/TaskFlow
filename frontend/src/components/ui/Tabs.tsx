@@ -1,8 +1,14 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CountChip } from "@/components/ui/Badge";
 import { cn } from "@/utils/cn";
 
+/**
+ * Underline tabs (plan §5.6): a 40px row over a hairline; the active item
+ * carries a 2px accent underline. Chrome never uses a filled pill — one
+ * active language for selection (fill + rail lives in the sidebar).
+ */
 export function Tabs<T extends string>({
   tabs,
   value,
@@ -23,30 +29,32 @@ export function Tabs<T extends string>({
       // panels are not tabpanels here and arrow-key roving would add little.
       role="group"
       aria-label={label}
-      className={cn(
-        "inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900",
-        className,
-      )}
+      className={cn("flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line", className)}
     >
-      {tabs.map((tab) => (
-        <button
-          key={tab.value}
-          type="button"
-          aria-pressed={value === tab.value}
-          onClick={() => onChange(tab.value)}
-          className={cn(
-            "rounded-md px-3 py-1.5 text-sm font-medium transition",
-            value === tab.value
-              ? "bg-indigo-600 text-white shadow-sm"
-              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-          )}
-        >
-          {tab.label}
-          {typeof tab.count === "number" && (
-            <span className="ml-1.5 tabular-nums opacity-70">{tab.count}</span>
-          )}
-        </button>
-      ))}
+      {tabs.map((tab) => {
+        const active = value === tab.value;
+        return (
+          <button
+            key={tab.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(tab.value)}
+            className={cn(
+              "relative -mb-px flex h-10 items-center gap-1.5 px-0.5 text-ui font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+              active ? "text-ink-1" : "text-ink-2 hover:text-ink-1",
+            )}
+          >
+            {tab.label}
+            {typeof tab.count === "number" && <CountChip>{tab.count}</CountChip>}
+            {active && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent"
+              />
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -67,8 +75,8 @@ export function Pagination({
   const to = Math.min(total, page * pageSize);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-sm text-slate-500 dark:text-slate-400">
-      <span>
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-ui text-ink-2">
+      <span className="num">
         {from}–{to} of {total}
       </span>
       <div className="flex items-center gap-2">
@@ -79,9 +87,9 @@ export function Pagination({
           disabled={page <= 1}
           aria-label="Previous page"
         >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
-        <span className="tabular-nums">
+        <span className="num">
           Page {page} / {pageCount}
         </span>
         <button
@@ -91,7 +99,7 @@ export function Pagination({
           disabled={page >= pageCount}
           aria-label="Next page"
         >
-          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
     </div>

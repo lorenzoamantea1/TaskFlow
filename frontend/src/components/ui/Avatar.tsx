@@ -2,11 +2,33 @@ import Image from "next/image";
 import { initials } from "@/utils/labels";
 import { cn } from "@/utils/cn";
 
+/*
+ * Avatars (plan §5.5). Initials keep a deterministic muted hue derived from
+ * the username so people stay distinguishable in 20px stacks; the six
+ * tints are the semantic annotation tints (ink-1 text on all of them, both
+ * themes), which keeps the palette to one source.
+ */
 const SIZES = {
+  xs: "h-5 w-5 text-[9px]",
   sm: "h-6 w-6 text-[10px]",
   md: "h-8 w-8 text-xs",
-  lg: "h-10 w-10 text-sm",
+  lg: "h-12 w-12 text-sm",
 } as const;
+
+const SWATCHES = [
+  "bg-accent-soft",
+  "bg-status-completed-tint",
+  "bg-status-in-review-tint",
+  "bg-danger-tint",
+  "bg-status-backlog-tint",
+  "bg-surface-3",
+] as const;
+
+function swatchFor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  return SWATCHES[hash % SWATCHES.length];
+}
 
 export function Avatar({
   name,
@@ -30,7 +52,8 @@ export function Avatar({
       title={label}
       aria-label={label}
       className={cn(
-        "inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-slate-100 font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
+        "inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-medium text-ink-1 ring-1 ring-line",
+        remote ? "bg-surface-2" : swatchFor(label),
         SIZES[size],
         className,
       )}
@@ -39,8 +62,8 @@ export function Avatar({
         <Image
           src={remote}
           alt={label}
-          width={40}
-          height={40}
+          width={48}
+          height={48}
           unoptimized
           className="h-full w-full object-cover"
         />
@@ -61,17 +84,17 @@ export function AvatarGroup({
   const shown = people.slice(0, max);
   const extra = people.length - shown.length;
   return (
-    <span className="flex items-center -space-x-2">
+    <span className="flex items-center -space-x-0.5">
       {shown.map((person, index) => (
         <Avatar
           key={`${person.name ?? "anon"}-${index}`}
           name={person.name}
           avatarUrl={person.avatarUrl}
-          className="ring-2 ring-white dark:ring-slate-900"
+          className="ring-2 ring-surface"
         />
       ))}
       {extra > 0 && (
-        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-600 ring-2 ring-white dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-900">
+        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-2 font-mono text-xs font-medium tabular-nums text-ink-2 ring-2 ring-surface">
           +{extra}
         </span>
       )}

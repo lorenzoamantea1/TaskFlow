@@ -17,17 +17,17 @@ export function ProgressBar({
 }) {
   const clamped = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
   const fills = {
-    indigo: "bg-indigo-600",
-    emerald: "bg-emerald-500",
-    amber: "bg-amber-500",
-    red: "bg-red-500",
+    indigo: "bg-accent",
+    emerald: "bg-status-completed-dot",
+    amber: "bg-status-in-review-dot",
+    red: "bg-prio-urgent-dot",
   };
   return (
     <div className={className}>
       {(label || showLabel) && (
-        <div className="mb-1 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <div className="mb-1 flex items-center justify-between text-caption text-ink-3">
           <span>{label ?? "Progress"}</span>
-          <span className="tabular-nums">{formatPercent(clamped)}</span>
+          <span className="num text-caption">{formatPercent(clamped)}</span>
         </div>
       )}
       <div
@@ -36,7 +36,7 @@ export function ProgressBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={label ?? "Progress"}
-        className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+        className="h-2 w-full overflow-hidden rounded-full bg-surface-2"
       >
         <div
           className={cn("h-full rounded-full transition-all", fills[tone])}

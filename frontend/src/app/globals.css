@@ -7,75 +7,54 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens.
+ * Design tokens — "Drafting Table" (see docs/UI_REDESIGN_PLAN.md §2).
  *
- * The component tree references Tailwind color utilities (slate-*, indigo-*,
- * …). Tailwind 4 lets us re-map those ramps here, so the whole application
- * inherits one coherent palette instead of the stock template colors:
+ * Two layers:
+ *   1. Raw semantic values on :root / .dark below (surfaces, ink, lines,
+ *      accent, status/priority annotations, chart dots). Every text pair is
+ *      WCAG-verified; ui-review keeps contrast.test.ts as a regression guard.
+ *   2. Tailwind utilities mapped from those values in the `@theme inline`
+ *      block, so components read as intent: bg-surface, text-ink-2,
+ *      border-line, bg-status-completed-tint, …
  *
- *   slate-*   -> neutral ramp (pure neutral, slightly cool in dark surfaces)
- *   indigo-*  -> "steel" accent (links, focus, active states, avatars)
- *   sky-*     -> soft steel (todo / medium badges; kept in the accent family)
- *   violet-*  -> mapped into the neutral family (role hierarchy is ink- and
- *                amber-based, no purple)
+ * The stock-ramp remaps further down are DEPRECATED ALIASES: they keep
+ * not-yet-migrated components themed until Phase 4 deletes them.
  *
- * Semantic tones stay functional only: emerald = done, amber = review/high,
- * red = urgent/danger. Everything else stays neutral.
+ * Radius convention (plan §2.4 layers → Tailwind utilities; the default
+ * scale is intentionally NOT redefined so unmigrated files stay correct):
+ *   plan xs 4px  → rounded-sm · plan sm 6px → rounded-md
+ *   plan md 8px  → rounded-lg · plan lg 12px → rounded-xl
  */
 @theme {
-  --color-slate-50: #fafafa;
-  --color-slate-100: #f4f4f4;
-  --color-slate-200: #e6e6e4;
-  --color-slate-300: #d2d2d0;
-  --color-slate-400: #a4a4a2;
-  --color-slate-500: #787876;
-  --color-slate-600: #565654;
-  --color-slate-700: #3e3e3c;
-  --color-slate-800: #242527;
-  --color-slate-900: #1a1b1d;
-  --color-slate-950: #101113;
+  /* type scale (plan §2.3) */
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 1rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.125rem;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.4375rem;
+  --text-stat: 1.75rem;
+  --text-stat--line-height: 1;
 
-  --color-indigo-50: #f4f7fa;
-  --color-indigo-100: #e8eef4;
-  --color-indigo-200: #d0dbe6;
-  --color-indigo-300: #acc0d3;
-  --color-indigo-400: #83a1bb;
-  --color-indigo-500: #61839f;
-  --color-indigo-600: #4c6b85;
-  --color-indigo-700: #3f586d;
-  --color-indigo-800: #364a5b;
-  --color-indigo-900: #2f3f4e;
-  --color-indigo-950: #18232d;
+  /* elevation (plan §2.4): e0 flat+hairline, e1 interactive hover,
+     e2 menus/tooltips, e3 modals */
+  --shadow-e1: 0 1px 2px rgb(16 18 20 / 0.06), 0 1px 1px rgb(16 18 20 / 0.04);
+  --shadow-e2: 0 4px 12px rgb(16 18 20 / 0.1), 0 1px 3px rgb(16 18 20 / 0.08);
+  --shadow-e3: 0 12px 32px rgb(16 18 20 / 0.18), 0 2px 8px rgb(16 18 20 / 0.1);
 
-  --color-sky-50: #f3f7f9;
-  --color-sky-100: #e6eef3;
-  --color-sky-200: #ccdde6;
-  --color-sky-300: #a6c2d1;
-  --color-sky-400: #7ca1b6;
-  --color-sky-500: #5d849d;
-  --color-sky-600: #4a6c84;
-  --color-sky-700: #3d586c;
-  --color-sky-800: #33495a;
-  --color-sky-900: #2c3e4c;
-  --color-sky-950: #16222c;
-
-  --color-violet-50: #f5f5f4;
-  --color-violet-100: #ebebea;
-  --color-violet-200: #d8d8d6;
-  --color-violet-300: #bfbfbe;
-  --color-violet-400: #9c9c9a;
-  --color-violet-500: #7a7a78;
-  --color-violet-600: #5c5c5a;
-  --color-violet-700: #474746;
-  --color-violet-800: #333433;
-  --color-violet-900: #242525;
-  --color-violet-950: #141515;
+  /* motion (plan §2.4) */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 120ms;
+  --duration-base: 160ms;
+  --duration-slow: 240ms;
 
   /* Overlay/toast entrance motion; keyframes live at file scope. */
-  --animate-overlay-fade: overlay-fade 150ms ease-out both;
-  --animate-dialog-in: dialog-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  --animate-menu-in: menu-in 140ms ease-out both;
-  --animate-toast-in: toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-overlay-fade: overlay-fade 160ms ease-out both;
+  --animate-dialog-in: dialog-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-menu-in: menu-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-toast-in: toast-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes overlay-fade {
@@ -126,9 +105,62 @@
   }
 }
 
+/* Semantic tokens → Tailwind utilities. `inline` keeps the var() references
+   live so .dark overrides apply at runtime. */
 @theme inline {
+  /* surfaces */
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  /* text */
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  /* structure */
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-scrim: var(--scrim);
+  /* accent */
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-2: var(--accent-soft-2);
+  --color-on-accent: var(--on-accent);
+  /* functional annotations (text / tint / dot pairs, plan §2.1) */
+  --color-danger-text: var(--danger-text);
+  --color-danger-tint: var(--danger-tint);
+  --color-danger: var(--danger);
+  --color-success-text: var(--success-text);
+  --color-success-tint: var(--success-tint);
+  --color-status-backlog-text: var(--status-backlog-text);
+  --color-status-backlog-tint: var(--status-backlog-tint);
+  --color-status-backlog-dot: var(--status-backlog-dot);
+  --color-status-todo-text: var(--status-todo-text);
+  --color-status-todo-tint: var(--status-todo-tint);
+  --color-status-todo-dot: var(--status-todo-dot);
+  --color-status-in-progress-text: var(--status-in-progress-text);
+  --color-status-in-progress-tint: var(--status-in-progress-tint);
+  --color-status-in-progress-dot: var(--status-in-progress-dot);
+  --color-status-in-review-text: var(--status-in-review-text);
+  --color-status-in-review-tint: var(--status-in-review-tint);
+  --color-status-in-review-dot: var(--status-in-review-dot);
+  --color-status-completed-text: var(--status-completed-text);
+  --color-status-completed-tint: var(--status-completed-tint);
+  --color-status-completed-dot: var(--status-completed-dot);
+  --color-prio-low-text: var(--prio-low-text);
+  --color-prio-low-tint: var(--prio-low-tint);
+  --color-prio-low-dot: var(--prio-low-dot);
+  --color-prio-medium-text: var(--prio-medium-text);
+  --color-prio-medium-tint: var(--prio-medium-tint);
+  --color-prio-medium-dot: var(--prio-medium-dot);
+  --color-prio-high-text: var(--prio-high-text);
+  --color-prio-high-tint: var(--prio-high-tint);
+  --color-prio-high-dot: var(--prio-high-dot);
+  --color-prio-urgent-text: var(--prio-urgent-text);
+  --color-prio-urgent-tint: var(--prio-urgent-tint);
+  --color-prio-urgent-dot: var(--prio-urgent-dot);
+
   --font-sans:
     "IBM Plex Sans Variable", ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -137,21 +169,164 @@
 }
 
 :root {
-  --canvas: #fafafa;
+  /* surfaces — warm paper canvas under pure-white sheets */
+  --canvas: #f6f6f4;
   --surface: #ffffff;
-  --fg: #1a1b1d;
-  --muted: #787876;
-  --line: #e6e6e4;
+  --surface-2: #f1f1ee;
+  --surface-3: #e9e9e5;
+  /* text tiers (AA-verified, see contrast.test.ts) */
+  --ink-1: #191a1c;
+  --ink-2: #4a4e53;
+  --ink-3: #64696f;
+  /* structure */
+  --line: #e4e4df;
+  --line-strong: #d2d2cc;
+  --scrim: color-mix(in srgb, #191a1c 55%, transparent);
+  /* the single signal accent */
+  --accent: #3e6b94;
+  --accent-strong: #35608a;
+  --accent-soft: #e8f0f6;
+  --accent-soft-2: #cfe0ec;
+  --on-accent: #ffffff;
+  /* status annotations: text / tint / dot */
+  --status-backlog-text: #4a4e53;
+  --status-backlog-tint: #ececec;
+  --status-backlog-dot: #7a8087;
+  --status-todo-text: #2e5e83;
+  --status-todo-tint: #e8f0f6;
+  --status-todo-dot: #6e93b8;
+  --status-in-progress-text: #1f4666;
+  --status-in-progress-tint: #e8f0f6;
+  --status-in-progress-dot: #3e6b94;
+  --status-in-review-text: #8a4b0a;
+  --status-in-review-tint: #fbf0de;
+  --status-in-review-dot: #d97706;
+  --status-completed-text: #16653e;
+  --status-completed-tint: #e7f5ec;
+  --status-completed-dot: #059669;
+  --prio-low-text: #4a4e53;
+  --prio-low-tint: #ececec;
+  --prio-low-dot: #8d949b;
+  --prio-medium-text: #2e5e83;
+  --prio-medium-tint: #e8f0f6;
+  --prio-medium-dot: #6e93b8;
+  --prio-high-text: #8a5a00;
+  --prio-high-tint: #fbf0de;
+  --prio-high-dot: #d97706;
+  --prio-urgent-text: #b42318;
+  --prio-urgent-tint: #fdecea;
+  --prio-urgent-dot: #dc2626;
+  --danger-text: #b42318;
+  --danger-tint: #fdecea;
+  --danger: #dc2626;
+  --success-text: #16653e;
+  --success-tint: #e7f5ec;
   color-scheme: light;
 }
 
 .dark {
-  --canvas: #101113;
-  --surface: #1a1b1d;
-  --fg: #f4f4f4;
-  --muted: #8f8f8d;
-  --line: #2a2b2e;
+  --canvas: #0f1113;
+  --surface: #16191c;
+  --surface-2: #1c2024;
+  --surface-3: #23282d;
+  --ink-1: #ecedee;
+  --ink-2: #b4bac1;
+  --ink-3: #8d949b;
+  --line: #262b31;
+  --line-strong: #313840;
+  --scrim: rgb(0 0 0 / 0.6);
+  --accent: #5e8fbb;
+  --accent-strong: #8ab4d8;
+  --accent-soft: #182836;
+  --accent-soft-2: #24394b;
+  --on-accent: #0f1113;
+  --status-backlog-text: #b4bac1;
+  --status-backlog-tint: #22262b;
+  --status-backlog-dot: #7a828b;
+  --status-todo-text: #9cc3e2;
+  --status-todo-tint: #182836;
+  --status-todo-dot: #9cc3e2;
+  --status-in-progress-text: #d7e7f5;
+  --status-in-progress-tint: #182836;
+  --status-in-progress-dot: #6fa3ce;
+  --status-in-review-text: #fbbf24;
+  --status-in-review-tint: #2a1d07;
+  --status-in-review-dot: #f0b357;
+  --status-completed-text: #86efac;
+  --status-completed-tint: #12271c;
+  --status-completed-dot: #34d399;
+  --prio-low-text: #b4bac1;
+  --prio-low-tint: #22262b;
+  --prio-low-dot: #8d949b;
+  --prio-medium-text: #9cc3e2;
+  --prio-medium-tint: #182836;
+  --prio-medium-dot: #9cc3e2;
+  --prio-high-text: #fbbf24;
+  --prio-high-tint: #2a1d07;
+  --prio-high-dot: #f0b357;
+  --prio-urgent-text: #fca5a5;
+  --prio-urgent-tint: #2b1210;
+  --prio-urgent-dot: #f87171;
+  --danger-text: #f97066;
+  --danger-tint: #2b1210;
+  --danger: #f87171;
+  --success-text: #86efac;
+  --success-tint: #12271c;
   color-scheme: dark;
+}
+
+/*
+ * DEPRECATED ramp aliases (Phase 4 removes them once grep is clean).
+ * They let not-yet-migrated components inherit the palette implicitly.
+ */
+@theme {
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f4f4f4;
+  --color-slate-200: #e6e6e4;
+  --color-slate-300: #d2d2d0;
+  --color-slate-400: #a4a4a2;
+  --color-slate-500: #787876;
+  --color-slate-600: #565654;
+  --color-slate-700: #3e3e3c;
+  --color-slate-800: #242527;
+  --color-slate-900: #1a1b1d;
+  --color-slate-950: #101113;
+
+  --color-indigo-50: #f4f7fa;
+  --color-indigo-100: #e8eef4;
+  --color-indigo-200: #d0dbe6;
+  --color-indigo-300: #acc0d3;
+  --color-indigo-400: #83a1bb;
+  --color-indigo-500: #61839f;
+  --color-indigo-600: #4c6b85;
+  --color-indigo-700: #3f586d;
+  --color-indigo-800: #364a5b;
+  --color-indigo-900: #2f3f4e;
+  --color-indigo-950: #18232d;
+
+  --color-sky-50: #f3f7f9;
+  --color-sky-100: #e6eef3;
+  --color-sky-200: #ccdde6;
+  --color-sky-300: #a6c2d1;
+  --color-sky-400: #7ca1b6;
+  --color-sky-500: #5d849d;
+  --color-sky-600: #4a6c84;
+  --color-sky-700: #3d586c;
+  --color-sky-800: #33495a;
+  --color-sky-900: #2c3e4c;
+  --color-sky-950: #16222c;
+
+  --color-violet-50: #f5f5f4;
+  --color-violet-100: #ebebea;
+  --color-violet-200: #d8d8d6;
+  --color-violet-300: #bfbfbe;
+  --color-violet-400: #9c9c9a;
+  --color-violet-500: #7a7a78;
+  --color-violet-600: #5c5c5a;
+  --color-violet-700: #474746;
+  --color-violet-800: #333433;
+  --color-violet-900: #242525;
+  --color-violet-950: #141515;
 }
 
 body {
@@ -162,7 +337,7 @@ body {
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--color-indigo-300) 55%, transparent);
+  background: color-mix(in oklab, var(--accent) 30%, transparent);
 }
 
 /* headings: tighter tracking at display sizes */
@@ -183,21 +358,14 @@ html {
   input[type="radio"],
   input[type="range"],
   progress {
-    accent-color: var(--color-indigo-600);
-  }
-
-  .dark input[type="checkbox"],
-  .dark input[type="radio"],
-  .dark input[type="range"],
-  .dark progress {
-    accent-color: var(--color-indigo-500);
+    accent-color: var(--accent);
   }
 
   /* Consistent keyboard focus for bare links/summaries; .btn and .field-input
      keep their own ring treatment (utilities layer wins over base). */
   a:focus-visible,
   summary:focus-visible {
-    outline: 2px solid var(--color-indigo-500);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
     border-radius: 3px;
   }
@@ -205,11 +373,11 @@ html {
   /* Thin, theme-aware scrollbars. */
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-slate-300) transparent;
+    scrollbar-color: var(--line-strong) transparent;
   }
 
   .dark * {
-    scrollbar-color: var(--color-slate-600) transparent;
+    scrollbar-color: var(--line-strong) transparent;
   }
 
   ::-webkit-scrollbar {
@@ -225,19 +393,11 @@ html {
     border-radius: 9999px;
     border: 3px solid transparent;
     background-clip: content-box;
-    background-color: var(--color-slate-300);
-  }
-
-  .dark ::-webkit-scrollbar-thumb {
-    background-color: var(--color-slate-600);
+    background-color: var(--line-strong);
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-slate-400);
-  }
-
-  .dark ::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-slate-500);
+    background-color: color-mix(in srgb, var(--ink-3) 60%, transparent);
   }
 }
 
@@ -254,52 +414,63 @@ html {
 }
 
 @layer components {
-  /* Cards are flat at rest; a subtle lift on hover signals interactivity.
+  /* Cards are flat at rest (hairline edge); interactive cards earn a
+     border darkening + e1 on hover — no translate (plan §2.4).
      Overlays (dialogs, toasts, menus) own the stronger elevation. */
   .card {
-    @apply rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900;
+    @apply rounded-lg border border-line-strong bg-surface;
   }
   .card-hover {
-    @apply transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md dark:hover:border-slate-700;
+    @apply transition duration-150 hover:border-ink-3/50 hover:shadow-e1;
   }
   .field-label {
-    @apply mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300;
+    @apply mb-1 block text-micro font-medium uppercase tracking-[0.04em] text-ink-2;
   }
   .field-input {
-    @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500;
+    @apply w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-body text-ink-1 outline-none transition-colors placeholder:text-ink-3 focus:border-accent focus:ring-2 focus:ring-accent/25;
   }
   .field-error {
-    @apply mt-1 text-xs text-red-600 dark:text-red-400;
+    @apply mt-1 text-caption text-danger-text;
   }
-  /* `appearance-none` selects lose the native arrow; draw a theme-aware one. */
+  /* `appearance-none` selects lose the native arrow; draw a theme-aware one
+     (data URIs bake the hex, so light/dark variants carry token values). */
   .select-chevron {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23787876' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364696F' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-position: right 0.6rem center;
     background-repeat: no-repeat;
     background-size: 1rem 1rem;
   }
   .dark .select-chevron {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a4a4a2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238D949B' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-ui font-medium transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
   }
-  /* Ink primary: quiet, high-contrast, identical in both themes (inverted). */
+  /* Ink primary: quiet, high-contrast, inverted per theme. The accent stays
+     reserved for links/focus/data — never the primary button (plan §5.1). */
   .btn-primary {
-    @apply bg-slate-900 text-slate-50 hover:bg-black dark:bg-slate-50 dark:text-slate-900 dark:hover:bg-white;
+    @apply bg-ink-1 text-canvas hover:bg-black dark:hover:bg-white;
   }
   .btn-secondary {
-    @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+    @apply border border-line-strong bg-surface text-ink-1 hover:bg-surface-2;
   }
   .btn-ghost {
-    @apply text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800;
+    @apply text-ink-2 hover:bg-surface-2 hover:text-ink-1;
   }
+  /* Destructive-but-not-final: secondary carrying danger text. The solid red
+     fill is reserved for a confirm dialog's final action (btn-danger-solid). */
   .btn-danger {
-    @apply bg-red-600 text-white hover:bg-red-700;
+    @apply border border-line-strong bg-surface text-danger-text hover:border-danger/40 hover:bg-danger-tint;
+  }
+  .btn-danger-solid {
+    @apply bg-danger text-on-accent hover:bg-danger/90;
+  }
+  .btn-link {
+    @apply text-accent-strong underline-offset-2 hover:underline;
   }
   /* Shimmer sweep instead of a flat pulse: reads as "loading" at a glance. */
   .skeleton {
-    @apply relative overflow-hidden rounded-md bg-slate-200/80 dark:bg-slate-800/80;
+    @apply relative overflow-hidden rounded-md bg-surface-2;
   }
   .skeleton::after {
     content: "";
@@ -324,6 +495,6 @@ html {
   }
   /* Monospaced, tabular figures for counts, ids and dates. */
   .num {
-    @apply font-mono text-[0.8125rem] font-medium tabular-nums;
+    @apply font-mono text-ui font-medium tabular-nums;
   }
 }

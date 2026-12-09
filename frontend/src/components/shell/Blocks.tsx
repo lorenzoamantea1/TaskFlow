@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+/* Page-level building blocks (plan §3.3): quiet hierarchy — hairline
+   breadcrumb meta, 24px page title, 13px description, right-aligned actions. */
+
 export function PageHeader({
   title,
   description,
@@ -14,15 +17,15 @@ export function PageHeader({
   return (
     <div className="mb-6">
       {breadcrumbs && (
-        <nav className="mb-2 text-xs text-slate-500 dark:text-slate-400">{breadcrumbs}</nav>
+        <nav className="mb-1.5 text-micro text-ink-3">{breadcrumbs}</nav>
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold text-slate-900 dark:text-slate-100">
+          <h1 className="truncate text-2xl font-semibold tracking-[-0.01em] text-ink-1">
             {title}
           </h1>
           {description && (
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>
+            <p className="mt-1 max-w-2xl text-ui text-ink-3">{description}</p>
           )}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -49,15 +52,9 @@ export function SectionCard({
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            {title && (
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {title}
-              </h2>
-            )}
+            {title && <h2 className="text-base font-semibold text-ink-1">{title}</h2>}
             {description && (
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {description}
-              </p>
+              <p className="mt-0.5 text-caption text-ink-3">{description}</p>
             )}
           </div>
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -82,21 +79,21 @@ export function StatCard({
   icon?: ReactNode;
 }) {
   const tones = {
-    default: "text-slate-900 dark:text-slate-100",
-    danger: "text-red-600 dark:text-red-400",
-    success: "text-emerald-600 dark:text-emerald-400",
-    info: "text-indigo-600 dark:text-indigo-400",
+    default: "text-ink-1",
+    danger: "text-danger-text",
+    success: "text-success-text",
+    info: "text-accent-strong",
   };
   return (
     <div className="card p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
           {label}
         </p>
-        {icon}
+        <span className="text-ink-3">{icon}</span>
       </div>
-      <p className={`mt-2 text-2xl font-semibold tabular-nums ${tones[tone]}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
+      <p className={`mt-2 text-stat font-semibold tabular-nums ${tones[tone]}`}>{value}</p>
+      {hint && <p className="mt-1 text-caption text-ink-3">{hint}</p>}
     </div>
   );
 }

@@ -1,26 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Bell,
-  LogOut,
-  Menu,
-  Moon,
-  Search,
-  Settings as SettingsIcon,
-  Sun,
-  UserCircle,
-  Wifi,
-  WifiOff,
-} from "lucide-react";
+import { Bell, LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, UserCircle } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { Icon } from "@/components/ui/Icon";
 import { useUnreadNotificationCount } from "@/hooks/useNotifications";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore, type ThemePreference } from "@/stores/settings";
 import { cn } from "@/utils/cn";
 
+/*
+ * Topbar (plan §3.2): 56px, surface at 92% + blur, single hairline. The
+ * search is a command entry on a sunken fill; the right cluster is quiet —
+ * a dot chip for liveness, ghost icon buttons, and one avatar menu.
+ */
 export function Topbar({
   onOpenMenu,
   wsConnected,
@@ -40,8 +41,11 @@ export function Topbar({
 
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const mobileSearchRef = useRef<HTMLInputElement>(null);
 
   // "/" jumps to search from anywhere in the app — unless the user is already
   // typing somewhere or a dialog owns the keyboard.
@@ -62,7 +66,12 @@ export function Topbar({
       }
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       event.preventDefault();
-      searchRef.current?.focus();
+      if (window.matchMedia("(max-width: 639px)").matches) {
+        setMobileSearchOpen(true);
+        requestAnimationFrame(() => mobileSearchRef.current?.focus());
+      } else {
+        searchRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -85,7 +94,10 @@ export function Topbar({
       if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -95,9 +107,28 @@ export function Topbar({
     };
   }, [menuOpen]);
 
+  // Roving focus inside the account menu (plan §5.7 / IMPROVEMENT_PLAN §5.5d).
+  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    );
+    if (items.length === 0) return;
+    event.preventDefault();
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    let next = current;
+    if (event.key === "ArrowDown") next = (current + 1) % items.length;
+    if (event.key === "ArrowUp") next = (current - 1 + items.length) % items.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = items.length - 1;
+    items[next]?.focus();
+  };
+
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = query.trim();
+    setMobileSearchOpen(false);
     router.push(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
   };
 
@@ -107,46 +138,59 @@ export function Topbar({
   const effectiveDark = theme === "dark" || (theme === "system" && systemDark);
   const nextTheme: ThemePreference = effectiveDark ? "light" : "dark";
 
+  const searchField = (
+    <input
+      ref={searchRef}
+      type="search"
+      value={query}
+      onChange={(event) => setQuery(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") event.currentTarget.blur();
+      }}
+      placeholder="Search all tasks…"
+      aria-label="Search tasks"
+      aria-keyshortcuts="/"
+      className="h-9 w-full rounded-md border border-transparent bg-surface-2 pl-9 pr-9 text-ui text-ink-1 outline-none transition-colors placeholder:text-ink-3 focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"
+    />
+  );
+
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 sm:px-6">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
       <button
         type="button"
         onClick={onOpenMenu}
         aria-label="Open navigation"
-        className="btn btn-ghost px-2 lg:hidden"
+        className="btn btn-ghost h-8 w-8 p-0 lg:hidden"
       >
-        <Menu className="h-5 w-5" aria-hidden="true" />
+        <Icon icon={Menu} className="h-4 w-4" />
       </button>
 
-      <form onSubmit={submitSearch} className="relative w-full max-w-md" role="search">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-          aria-hidden="true"
+      <form onSubmit={submitSearch} className="relative hidden w-full max-w-[420px] sm:block" role="search">
+        <Icon
+          icon={Search}
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
         />
-        <input
-          ref={searchRef}
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") event.currentTarget.blur();
-          }}
-          placeholder="Search all tasks…"
-          aria-label="Search tasks"
-          aria-keyshortcuts="/"
-          className="field-input pl-9 pr-9"
-        />
+        {searchField}
         {!query && (
           <kbd
             aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-400 sm:block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+            className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-sm border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-3 sm:block"
           >
             /
           </kbd>
         )}
       </form>
 
-      <div className="ml-auto flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => setMobileSearchOpen(true)}
+        aria-label="Search tasks"
+        className="btn btn-ghost h-8 w-8 p-0 sm:hidden"
+      >
+        <Icon icon={Search} className="h-4 w-4" />
+      </button>
+
+      <div className="ml-auto flex items-center gap-2">
         <span
           title={
             wsConnected
@@ -155,18 +199,15 @@ export function Topbar({
                 ? "Reconnecting…"
                 : "Live updates offline"
           }
-          className={cn(
-            "hidden items-center gap-1.5 rounded-lg px-2 py-1 text-xs sm:inline-flex",
-            wsConnected
-              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-              : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
-          )}
+          className="hidden h-[22px] items-center gap-1.5 rounded-full px-2 text-micro text-ink-3 sm:inline-flex"
         >
-          {wsConnected ? (
-            <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
+          <span
+            aria-hidden="true"
+            className={cn(
+              "h-1.5 w-1.5 rounded-full",
+              wsConnected ? "bg-success-text" : "bg-ink-3",
+            )}
+          />
           {wsConnected ? "Live" : "Offline"}
         </span>
 
@@ -174,67 +215,65 @@ export function Topbar({
           type="button"
           onClick={() => setTheme(nextTheme)}
           aria-label={`Switch to ${nextTheme} theme`}
-          className="btn btn-ghost px-2"
+          className="btn btn-ghost h-8 w-8 p-0"
         >
-          {effectiveDark ? (
-            <Sun className="h-5 w-5" aria-hidden="true" />
-          ) : (
-            <Moon className="h-5 w-5" aria-hidden="true" />
-          )}
+          <Icon icon={effectiveDark ? Sun : Moon} className="h-4 w-4" />
         </button>
 
         <Link
           href="/notifications"
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-          className="btn btn-ghost relative px-2"
+          className="btn btn-ghost relative h-8 w-8 p-0"
         >
-          <Bell className="h-5 w-5" aria-hidden="true" />
+          <Icon icon={Bell} className="h-4 w-4" />
           {unread > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-semibold text-white">
+            <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 font-mono text-[10px] font-medium leading-none text-on-accent">
               {unread > 99 ? "99+" : unread}
             </span>
           )}
         </Link>
 
-        <div className="relative" ref={menuRef}>
+        <div className="relative" ref={menuRef} onKeyDown={onMenuKeyDown}>
           <button
+            ref={menuTriggerRef}
             type="button"
             onClick={() => setMenuOpen((current) => !current)}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            className="btn btn-ghost px-1.5"
+            className="btn btn-ghost h-8 w-8 rounded-full p-0"
           >
-            <Avatar name={user?.username} avatarUrl={user?.avatar_url} />
+            <Avatar
+              name={user?.username}
+              avatarUrl={user?.avatar_url}
+              size="sm"
+              className="h-7 w-7 text-[11px]"
+            />
           </button>
           {menuOpen && (
             <div
               role="menu"
-              className="animate-menu-in absolute right-0 top-full z-30 mt-2 w-52 origin-top-right overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-800 dark:bg-slate-900"
+              className="animate-menu-in absolute right-0 top-full z-30 mt-1.5 w-56 origin-top-right overflow-hidden rounded-lg border border-line bg-surface p-2 shadow-e2"
             >
-              <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-                <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {user?.username}
-                </p>
-                <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                  {user?.email}
-                </p>
+              <div className="px-2 pb-2 pt-1">
+                <p className="truncate text-ui font-medium text-ink-1">{user?.username}</p>
+                <p className="truncate text-micro text-ink-3">{user?.email}</p>
               </div>
               <Link
                 href="/profile"
                 role="menuitem"
                 onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="flex h-8 items-center gap-2 rounded-md px-2 text-ui text-ink-2 hover:bg-surface-2 hover:text-ink-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
               >
-                <UserCircle className="h-4 w-4" aria-hidden="true" />
+                <Icon icon={UserCircle} className="h-4 w-4" />
                 Profile
               </Link>
               <Link
                 href="/settings"
                 role="menuitem"
                 onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="flex h-8 items-center gap-2 rounded-md px-2 text-ui text-ink-2 hover:bg-surface-2 hover:text-ink-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
               >
-                <SettingsIcon className="h-4 w-4" aria-hidden="true" />
+                <Icon icon={SettingsIcon} className="h-4 w-4" />
                 Settings
               </Link>
               <button
@@ -244,15 +283,38 @@ export function Topbar({
                   setMenuOpen(false);
                   void logout().then(() => router.replace("/login"));
                 }}
-                className="flex w-full items-center gap-2 border-t border-slate-200 px-4 py-2 text-sm text-red-600 hover:bg-red-50 dark:border-slate-800 dark:text-red-400 dark:hover:bg-red-950"
+                className="mt-1 flex h-8 w-full items-center gap-2 border-t border-line pt-1 text-ui text-danger-text hover:bg-danger-tint focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
               >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <Icon icon={LogOut} className="h-4 w-4" />
                 Sign out
               </button>
             </div>
           )}
         </div>
       </div>
+
+      {mobileSearchOpen && (
+        <div className="animate-overlay-fade fixed inset-x-0 top-14 z-30 border-b border-line bg-surface p-3 sm:hidden">
+          <form onSubmit={submitSearch} className="relative" role="search">
+            <Icon
+              icon={Search}
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
+            />
+            <input
+              ref={mobileSearchRef}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setMobileSearchOpen(false);
+              }}
+              placeholder="Search all tasks…"
+              aria-label="Search tasks"
+              className="h-9 w-full rounded-md border border-line-strong bg-surface-2 pl-9 pr-3 text-ui text-ink-1 outline-none placeholder:text-ink-3 focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"
+            />
+          </form>
+        </div>
+      )}
     </header>
   );
 }
