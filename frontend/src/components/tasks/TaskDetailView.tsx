@@ -47,10 +47,10 @@ import { PRIORITY_DOT, PRIORITY_LABELS, STATUS_DOT } from "@/utils/labels";
 import { cn } from "@/utils/cn";
 
 export function TaskDetailView() {
-  // NOTE: param semantics stay exactly as shipped (Next 16 quirk) — do not
-  // "fix" this in a redesign pass.
-  const params = useParams<{ projectId: string; taskId: string }>();
-  const projectId = Number(params.projectId);
+  // Route is /projects/[id]/tasks/[taskId]: useParams keys are the dynamic
+  // segment names, so the project segment arrives as `id`. Links and the
+  // post-delete redirect use task.project_id instead (IMPROVEMENT_PLAN 1.2).
+  const params = useParams<{ id: string; taskId: string }>();
   const taskId = Number(params.taskId);
 
   const taskQuery = useTask(Number.isFinite(taskId) ? taskId : null);
@@ -104,16 +104,10 @@ export function TaskDetailView() {
     );
   }
 
-  return <TaskWorkspace key={taskQuery.data.id} task={taskQuery.data} urlProjectId={projectId} />;
+  return <TaskWorkspace key={taskQuery.data.id} task={taskQuery.data} />;
 }
 
-function TaskWorkspace({
-  task,
-  urlProjectId,
-}: {
-  task: import("@/types/api").Task;
-  urlProjectId: number;
-}) {
+function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const projectQuery = useProject(task.project_id);
@@ -174,11 +168,11 @@ function TaskWorkspace({
             Projects
           </Link>
           <span className="mx-1">/</span>
-          <Link href={`/projects/${urlProjectId}`} className="hover:text-accent-strong">
+          <Link href={`/projects/${task.project_id}`} className="hover:text-accent-strong">
             {project?.name ?? "Project"}
           </Link>
           <span className="mx-1">/</span>
-          <Link href={`/projects/${urlProjectId}/board`} className="hover:text-accent-strong">
+          <Link href={`/projects/${task.project_id}/board`} className="hover:text-accent-strong">
             Board
           </Link>
         </nav>
@@ -526,7 +520,7 @@ function TaskWorkspace({
         busy={remove.isPending}
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() =>
-          remove.mutate(task.id, { onSuccess: () => router.push(`/projects/${urlProjectId}`) })
+          remove.mutate(task.id, { onSuccess: () => router.push(`/projects/${task.project_id}`) })
         }
       />
     </>

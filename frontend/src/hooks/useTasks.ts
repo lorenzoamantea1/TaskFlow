@@ -55,6 +55,7 @@ export function useCreateTask(projectId: number) {
       patchTaskCaches(queryClient, task);
       queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
       queryClient.invalidateQueries({ queryKey: queryKeys.analyticsAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
       toast.success("Task created", task.title);
     },
     onError: (error: ApiError) => toast.error("Could not create task", error.message),
@@ -69,6 +70,7 @@ export function useUpdateTask(taskId: number) {
       patchTaskCaches(queryClient, task);
       queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
       queryClient.invalidateQueries({ queryKey: queryKeys.analyticsAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
     },
     onError: (error: ApiError) => toast.error("Could not save task", error.message),
   });
@@ -85,6 +87,7 @@ export function useDeleteTask(projectId: number) {
       queryClient.removeQueries({ queryKey: queryKeys.task(taskId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
       queryClient.invalidateQueries({ queryKey: queryKeys.analyticsAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
       toast.success("Task deleted");
     },
     onError: (error: ApiError) => toast.error("Could not delete task", error.message),
@@ -144,6 +147,7 @@ export function useMoveTask() {
         exact: true,
       });
       queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
     },
   });
 }

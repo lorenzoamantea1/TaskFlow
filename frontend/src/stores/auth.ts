@@ -5,7 +5,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { StateStorage } from "zustand/middleware";
-import { api, configureApiAuth } from "@/services/api";
+import { api, ApiError, configureApiAuth, invalidateRefresh } from "@/services/api";
+import { clearQueryCache } from "@/services/queryCache";
 import type { AuthSession, TokenPair, User } from "@/types/api";
 
 export type AuthStatus = "unknown" | "authenticated" | "anonymous";
@@ -81,14 +82,20 @@ export const useAuthStore = create<AuthState>()(
 
       markReady: () => set({ ready: true }),
 
-      clear: () =>
+      clear: () => {
+        // Kill any in-flight token refresh before dropping the session
+        // (IMPROVEMENT_PLAN 1.7), then wipe the query cache so the next user
+        // never sees the previous user's data on first paint (1.3).
+        invalidateRefresh();
+        clearQueryCache();
         set({
           user: null,
           accessToken: null,
           refreshToken: null,
           status: "anonymous",
           error: null,
-        }),
+        });
+      },
 
       setError: (error) => set({ error }),
 
@@ -140,8 +147,17 @@ export const useAuthStore = create<AuthState>()(
         try {
           const user = await api.auth.me();
           set({ user, status: "authenticated" });
-        } catch {
-          get().clear();
+        } catch (error) {
+          // Only authoritative auth rejections end the session. Network
+          // failures (ApiError status 0) and 5xx keep the persisted session:
+          // WS reconnect + refetchOnReconnect recover on their own
+          // (IMPROVEMENT_PLAN 1.4).
+          const status = error instanceof ApiError ? error.status : 0;
+          if (status === 401 || status === 403) {
+            get().clear();
+          } else {
+            set({ status: "authenticated" });
+          }
         }
       },
 

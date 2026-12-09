@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useAuthStore } from "@/stores/auth";
+import { registerQueryCacheClear } from "@/services/queryCache";
 import { mockFetch } from "@/test/fetchMock";
 
 const user = {
@@ -56,5 +57,41 @@ describe("auth store", () => {
     await useAuthStore.getState().logout();
     expect(useAuthStore.getState().accessToken).toBeNull();
     expect(useAuthStore.getState().user).toBeNull();
+  });
+
+  it("bootstrap keeps the persisted session when the backend is unreachable", async () => {
+    useAuthStore.getState().setSession({ user, access_token: "a", refresh_token: "r" });
+    // /api/auth/me unmocked → fetch mock throws → ApiError status 0 (1.4).
+    await useAuthStore.getState().bootstrap();
+    const state = useAuthStore.getState();
+    expect(state.status).toBe("authenticated");
+    expect(state.user?.id).toBe(42);
+    expect(state.accessToken).toBe("a");
+  });
+
+  it("bootstrap keeps the persisted session on a 5xx from /me", async () => {
+    useAuthStore.getState().setSession({ user, access_token: "a", refresh_token: "r" });
+    mockFetch("GET", /\/api\/auth\/me/, { status: 503, json: { detail: "restart" } });
+    await useAuthStore.getState().bootstrap();
+    const state = useAuthStore.getState();
+    expect(state.status).toBe("authenticated");
+    expect(state.accessToken).toBe("a");
+  });
+
+  it("bootstrap clears the session on a 401 from /me", async () => {
+    useAuthStore.getState().setSession({ user, access_token: "a", refresh_token: "r" });
+    mockFetch("GET", /\/api\/auth\/me/, { status: 401, json: { detail: "expired" } });
+    await useAuthStore.getState().bootstrap();
+    const state = useAuthStore.getState();
+    expect(state.status).toBe("anonymous");
+    expect(state.accessToken).toBeNull();
+  });
+
+  it("clear() wipes the query cache through the bridge", () => {
+    const spy = vi.fn();
+    registerQueryCacheClear(spy);
+    useAuthStore.getState().clear();
+    expect(spy).toHaveBeenCalledOnce();
+    registerQueryCacheClear(null);
   });
 });

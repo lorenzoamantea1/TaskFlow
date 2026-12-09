@@ -124,30 +124,48 @@ export interface RequestOptions {
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
+/** Bumped whenever the session is cleared or replaced (see invalidateRefresh). */
+let sessionEpoch = 0;
+
+/**
+ * Invalidate any in-flight token refresh (IMPROVEMENT_PLAN 1.7): a refresh
+ * that completes after a logout / forced logout must not rotate tokens back
+ * into a cleared session.
+ */
+export function invalidateRefresh(): void {
+  sessionEpoch += 1;
+  refreshInFlight = null;
+}
 
 async function tryRefresh(): Promise<boolean> {
-  if (!refreshInFlight) {
-    refreshInFlight = (async () => {
-      const refreshToken = bridge.getRefreshToken();
-      if (!refreshToken) return false;
-      try {
-        const response = await fetch(`${API_URL}/api/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refreshToken }),
-        });
-        if (!response.ok) return false;
-        const tokens = (await response.json()) as TokenPair;
-        bridge.rotateTokens(tokens);
-        return true;
-      } catch {
-        return false;
-      }
-    })().finally(() => {
-      refreshInFlight = null;
-    });
-  }
-  return refreshInFlight;
+  if (refreshInFlight) return refreshInFlight;
+  const epoch = sessionEpoch;
+  const pending = (async () => {
+    const refreshToken = bridge.getRefreshToken();
+    if (!refreshToken) return false;
+    try {
+      const response = await fetch(`${API_URL}/api/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (!response.ok) return false;
+      const tokens = (await response.json()) as TokenPair;
+      // Session cleared/rotated while the refresh was in flight: dropping the
+      // new tokens here keeps sign-out authoritative.
+      if (epoch !== sessionEpoch) return false;
+      bridge.rotateTokens(tokens);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  refreshInFlight = pending;
+  void pending.finally(() => {
+    // Only clear the slot if no newer refresh (or invalidation) took it over.
+    if (refreshInFlight === pending) refreshInFlight = null;
+  });
+  return pending;
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {

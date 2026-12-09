@@ -10,6 +10,8 @@ export const queryKeys = {
   projectTasks: (projectId: number | string) =>
     ["tasks", Number(projectId)] as const,
   tasks: (filters: TaskListFilters = {}) => ["tasks", "list", filters] as const,
+  /** Prefix of every tasks(filters) key — the global /search page (1.6). */
+  tasksListAll: ["tasks", "list"] as const,
   task: (taskId: number | string) => ["task", Number(taskId)] as const,
 
   comments: (taskId: number | string) => ["comments", Number(taskId)] as const,

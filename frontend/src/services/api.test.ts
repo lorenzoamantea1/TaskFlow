@@ -44,4 +44,90 @@ describe("api client", () => {
     expect(error.status).toBe(0);
     expect(error.message).toContain("API server");
   });
+
+  it("retries the original request once after a successful refresh", async () => {
+    const { useAuthStore } = await import("@/stores/auth");
+    useAuthStore.getState().setTokens({ access_token: "tok-1", refresh_token: "r-1" });
+    let taskCalls = 0;
+    const installed = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/auth/refresh")) {
+        return new Response(
+          JSON.stringify({ access_token: "tok-2", refresh_token: "r-2" }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/tasks/1")) {
+        taskCalls += 1;
+        const body =
+          taskCalls === 1
+            ? JSON.stringify({ detail: "expired" })
+            : JSON.stringify({ id: 1, project_id: 3, title: "Wire it" });
+        return new Response(body, {
+          status: taskCalls === 1 ? 401 : 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return installed(input as RequestInfo, init);
+    }) as typeof fetch;
+    try {
+      const task = await api.tasks.get(1);
+      expect(task.title).toBe("Wire it");
+      expect(taskCalls).toBe(2);
+      expect(useAuthStore.getState().accessToken).toBe("tok-2");
+    } finally {
+      globalThis.fetch = installed;
+      useAuthStore.getState().clear();
+    }
+  });
+
+  it("drops an in-flight refresh when the session is invalidated mid-flight", async () => {
+    const { useAuthStore } = await import("@/stores/auth");
+    const { invalidateRefresh } = await import("@/services/api");
+    useAuthStore.getState().setTokens({ access_token: "tok-1", refresh_token: "r-1" });
+
+    // The refresh endpoint stalls until the test releases the gate.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const installed = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/auth/refresh")) {
+        await gate;
+        return new Response(
+          JSON.stringify({ access_token: "tok-2", refresh_token: "r-2" }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/tasks/1")) {
+        return new Response(JSON.stringify({ detail: "expired" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return installed(input as RequestInfo, init);
+    }) as typeof fetch;
+
+    try {
+      const pending = api.tasks.get(1);
+      // Let the 401 path reach the (stalled) refresh before invalidating.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      invalidateRefresh();
+      release();
+      await expect(pending).rejects.toMatchObject({ status: 401 });
+    } finally {
+      globalThis.fetch = installed;
+    }
+
+    // The completed refresh must NOT rotate tokens back into the dead session
+    // (IMPROVEMENT_PLAN 1.7): onUnauthorized already cleared it.
+    const state = useAuthStore.getState();
+    expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
+    expect(state.status).toBe("anonymous");
+  });
 });

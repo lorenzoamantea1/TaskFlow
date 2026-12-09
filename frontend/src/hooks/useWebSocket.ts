@@ -49,6 +49,9 @@ export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
       queryClient.invalidateQueries({ queryKey: boardKey, exact: true });
       queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
       queryClient.invalidateQueries({ queryKey: queryKeys.analyticsAll });
+      // The global task list (/search) must not keep serving stale rows
+      // (IMPROVEMENT_PLAN 1.6).
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
       return;
     }
     case "task.deleted": {
@@ -63,6 +66,8 @@ export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
       }
       queryClient.removeQueries({ queryKey: queryKeys.task(taskId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
+      // Remotely deleted tasks must vanish from the global list too (1.6).
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
       return;
     }
     case "project.updated": {
@@ -126,6 +131,10 @@ export function useWebSocket(enabled: boolean): UseWebSocketResult {
   const [connected, setConnected] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const attemptRef = useRef(0);
+  // True once the socket has been open at least once: a later `onopen` is a
+  // RECONNECT, and everything missed while disconnected must be reconciled
+  // (IMPROVEMENT_PLAN 1.5 — the server has no replay cursor).
+  const hasConnectedOnceRef = useRef(false);
 
   useEffect(() => {
     if (!enabled) return;
@@ -152,9 +161,17 @@ export function useWebSocket(enabled: boolean): UseWebSocketResult {
 
       socket.onopen = () => {
         if (disposed) return;
+        const isReconnect = hasConnectedOnceRef.current;
+        hasConnectedOnceRef.current = true;
         attemptRef.current = 0;
         setConnected(true);
         setReconnecting(false);
+        if (isReconnect) {
+          // Events missed during the disconnect were never delivered; refetch
+          // every active scope so boards/notifications/search stop showing
+          // pre-disconnect data.
+          void queryClient.invalidateQueries();
+        }
         pingTimer = setInterval(() => {
           if (socket && socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({ type: "ping" }));
