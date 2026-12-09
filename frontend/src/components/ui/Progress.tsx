@@ -6,6 +6,7 @@ export function ProgressBar({
   label,
   className,
   tone = "indigo",
+  size = "md",
   showLabel = true,
 }: {
   /** 0..1 */
@@ -13,6 +14,8 @@ export function ProgressBar({
   label?: string;
   className?: string;
   tone?: "indigo" | "emerald" | "amber" | "red";
+  /** `sm` = 4px track (plan §4.10 compact lists), `md` = 8px default. */
+  size?: "sm" | "md";
   showLabel?: boolean;
 }) {
   const clamped = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
@@ -36,7 +39,10 @@ export function ProgressBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={label ?? "Progress"}
-        className="h-2 w-full overflow-hidden rounded-full bg-surface-2"
+        className={cn(
+          "w-full overflow-hidden rounded-full bg-surface-2",
+          size === "sm" ? "h-1" : "h-2",
+        )}
       >
         <div
           className={cn("h-full rounded-full transition-all", fills[tone])}

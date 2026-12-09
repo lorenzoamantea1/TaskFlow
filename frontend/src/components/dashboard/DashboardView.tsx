@@ -8,14 +8,7 @@ import {
   FolderKanban,
   TrendingUp,
 } from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import dynamic from "next/dynamic";
 import { PageHeader, SectionCard, StatCard } from "@/components/shell/Blocks";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
@@ -29,9 +22,19 @@ import {
   formatHours,
   formatPercent,
   isOverdueDate,
-  shortWeekLabel,
 } from "@/utils/dates";
 import { cn } from "@/utils/cn";
+
+/*
+ * Charts are the only client-Recharts surface (plan §7 / IMPROVEMENT_PLAN
+ * §4.7a): dynamic + ssr:false keeps Recharts out of the prerender and out of
+ * the route's initial chunk. `next/dynamic` renders its own Suspense
+ * boundary with `loading` as the fallback (Next 16.5 lazy-loading guide).
+ */
+const ThroughputChart = dynamic(() => import("@/components/charts/ThroughputChart"), {
+  ssr: false,
+  loading: () => <Skeleton className="h-full w-full" />,
+});
 
 export function DashboardView() {
   const user = useAuthStore((state) => state.user);
@@ -138,48 +141,14 @@ export function DashboardView() {
             </p>
           ) : (
             <div className="h-52 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={weekly} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
-                  <defs>
-                    <linearGradient id="weeklyFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#4c6b85" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#4c6b85" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis
-                    dataKey="week_start"
-                    tickFormatter={shortWeekLabel}
-                    tick={{ fontSize: 11, fill: "var(--muted)" }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fontSize: 11, fill: "var(--muted)" }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={40}
-                  />
-                  <Tooltip
-                    formatter={(value) => [`${value} tasks`, "Completed"]}
-                    labelFormatter={(label) => `Week of ${formatDate(String(label))}`}
-                    contentStyle={{
-                      borderRadius: 8,
-                      border: "1px solid var(--line)",
-                      background: "var(--surface)",
-                      color: "var(--fg)",
-                      fontSize: 12,
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="count"
-                    stroke="#4c6b85"
-                    strokeWidth={2}
-                    fill="url(#weeklyFill)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+              <ThroughputChart
+                data={weekly}
+                summary={
+                  weekly.length > 0
+                    ? `Tasks completed per week across the last ${weekly.length} weeks; most recent week: ${weekly[weekly.length - 1].count}.`
+                    : undefined
+                }
+              />
             </div>
           )}
           <div className="mt-3 flex flex-wrap gap-4 text-caption text-ink-3">

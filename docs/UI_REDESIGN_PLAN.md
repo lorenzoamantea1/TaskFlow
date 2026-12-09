@@ -983,6 +983,25 @@ add a render test that Space+arrows moves a card (new test); dynamic-import char
 analytics per §4.10 with the single palette; `shots-p3/` diff reviewed side-by-side
 with `shots/` for light+dark+mobile.
 
+### Phase 3 progress
+
+**M1 — charts infra + dashboard/analytics swap (2026-12-09, DONE).**
+New `components/charts/{palette.tsx,ChartFrame.tsx,ChartTooltip.tsx,ThroughputChart.tsx,PriorityDonut.tsx}`;
+`utils/labels.ts` gained the §7 chart token maps (`CHART_STATUS_COLOR`/`CHART_PRIORITY_COLOR`/
+`CHART_SERIES_COLOR`/`CHART_DANGER_COLOR`, `var(--…)` strings). `useChartPalette()` resolves tokens
+via getComputedStyle at render + re-resolves on theme flip (settings store + system media listener);
+SVG paint uses resolved values (§7), DOM swatches use the var() strings directly — CDP probe confirmed
+var() also resolves in SVG presentation attributes/gradient stops, both themes read correctly.
+Dashboard: Recharts AreaChart block swapped for dynamic(`ssr:false`) `ThroughputChart` only (rest
+untouched; old `#4c6b85` hex + `var(--muted)`/`var(--fg)` ghosts gone). Analytics: full §4.10
+rebuild — per-section loading/empty/error (§5.3 closes its last gap), stat strip matching dashboard,
+donut + custom legend, status **bar list** (not bars), throughput trio in one card, 4px progress bars
+(`ProgressBar` gained additive optional `size="sm"`), team table with `scope="col"` (last in-repo
+table missing it). Gates: tsc ✓, vitest 48/48 ✓, eslint ✓; both pages render (1–2 recharts surfaces,
+no overlay). Note: the Next 16.5 dev-only "instant navigation" console error fires on **every** app
+page incl. untouched ones (pre-existing Suspense-layout validation warning, not Phase 3; left alone —
+would need `export const instant = false` page-wide, out of scope).
+
 ### Phase 4 — Polish, motion, cleanup, a11y audit
 
 Files: `components/ui/{Modal,Toaster,TagInput,RichText}.tsx`; remaining views'

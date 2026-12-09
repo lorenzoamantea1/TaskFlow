@@ -63,6 +63,36 @@ export const PRIORITY_BADGE: Record<Priority, string> = {
   urgent: "bg-prio-urgent-tint text-prio-urgent-text ring-prio-urgent-dot/25",
 };
 
+/*
+ * Chart palette (plan §2.1/§7): the single token-sourced map shared by
+ * badges' dots, board dots and Recharts — the old hardcoded hexes in
+ * AnalyticsView/DashboardView are gone. Values are CSS variables: DOM
+ * consumers (legend dots, tooltip swatches, bar lists) use them directly and
+ * flip with the theme for free; SVG consumers go through
+ * components/charts/palette.tsx, which resolves them via getComputedStyle
+ * (§7) so light AND dark read correctly.
+ */
+export const CHART_STATUS_COLOR: Record<TaskStatus, string> = {
+  backlog: "var(--status-backlog-dot)",
+  todo: "var(--status-todo-dot)",
+  in_progress: "var(--status-in-progress-dot)",
+  in_review: "var(--status-in-review-dot)",
+  completed: "var(--status-completed-dot)",
+};
+
+export const CHART_PRIORITY_COLOR: Record<Priority, string> = {
+  low: "var(--prio-low-dot)",
+  medium: "var(--prio-medium-dot)",
+  high: "var(--prio-high-dot)",
+  urgent: "var(--prio-urgent-dot)",
+};
+
+/** The one signal hue for the primary data series (area/line strokes). */
+export const CHART_SERIES_COLOR = "var(--accent)";
+
+/** Annotation hue for overdue/danger series marks. */
+export const CHART_DANGER_COLOR = "var(--danger)";
+
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   active: "Active",
   completed: "Completed",
