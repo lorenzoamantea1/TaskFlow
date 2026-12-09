@@ -45,4 +45,6 @@ class TaskAssignRequest(BaseModel):
 
 class TaskMoveRequest(BaseModel):
     status: TaskStatus
-    position: float
+    # Reject NaN/Infinity JSON literals: a non-finite position would poison the
+    # row (every later read 500s on JSON serialization) and break WS broadcasts.
+    position: float = Field(allow_inf_nan=False)

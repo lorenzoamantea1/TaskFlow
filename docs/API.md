@@ -89,7 +89,7 @@ Append-only audit of mutations: `user_id`, `actor`, `project_id`, `task_id`,
 
 Server pushes `{type, project_id?, payload}` events: `task.created`,
 `task.updated`, `task.moved`, `task.deleted`, `project.updated`,
-`comment.created`, `notification.new` (directed via internal `_user_id`).
+`comment.new`, `notification.new` (directed via internal `_user_id`).
 Client sends `{"type":"ping"}`; server replies `pong`. Socket scopes are the
 project ids visible at connect time.
 

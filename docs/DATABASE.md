@@ -1,34 +1,43 @@
 # Database schema
 
-PostgreSQL 16, managed with Alembic (single initial migration,
-`backend/migrations/versions/c94e0ede329f_initial_schema.py`). Models live in
-`backend/app/models/`; the async engine uses `psycopg` + `greenlet`.
+PostgreSQL 16, managed with Alembic (two migrations in
+`backend/migrations/versions/`: `c94e0ede329f_initial_schema.py` creates the
+base schema; `f72c43aa66c9_audit_team_id_notification_dismissal_.py` adds
+`activity_logs.team_id`, `notifications.is_dismissed` and `users.token_epoch`).
+Models live in `backend/app/models/`; the async engine uses `psycopg` +
+`greenlet`.
 
 ## Tables
 
 | Table | Purpose · key columns |
 |---|---|
-| `users` | id, email (unique), username (unique), password_hash (bcrypt), avatar_url, is_verified, created/updated_at |
-| `tokens` | multi-purpose hashed tokens: refresh (jti + revoked_at), email verification & password reset (type, single-use `used_at`, `expires_at`) |
+| `users` | id, email (unique), username (unique), password_hash (bcrypt), avatar_url, is_verified, token_epoch (bumped on password reset to revoke outstanding refresh tokens), created/updated_at |
+| `tokens` | hashed single-use tokens for email verification & password reset only (type, `used_at`, `expires_at`); refresh tokens are stateless JWTs revoked via Redis/memory, not stored here |
 | `projects` | id, name, description, owner_id → users, status (`active`/`archived`), priority, start_date, deadline, team_id → teams (nullable), timestamps |
 | `project_members` | project_id + user_id (unique pair), role ∈ owner/admin/member/viewer |
 | `teams` | id, name, owner_id |
 | `team_members` | team_id + user_id (unique pair), role ladder as above |
-| `tasks` | id, project_id, title, description, status ∈ backlog/todo/in_progress/in_review/completed, priority, due_date, assigned_user_id, **position float** (Kanban order), completed_at |
+| `tasks` | id, project_id, title, description, status ∈ backlog/todo/in_progress/in_review/completed, priority, due_date, assigned_user_id, created_by_id, **position float** (Kanban order), completed_at, timestamps |
 | `tags` | id, name (unique) |
 | `task_tags` | task_id + tag_id join |
-| `comments` | id, task_id, user_id, content (mentions parsed from `@username`) |
-| `notifications` | id, user_id, type, title, message, link, is_read, created_at |
-| `attachments` | id, task_id, uploaded_by, filename, stored_path, file_size, mime_type |
-| `activity_logs` | id, user_id, project_id (nullable on purpose for delete audit), task_id, action, extra (JSON), created_at |
+| `comments` | id, task_id, user_id, content (plain text + Markdown-ish; `@username` mention parsing is NOT implemented — `docs/IMPROVEMENT_PLAN.md` §2.5) |
+| `notifications` | id, user_id, type, title, message, link, is_read, is_dismissed (soft-delete for regenerated deadline/overdue rows), created_at |
+| `attachments` | id, task_id, uploaded_by, filename, file_path, file_size, mime_type |
+| `activity_logs` | id, user_id, project_id (nullable on purpose for delete audit), team_id (no FK — audit rows survive team deletion), task_id, action, metadata (JSON; mapped as `extra` on the model), created_at |
 
 ## Indexes (migrated)
 
-- `tasks(project_id, position)` — Kanban column loads
-- `tasks(assigned_user_id)`, `tasks(due_date)` — assignee + overdue scans
+- `tasks(project_id, status, position)` — Kanban column loads;
+  `tasks(assigned_user_id)`, `tasks(due_date)` — assignee + overdue scans
 - `notifications(user_id, is_read)` — unread queries
-- `comments(task_id, created_at)`, `activity_logs(project_id, created_at)`,
-  `tokens(token_hash)` unique lookups.
+- `comments(task_id)`, `activity_logs(project_id, created_at)`,
+  `activity_logs(team_id)`, `activity_logs(user_id)` — feed & audit queries
+- `tokens(token_hash, type)`, `tokens(user_id)` — token lookups
+- unique: `users(username)`, `users(email)`, `tags(name)`; unique pairs
+  `project_members(project_id, user_id)`, `team_members(team_id, user_id)`
+- plus FK-support indexes on the join/child tables (`project_members`,
+  `team_members`, `attachments`, `task_tags`, `projects(owner_id, status,
+  team_id)`, `teams(owner_id)`)
 
 ## Design notes
 
@@ -38,7 +47,7 @@ PostgreSQL 16, managed with Alembic (single initial migration,
 - **Float ordering**: `tasks.position` midpoints make drags O(1) writes; no
   renumbering.
 - **Audit survives cascades**: `project.deleted` rows log with
-  `project_id=NULL` + the name in `extra` so FK cascade cannot destroy the
+  `project_id=NULL` + the name in `metadata` so FK cascade cannot destroy the
   trail.
 - **UTC everywhere**: all columns `TIMESTAMPTZ`, serialized ISO-8601 `Z`.
 

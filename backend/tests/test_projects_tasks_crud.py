@@ -145,6 +145,36 @@ async def test_task_move_persists_status_and_position(client):
     assert moved["position"] == 1500.5
 
 
+async def test_task_move_rejects_non_finite_positions(client):
+    # NaN/Infinity JSON literals must be rejected with 422, never stored: a
+    # non-finite position poisons the row (every later read 500s on JSON
+    # serialization) and the WS outbox would broadcast invalid JSON.
+    owner = await register_user(client, "nanpos@example.test")
+    project = await make_project(client, owner["headers"])
+    task = await make_task(client, owner["headers"], project["id"],
+                           title="Finite only", status="todo")
+
+    for literal in ("NaN", "Infinity", "-Infinity"):
+        resp = await client.request(
+            "PATCH",
+            f"/api/tasks/{task['id']}/move",
+            content='{"status": "in_progress", "position": %s}' % literal,
+            headers={**owner["headers"], "Content-Type": "application/json"},
+        )
+        assert resp.status_code == 422, (literal, resp.text)
+
+    # The row kept its original finite position; a normal float still moves.
+    board = await client.get(f"/api/projects/{project['id']}/tasks", headers=owner["headers"])
+    untouched = next(t for t in board.json()["items"] if t["id"] == task["id"])
+    assert untouched["status"] == "todo"
+
+    resp = await client.patch(f"/api/tasks/{task['id']}/move",
+                              json={"status": "in_progress", "position": 2500.0},
+                              headers=owner["headers"])
+    assert resp.status_code == 200
+    assert resp.json()["position"] == 2500.0
+
+
 async def test_tasks_of_archived_project_stay_reachable_by_id(client):
     # Archiving hides the project from the default listings; direct task access
     # still works so history/audit remain available to members.

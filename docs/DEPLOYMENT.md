@@ -23,37 +23,40 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
 
 ## Checklist for a public deployment
 
-1. **Secrets**: strong unique `SECRET_KEY` and DB password; provide via the
+1. **`DEBUG=false`**: never run a public deployment with `DEBUG=true` — it
+   makes `POST /api/auth/forgot-password` return the reset token to any
+   unauthenticated caller, i.e. anyone could reset any account.
+2. **Secrets**: strong unique `SECRET_KEY` and DB password; provide via the
    deploy platform, not a committed `.env`. Compose fails fast when either is
    missing. No `.env*` file is ever copied into an image (`.dockerignore`).
-2. **CORS + URLs**: set `CORS_ORIGINS=https://app.example.com`,
+3. **CORS + URLs**: set `CORS_ORIGINS=https://app.example.com`,
    `NEXT_PUBLIC_API_URL=https://api.example.com`,
    `NEXT_PUBLIC_WS_URL=wss://api.example.com/ws`, then rebuild the frontend.
-3. **TLS termination**: terminate HTTPS/WSS at a proxy (Caddy/nginx/Traefik).
+4. **TLS termination**: terminate HTTPS/WSS at a proxy (Caddy/nginx/Traefik).
    The proxy must forward `Upgrade`/`Connection: upgrade` headers for `/ws`.
-4. **Redis**: keep `REDIS_URL` set. Refresh-token revocation and rate
+5. **Redis**: keep `REDIS_URL` set. Refresh-token revocation and rate
    limiting fall back to per-process memory without it — correct only for a
    single worker. With multiple backend workers Redis is mandatory.
-5. **Media**: `MEDIA_DIR` (default `/data/uploads`) must live on a persistent
+6. **Media**: `MEDIA_DIR` (default `/data/uploads`) must live on a persistent
    volume or object storage; the compose `uploads` volume covers single-host.
    Attachments are streamed through the API (RBAC-gated), not served static.
-6. **Migrations**: the backend entrypoint auto-runs `alembic upgrade head` at
+7. **Migrations**: the backend entrypoint auto-runs `alembic upgrade head` at
    start. For zero-downtime roll-outs run `alembic upgrade head` as a release
    step and set `command: sleep infinity`-style warm containers, or simply
    accept brief cold starts on small teams.
-7. **Workers**: `uvicorn --workers N` (behind the same image) is fine once
+8. **Workers**: `uvicorn --workers N` (behind the same image) is fine once
    Redis is configured; the WS outbox is per-process — a socket only receives
    events published by its own process unless you add a Redis pub/sub relay.
    Keep one WS worker (or add sticky routing + the relay) for guaranteed
    fan-out.
-8. **Backups**: `pg_dump` on a schedule; snapshot the `uploads` volume.
-9. **Health**: `GET /api/health` → `{"ok":true}` and probes the database
+9. **Backups**: `pg_dump` on a schedule; snapshot the `uploads` volume.
+10. **Health**: `GET /api/health` → `{"ok":true}` and probes the database
    (`SELECT 1`; 503 when Postgres is unreachable, so orchestrators stop
    routing traffic before the API 500s). Redis is deliberately not probed —
    the app degrades gracefully without it. Both images carry Docker
    `HEALTHCHECK`s and compose starts the frontend only once the backend is
    healthy.
-10. **Logs**: every compose service uses json-file rotation (10 MB × 3).
+11. **Logs**: every compose service uses json-file rotation (10 MB × 3).
     Uvicorn's access log is disabled (WS tokens in query strings); HTTP
     requests are logged by RequestLogMiddleware (method, path, status,
     duration — no query strings) and rate-limited (429) responses included.

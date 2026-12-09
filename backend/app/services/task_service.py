@@ -1,6 +1,7 @@
 """Task CRUD, Kanban move, assignment, notifications and WS events."""
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from fastapi import HTTPException
@@ -237,6 +238,11 @@ async def assign(db: AsyncSession, task: Task, user: User, user_id: int | None) 
 
 
 async def move(db: AsyncSession, task: Task, user: User, status: str, position: float) -> dict[str, Any]:
+    # Defense in depth: the schema rejects NaN/Infinity via allow_inf_nan=False,
+    # but a non-finite position must never reach the row (serialization 500s and
+    # the WS outbox would broadcast invalid JSON).
+    if not math.isfinite(position):
+        raise HTTPException(status_code=422, detail="position must be a finite number")
     project = await task_access(db, task, user, "member")
     old_status = task.status
     changed = _apply_status(task, status)

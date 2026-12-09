@@ -35,6 +35,10 @@ response carries `debug_verification_token` and `POST /api/auth/forgot-password`
 returns `debug_token`, so you can complete email verification and password
 recovery without an SMTP server.
 
+> ⚠️ **Public deployments:** keep `DEBUG=false` (the sample `.env.example`
+> default). `DEBUG=true` exposes the password-reset token to unauthenticated
+> callers — anyone could reset any account. Never use it on a public host.
+
 ## Local development (no containers for the app)
 
 Prereqs: Python 3.12+, Node 20+, Docker (for Postgres/Redis only).
@@ -116,7 +120,7 @@ TASKFLOW.md         original product spec
 - **Kanban** — drag-and-drop with float midpoint ordering (`position`), fully
   optimistic with rollback on error; moves fan out over WebSockets.
 - **Real-time** — every mutating handler commits through an outbox that
-  dispatches typed events (`task.*`, `project.*`, `comment.created`,
+  dispatches typed events (`task.*`, `project.*`, `comment.new`,
   `notification.new`) only to sockets whose user can see the project.
 - **Rate limiting** — per-IP/per-user token buckets (10 auth & 120 write
   requests/min), Redis-backed when `REDIS_URL` is set.

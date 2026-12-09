@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import logging
+import math
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -86,6 +90,28 @@ async def health():
         logger.warning("health probe: database unreachable", exc_info=True)
         return JSONResponse(status_code=503, content={"ok": False, "detail": "database unreachable"})
     return {"ok": True}
+
+
+def _finite_safe(value: Any) -> Any:
+    """Replace non-finite floats with readable strings so error bodies stay
+    JSON-serializable (json.dumps rejects NaN/Infinity with a ValueError)."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return repr(value)
+    if isinstance(value, dict):
+        return {k: _finite_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_finite_safe(v) for v in value]
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    # Default FastAPI behavior echoes the rejected input back in the 422 body;
+    # a raw NaN/Infinity literal would crash JSON rendering (ValueError → 500).
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder([_finite_safe(e) for e in exc.errors()])},
+    )
 
 
 @app.exception_handler(IntegrityError)
