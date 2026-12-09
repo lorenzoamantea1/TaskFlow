@@ -8,7 +8,10 @@ from app.models.base import Base, utcnow
 
 class ActivityLog(Base):
     __tablename__ = "activity_logs"
-    __table_args__ = (Index("ix_activity_project_created", "project_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_activity_project_created", "project_id", "created_at"),
+        Index("ix_activity_team", "team_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(
@@ -17,6 +20,10 @@ class ActivityLog(Base):
     project_id: Mapped[int | None] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=True
     )
+    # Deliberately NO foreign key: team audit rows must survive team deletion
+    # (same rationale as project.deleted being logged with project_id=None).
+    # The global feed shows these rows to members of the referenced team.
+    team_id: Mapped[int | None] = mapped_column(nullable=True)
     task_id: Mapped[int | None] = mapped_column(
         ForeignKey("tasks.id", ondelete="CASCADE"), nullable=True
     )

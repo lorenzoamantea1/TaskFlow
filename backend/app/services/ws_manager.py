@@ -23,6 +23,11 @@ class ConnectionManager:
         self._projects[id(ws)] = project_ids
         self._ws_user[id(ws)] = user_id
 
+    def update_projects(self, ws: WebSocket, project_ids: set[int]) -> None:
+        """Re-resolve a live socket's visible projects (scope refresh)."""
+        if id(ws) in self._ws_user:
+            self._projects[id(ws)] = project_ids
+
     def disconnect(self, ws: WebSocket) -> None:
         uid = self._ws_user.pop(id(ws), None)
         self._projects.pop(id(ws), None)
@@ -30,6 +35,18 @@ class ConnectionManager:
             self._by_user[uid].discard(ws)
             if not self._by_user[uid]:
                 del self._by_user[uid]
+
+    async def close_all(self) -> None:
+        """Close every open socket (app shutdown)."""
+        for sockets in list(self._by_user.values()):
+            for ws in list(sockets):
+                try:
+                    await ws.close(code=1001)
+                except Exception:  # pragma: no cover - best effort on shutdown
+                    pass
+        self._by_user.clear()
+        self._projects.clear()
+        self._ws_user.clear()
 
     async def _send(self, ws: WebSocket, event: dict) -> None:
         try:

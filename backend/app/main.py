@@ -8,14 +8,21 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.api import activity, analytics, attachments, auth, comments, notifications, projects, tasks, teams, ws
 from app.core.config import settings
+from app.core.database import engine, shutdown_outbox
+from app.core.log_sanitizing import install_log_scrubbing
 from app.middleware import RateLimitMiddleware, RequestLogMiddleware, SecurityHeadersMiddleware
 
 logging.basicConfig(level=logging.DEBUG if settings.DEBUG else logging.INFO)
 logger = logging.getLogger("taskflow")
+
+# Redact `token=…` (WS credentials ride in the query string) from any log
+# record uvicorn or a library might emit.
+install_log_scrubbing()
 
 
 @asynccontextmanager
@@ -23,13 +30,25 @@ async def lifespan(app: FastAPI):
     Path(settings.MEDIA_DIR).mkdir(parents=True, exist_ok=True)
     logger.info("TaskFlow API starting (DEBUG=%s)", settings.DEBUG)
     yield
+    # Graceful shutdown: stop fanning out WS events, close live sockets, then
+    # release the connection pool.
+    await shutdown_outbox()
+    from app.services.ws_manager import manager
+
+    await manager.close_all()
+    await engine.dispose()
+    logger.info("TaskFlow API stopped")
 
 
 app = FastAPI(title="TaskFlow API", version="1.0.0", lifespan=lifespan)
 
-# Middleware order: added later = runs first. Rate limiting runs outermost.
-app.add_middleware(RequestLogMiddleware)
+# Middleware order — added later = runs first (outermost). Desired execution:
+#   CORS → request log → security headers → rate limit → app
+# so that even rate-limited (429) and error responses carry CORS + security
+# headers and appear in the request log.
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestLogMiddleware)
 if settings.cors_origins_list:
     app.add_middleware(
         CORSMiddleware,
@@ -39,7 +58,6 @@ if settings.cors_origins_list:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-app.add_middleware(RateLimitMiddleware)
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
@@ -55,6 +73,18 @@ app.include_router(ws.router)
 
 @app.get("/api/health")
 async def health():
+    """Liveness + readiness probe.
+
+    Checks the database (SELECT 1) so orchestrators do not mark the backend
+    healthy — and route traffic to it — while Postgres is unreachable. Redis
+    is intentionally NOT probed: the app degrades gracefully without it.
+    """
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+    except Exception:
+        logger.warning("health probe: database unreachable", exc_info=True)
+        return JSONResponse(status_code=503, content={"ok": False, "detail": "database unreachable"})
     return {"ok": True}
 
 

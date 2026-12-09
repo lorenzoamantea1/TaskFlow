@@ -71,7 +71,7 @@ async def create_team(db: AsyncSession, user: User, name: str, invites: list[dic
             link=f"/teams/{team.id}",
         )
     await db.flush()
-    await activity_repo.log(db, user.id, None, None, "team.created", {"team_id": team.id, "name": team.name})
+    await activity_repo.log(db, user.id, None, None, "team.created", {"team_id": team.id, "name": team.name}, team_id=team.id)
     return await build_team_out(db, team)
 
 
@@ -88,13 +88,13 @@ async def update_team(db: AsyncSession, team: Team, user: User, name: str) -> di
     await require_team_role(db, team, user.id, "admin")
     team.name = name
     await db.flush()
-    await activity_repo.log(db, user.id, None, None, "team.updated", {"team_id": team.id, "name": name})
+    await activity_repo.log(db, user.id, None, None, "team.updated", {"team_id": team.id, "name": name}, team_id=team.id)
     return await build_team_out(db, team)
 
 
 async def delete_team(db: AsyncSession, team: Team, user: User) -> None:
     await require_team_role(db, team, user.id, "owner")
-    await activity_repo.log(db, user.id, None, None, "team.deleted", {"team_id": team.id, "name": team.name})
+    await activity_repo.log(db, user.id, None, None, "team.deleted", {"team_id": team.id, "name": team.name}, team_id=team.id)
     await db.delete(team)
     await db.flush()
 
@@ -122,7 +122,8 @@ async def add_member(db: AsyncSession, team: Team, user: User, email: str, role:
         link=f"/teams/{team.id}",
     )
     await activity_repo.log(
-        db, user.id, None, None, "member.invited", {"team_id": team.id, "email": target.email, "role": role}
+        db, user.id, None, None, "member.invited", {"team_id": team.id, "email": target.email, "role": role},
+        team_id=team.id,
     )
     return await build_team_out(db, team)
 
@@ -141,7 +142,8 @@ async def update_member_role(db: AsyncSession, team: Team, user: User, member_id
     row.role = role
     await db.flush()
     await activity_repo.log(
-        db, user.id, None, None, "member.role_changed", {"team_id": team.id, "user_id": member_id, "role": role}
+        db, user.id, None, None, "member.role_changed", {"team_id": team.id, "user_id": member_id, "role": role},
+        team_id=team.id,
     )
     return await build_team_out(db, team)
 
@@ -163,5 +165,6 @@ async def remove_member(db: AsyncSession, team: Team, user: User, member_id: int
     await db.delete(row)
     await db.flush()
     await activity_repo.log(
-        db, user.id, None, None, "member.removed", {"team_id": team.id, "user_id": member_id}
+        db, user.id, None, None, "member.removed", {"team_id": team.id, "user_id": member_id},
+        team_id=team.id,
     )

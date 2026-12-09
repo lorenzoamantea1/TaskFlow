@@ -9,10 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Project, ProjectMember, Team, User
 from app.repositories import activity_repo, project_repo, user_repo
+from app.repositories._search import LIKE_ESCAPE, like_pattern
 from app.schemas.builders import project_member_row, project_out
 from app.services import notification_service
 from app.services.outbox import enqueue
 from app.services.permissions import require_project_role
+from app.services.team_service import get_team_role
 
 
 async def build_project_out(db: AsyncSession, project: Project) -> dict[str, Any]:
@@ -27,12 +29,25 @@ async def emit_project_updated(db: AsyncSession, payload: dict[str, Any]) -> Non
     enqueue(db, {"type": "project.updated", "project_id": payload["id"], "payload": payload})
 
 
+async def _assert_can_link_team(db: AsyncSession, user: User, team_id: int) -> Team:
+    """Linking a project to a team grants every team member access to it, so
+    the caller must already belong to that team (otherwise any user could force
+    a project onto an arbitrary team and hand its members access)."""
+    team = await db.get(Team, team_id)
+    if team is None:
+        raise HTTPException(status_code=404, detail="Team not found")
+    if await get_team_role(db, team, user.id) is None:
+        raise HTTPException(
+            status_code=403,
+            detail="You must be a member of the team to link a project to it",
+        )
+    return team
+
+
 async def create_project(db: AsyncSession, user: User, data: dict[str, Any]) -> dict[str, Any]:
     team_id = data.get("team_id")
     if team_id is not None:
-        team = await db.get(Team, team_id)
-        if team is None:
-            raise HTTPException(status_code=404, detail="Team not found")
+        await _assert_can_link_team(db, user, team_id)
     project = Project(
         name=data["name"],
         description=data.get("description"),
@@ -71,8 +86,8 @@ async def update_project(
             setattr(project, field, data.get(field))
     if "team_id" in changed_fields:
         team_id = data.get("team_id")
-        if team_id is not None and await db.get(Team, team_id) is None:
-            raise HTTPException(status_code=404, detail="Team not found")
+        if team_id is not None:
+            await _assert_can_link_team(db, user, team_id)
         project.team_id = team_id
     await db.flush()
     await activity_repo.log(
@@ -220,16 +235,20 @@ async def list_projects(
     stmt = select(Project).where(Project.id.in_(ids))
     if status:
         stmt = stmt.where(Project.status == status)
+    else:
+        # Default listings hide archived projects (opt-in via ?status=archived),
+        # so the archive toggle actually removes a project from day-to-day views.
+        stmt = stmt.where(Project.status != "archived")
     if priority:
         stmt = stmt.where(Project.priority == priority)
     if team_id is not None:
         stmt = stmt.where(Project.team_id == team_id)
     if q:
-        like = f"%{q.lower()}%"
+        like = like_pattern(q)
         stmt = stmt.where(
             or_(
-                func.lower(Project.name).like(like),
-                func.lower(func.coalesce(Project.description, "")).like(like),
+                func.lower(Project.name).like(like, escape=LIKE_ESCAPE),
+                func.lower(func.coalesce(Project.description, "")).like(like, escape=LIKE_ESCAPE),
             )
         )
     total = (

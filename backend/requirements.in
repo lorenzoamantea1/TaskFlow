@@ -9,5 +9,4 @@ PyJWT
 bcrypt
 python-multipart
 redis
-email-validator
 greenlet

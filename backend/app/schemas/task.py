@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.common import Priority, TaskStatus
 
@@ -24,6 +24,15 @@ class TaskUpdate(BaseModel):
     due_date: date | None = None
     assigned_user_id: int | None = None
     tags: list[str] | None = None
+
+    @field_validator("title", "status", "priority")
+    @classmethod
+    def _reject_explicit_null(cls, value):
+        # NOT NULL columns: explicit null → clean 422, not an IntegrityError
+        # 409. Omitted keys never reach this validator (defaults are skipped).
+        if value is None:
+            raise ValueError("must not be null")
+        return value
 
 
 class TaskStatusRequest(BaseModel):

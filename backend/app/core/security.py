@@ -39,7 +39,9 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def _create_token(user_id: int, token_type: str, ttl: timedelta) -> tuple[str, str, datetime]:
+def _create_token(
+    user_id: int, token_type: str, ttl: timedelta, epoch: int | None = None
+) -> tuple[str, str, datetime]:
     now_aware = datetime.now(timezone.utc)
     exp_aware = now_aware + ttl
     jti = uuid.uuid4().hex
@@ -50,6 +52,10 @@ def _create_token(user_id: int, token_type: str, ttl: timedelta) -> tuple[str, s
         "exp": int(exp_aware.timestamp()),
         "jti": jti,
     }
+    if epoch is not None:
+        # Refresh tokens carry the user's token_epoch so a password reset can
+        # revoke all outstanding sessions at once (see auth_service.refresh).
+        payload["epoch"] = epoch
     token = jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")
     # Return naive UTC expiry to match the naive DateTime columns used in the DB.
     return token, jti, exp_aware.replace(tzinfo=None)
@@ -60,9 +66,11 @@ def create_access_token(user_id: int) -> str:
     return token
 
 
-def create_refresh_token(user_id: int) -> tuple[str, str, datetime]:
+def create_refresh_token(user_id: int, epoch: int = 0) -> tuple[str, str, datetime]:
     """Returns (jwt, jti, expiry)."""
-    return _create_token(user_id, REFRESH, timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
+    return _create_token(
+        user_id, REFRESH, timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS), epoch=epoch
+    )
 
 
 def decode_token(token: str, expected_type: str) -> dict:

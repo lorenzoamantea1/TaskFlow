@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.database import after_commit, on_rollback
 from app.models import Attachment, Task, User
 from app.repositories import activity_repo, task_repo
 from app.schemas.builders import attachment_out
@@ -84,7 +85,13 @@ async def upload_attachment(
     data = await _read_capped(file)
     stored = f"{uuid.uuid4().hex}{ext}"
     path = _media_root() / stored
-    path.write_bytes(data)
+    # Write to a temp name and rename only after the transaction commits, so
+    # a failed commit cannot leave a file that no DB row references — and a
+    # committed row never points at a file that was never written.
+    temp_path = path.with_name(stored + ".part")
+    temp_path.write_bytes(data)
+    after_commit(db, lambda: _rename_quietly(temp_path, path))
+    on_rollback(db, lambda: temp_path.unlink(missing_ok=True))
 
     attachment = Attachment(
         task_id=task.id,
@@ -144,9 +151,23 @@ async def delete_attachment(db: AsyncSession, attachment_id: int, user: User) ->
         db, user.id, project.id, task.id, "attachment.deleted",
         {"attachment_id": attachment.id, "filename": attachment.filename},
     )
+    file_path = attachment.file_path
     await db.delete(attachment)
     await db.flush()
+    # Unlink only after the delete commits: if the commit failed the row (and
+    # its file) must both survive, keeping DB and disk consistent.
+    after_commit(db, lambda: _remove_quietly(file_path))
+
+
+def _rename_quietly(temp_path: Path, path: Path) -> None:
     try:
-        os.remove(attachment.file_path)
+        os.replace(temp_path, path)
     except OSError:  # pragma: no cover
-        logger.warning("could not remove file %s", attachment.file_path)
+        logger.warning("could not finalize upload %s", path)
+
+
+def _remove_quietly(file_path: str) -> None:
+    try:
+        os.remove(file_path)
+    except OSError:  # pragma: no cover
+        logger.warning("could not remove file %s", file_path)

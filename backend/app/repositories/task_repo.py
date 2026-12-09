@@ -6,6 +6,7 @@ from sqlalchemy import String, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Attachment, Comment, Tag, Task, TaskTag, User
+from app.repositories._search import LIKE_ESCAPE, like_pattern
 
 STATUS_ORDER = case(
     *(
@@ -55,11 +56,11 @@ async def column_task_count(db: AsyncSession, project_id: int, status: str) -> i
 
 def _apply_filters(stmt, filters: dict):
     if filters.get("q"):
-        q = f"%{filters['q'].lower()}%"
+        q = like_pattern(filters["q"])
         stmt = stmt.where(
             or_(
-                func.lower(Task.title).like(q),
-                func.lower(func.coalesce(Task.description, "")).like(q),
+                func.lower(Task.title).like(q, escape=LIKE_ESCAPE),
+                func.lower(func.coalesce(Task.description, "")).like(q, escape=LIKE_ESCAPE),
             )
         )
     if filters.get("project_id") is not None:

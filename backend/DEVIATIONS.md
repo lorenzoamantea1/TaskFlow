@@ -6,11 +6,15 @@ observable JSON shape unless noted.
 1. **Lazy deadline/overdue scan.** Notifications of type `deadline`/`overdue`
    are generated on demand when `GET /api/notifications` is called (spec §3.7),
    not by a background scheduler (no scheduler in the single-process dev
-   setup). The scan is idempotent and commits before the response.
+   setup). The scan is idempotent and commits before the response. It is
+   scoped to **non-archived** projects, and deduplication also considers
+   soft-dismissed notifications (see item 9), so a notification the user
+   deleted never reappears.
 
 2. **Email validation.** Contract uses `EmailStr`; we use a custom regex
    validator so reserved TLDs (`.test`, `.local`) used by the e2e scenario are
-   accepted. `email-validator>=2.x` rejects those by policy.
+   accepted. `email-validator>=2.x` rejects those by policy (the package is
+   not a dependency).
 
 3. **Host DB/Redis ports.** docker-compose maps Postgres host 5433→5432 and
    Redis host 6380→6379 to avoid colliding with an unrelated project already
@@ -18,16 +22,23 @@ observable JSON shape unless noted.
 
 4. **Refresh-token revocation store.** Uses Redis when `REDIS_URL` is set,
    otherwise an in-process set. In multi-worker production all workers must
-   share Redis; documented in deployment docs.
+   share Redis; documented in deployment docs. Additionally, refresh tokens
+   carry the user's `token_epoch`: bumping it (password reset) revokes every
+   outstanding refresh token at once.
 
 5. **Project/team deletion is owner-only server-side.** Enforced with the
    `owner` rung of the role ladder, matching the spec and the frontend RBAC
    helpers (admins manage members/settings but cannot delete).
 
 6. **Archive is a status, not a flag.** Projects toggle `status='archived'`;
-   listing uses `?status=active|archived`. Tasks of archived projects remain
-   reachable by explicit `project_id` queries so history/audit stay available
-   to members.
+   `GET /api/projects` **excludes archived projects by default** — they are
+   only returned when `?status=archived` (or another explicit status) is
+   passed, so archiving actually removes a project from day-to-day views.
+   Tasks of archived projects remain reachable by explicit `project_id`
+   queries so history/audit stay available to members. The dedicated archive
+   endpoint accepts `admin+` (same rung as `PUT /projects/{id}`, which can
+   set any status); the contract's RBAC summary lists archive under `owner`,
+   this is deliberately more permissive because archiving is reversible.
 
 7. **Default task status on create is `todo`.** `POST /tasks` without an
    explicit `status` lands in `todo`; board column "+" always sends the
@@ -36,4 +47,34 @@ observable JSON shape unless noted.
 8. **Team analytics are scoped by project visibility.** `GET
    /analytics/team` rolls up every member of projects the caller can access
    (which includes team-linked projects), rather than requiring a `team_id`
-   parameter.
+   parameter. All analytics endpoints exclude archived projects from their
+   aggregations.
+
+9. **Dismissed deadline/overdue notifications stay dismissed.** Deleting a
+   `deadline`/`overdue` notification soft-dismisses it (hidden from listings
+   and from the scan's dedup) instead of hard-deleting, so the lazy scan
+   cannot resurrect it. Other notification types are hard-deleted as before.
+
+10. **`DEBUG=true` verification token in the register response.** Register
+    returns `debug_verification_token` when `DEBUG=true`, mirroring the
+    contract's `debug_token` on forgot-password. Verification/reset tokens
+    are stored hashed, so the raw token cannot be recovered later; the
+    response field is the only way to complete verification without SMTP.
+
+11. **Password length is capped at 72 UTF-8 bytes.** The contract requires
+    ≥ 8 characters and sets no upper bound; bcrypt only considers the first
+    72 bytes (and raises beyond that), so longer passwords are rejected with
+    a clean 422 at register/reset time.
+
+12. **Global activity feed includes project-less audit rows.** Team events
+    (`team.*`, team `member.*`) are logged without a project reference and
+    are shown in `GET /api/activity` to members of the referenced team; rows
+    with neither project nor team reference (e.g. `project.deleted`, which
+    must survive the FK cascade) are shown to their actor. Project-scoped
+    feeds (`?project_id=`) are unchanged.
+
+13. **WebSocket scope is refreshed, not frozen.** A live socket re-resolves
+    its accessible project set and re-checks token expiry at least every 30
+    seconds (and on every received frame), and is closed with code 4401 when
+    its access token expires. Membership changes therefore propagate to open
+    sockets within that window rather than requiring a reconnect.

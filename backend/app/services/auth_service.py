@@ -2,6 +2,7 @@
 password reset."""
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 
 from fastapi import HTTPException
@@ -69,14 +70,16 @@ async def register(db: AsyncSession, email: str, username: str, password: str) -
     await db.flush()
 
     raw_verify = await _create_email_token(db, user, TOKEN_TYPE_VERIFICATION)
-    email_service.send_email(
+    # SMTP I/O must not block the event loop (smtplib is synchronous).
+    await asyncio.to_thread(
+        email_service.send_email,
         user.email,
         "Verify your TaskFlow email",
         f"Welcome {user.username}! Verify your email: /api/auth/verify-email?token={raw_verify}",
     )
 
     access = create_access_token(user.id)
-    refresh, _, _ = create_refresh_token(user.id)
+    refresh, _, _ = create_refresh_token(user.id, user.token_epoch)
     result: dict = {"user": user_out(user), "access_token": access, "refresh_token": refresh}
     if settings.DEBUG:
         # Deviation (see DEVIATIONS.md): DEBUG-only verification token, mirroring
@@ -90,7 +93,7 @@ async def login(db: AsyncSession, email: str, password: str) -> dict:
     if user is None or not verify_password(password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     access = create_access_token(user.id)
-    refresh, _, _ = create_refresh_token(user.id)
+    refresh, _, _ = create_refresh_token(user.id, user.token_epoch)
     return {"user": user_out(user), "access_token": access, "refresh_token": refresh}
 
 
@@ -104,10 +107,13 @@ async def refresh(db: AsyncSession, refresh_token: str) -> dict:
     user = await db.get(User, int(claims["sub"]))
     if user is None:
         raise HTTPException(status_code=401, detail="User no longer exists")
+    if int(claims.get("epoch", 0)) != user.token_epoch:
+        # Password was reset after this token was issued.
+        raise HTTPException(status_code=401, detail="Refresh token revoked")
     # rotate: revoke old refresh token, issue a new pair
     await revoke_refresh_token(claims["jti"], float(claims["exp"]))
     access = create_access_token(user.id)
-    new_refresh, _, _ = create_refresh_token(user.id)
+    new_refresh, _, _ = create_refresh_token(user.id, user.token_epoch)
     return {"access_token": access, "refresh_token": new_refresh}
 
 
@@ -126,7 +132,8 @@ async def forgot_password(db: AsyncSession, email: str) -> dict:
     if user is None:
         return result
     raw = await _create_email_token(db, user, TOKEN_TYPE_PASSWORD_RESET)
-    email_service.send_email(
+    await asyncio.to_thread(
+        email_service.send_email,
         user.email,
         "Reset your TaskFlow password",
         f"Use this token to reset your password: {raw}",
@@ -144,7 +151,21 @@ async def reset_password(db: AsyncSession, token: str, password: str) -> None:
     if user is None:
         raise HTTPException(status_code=400, detail="Invalid or expired token")
     user.password_hash = hash_password(password)
+    # Revoke every outstanding refresh token (epoch bump) and burn any other
+    # unused reset/verification tokens so they cannot be replayed.
+    user.token_epoch = (user.token_epoch or 0) + 1
     tok.used_at = utcnow().replace(microsecond=0)
+    siblings = (
+        await db.execute(
+            select(Token).where(
+                Token.user_id == user.id,
+                Token.used_at.is_(None),
+                Token.type.in_([TOKEN_TYPE_PASSWORD_RESET, TOKEN_TYPE_VERIFICATION]),
+            )
+        )
+    ).scalars().all()
+    for sibling in siblings:
+        sibling.used_at = utcnow().replace(microsecond=0)
     await db.flush()
 
 

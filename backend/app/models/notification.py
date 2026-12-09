@@ -19,4 +19,8 @@ class Notification(Base):
     type: Mapped[str] = mapped_column(String(20), nullable=False, default="invitation")
     link: Mapped[str | None] = mapped_column(String(500), nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Deadline/overdue notifications are regenerated lazily by the scan; a
+    # user-deleted one is soft-dismissed instead of hard-deleted so it does
+    # not reappear on the next scan (see notification_service.delete).
+    is_dismissed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

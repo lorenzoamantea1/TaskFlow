@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import utcnow
-from app.models import Notification, Task
+from app.models import Notification, Project, Task
 from app.schemas.builders import notification_out
 from app.services.outbox import enqueue
 
@@ -38,7 +38,7 @@ async def create(
 async def list_notifications(
     db: AsyncSession, user_id: int, unread_only: bool, page: int, page_size: int
 ) -> tuple[list[Notification], int, int]:
-    cond = [Notification.user_id == user_id]
+    cond = [Notification.user_id == user_id, Notification.is_dismissed.is_(False)]
     if unread_only:
         cond.append(Notification.is_read.is_(False))
     total = (
@@ -47,7 +47,9 @@ async def list_notifications(
     unread_count = (
         await db.execute(
             select(func.count(Notification.id)).where(
-                Notification.user_id == user_id, Notification.is_read.is_(False)
+                Notification.user_id == user_id,
+                Notification.is_read.is_(False),
+                Notification.is_dismissed.is_(False),
             )
         )
     ).scalar_one()
@@ -73,18 +75,34 @@ async def mark_read(db: AsyncSession, user_id: int, notification_id: int) -> Not
 async def mark_all_read(db: AsyncSession, user_id: int) -> int:
     result = await db.execute(
         update(Notification)
-        .where(Notification.user_id == user_id, Notification.is_read.is_(False))
+        .where(
+            Notification.user_id == user_id,
+            Notification.is_read.is_(False),
+            Notification.is_dismissed.is_(False),
+        )
         .values(is_read=True)
     )
     await db.flush()
     return int(result.rowcount or 0)
 
 
+# Types the lazy deadline scan can regenerate — deleting one of these must
+# stick, so they are soft-dismissed rather than hard-deleted.
+_SCANNED_TYPES = ("deadline", "overdue")
+
+
 async def delete(db: AsyncSession, user_id: int, notification_id: int) -> bool:
     n = await db.get(Notification, notification_id)
     if n is None or n.user_id != user_id:
         return False
-    await db.delete(n)
+    if n.type in _SCANNED_TYPES:
+        # Soft-delete: the scan deduplicates against existing rows (including
+        # dismissed ones), so a hard delete would let it reappear on the next
+        # GET /api/notifications.
+        n.is_dismissed = True
+        n.is_read = True
+    else:
+        await db.delete(n)
     await db.flush()
     return True
 
@@ -92,8 +110,10 @@ async def delete(db: AsyncSession, user_id: int, notification_id: int) -> bool:
 async def run_deadline_scan(db: AsyncSession, user_id: int, accessible_ids: set[int]) -> None:
     """Lazily generate `deadline` / `overdue` notifications (spec 3.7).
 
-    Scoped to tasks assigned to the user inside accessible, non-archived
-    projects; deduplicated against existing notifications of the same type+link.
+    Scoped to tasks assigned to the user inside accessible, **non-archived**
+    projects; deduplicated against existing notifications of the same
+    type+link — including soft-dismissed ones, so a notification the user
+    deleted stays deleted.
     """
     if not accessible_ids:
         return
@@ -101,8 +121,11 @@ async def run_deadline_scan(db: AsyncSession, user_id: int, accessible_ids: set[
     soon = today + timedelta(days=3)
     tasks = (
         await db.execute(
-            select(Task).where(
+            select(Task)
+            .join(Project, Project.id == Task.project_id)
+            .where(
                 Task.project_id.in_(accessible_ids),
+                Project.status != "archived",
                 Task.assigned_user_id == user_id,
                 Task.status != "completed",
                 Task.due_date.is_not(None),

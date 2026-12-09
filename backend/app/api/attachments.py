@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, File, UploadFile
+import os
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,6 +40,10 @@ async def download_attachment(
     user: User = Depends(get_current_user),
 ):
     attachment = await attachment_service.get_attachment_for_download(db, attachment_id, user)
+    if not os.path.isfile(attachment.file_path):
+        # Defense in depth: the row exists but the file is gone (e.g. manual
+        # volume cleanup). Return a clean 404 instead of a FileResponse 500.
+        raise HTTPException(status_code=404, detail="File is no longer available")
     return FileResponse(
         attachment.file_path,
         media_type=attachment.mime_type,
