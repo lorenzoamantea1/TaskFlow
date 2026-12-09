@@ -37,6 +37,43 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
 
 ### Added
 
+- **Scheduled deadline/overdue notifications** (2.3): hourly in-process
+  APScheduler sweep over all users, a unique index on
+  `(user_id, type, link)` (migration `3d8b2f9a1c64`, collapses pre-existing
+  duplicates first) and dialect-aware `ON CONFLICT DO NOTHING` inserts; the
+  lazy list-endpoint scan stays as an idempotent fallback.
+- **@mention notifications** (2.5): `@username` extraction on comment create,
+  case-insensitive resolution against project members, author excluded,
+  non-member mentions silently ignored; `mention` notifications fan out over
+  the WS outbox like every other directed event.
+- **Proxy-aware client IPs** (2.6): uvicorn runs with `--proxy-headers`
+  always; `TRUSTED_PROXY_CIDRS` gates `--forwarded-allow-ips` (unset = trust
+  loopback only), so the rate limiter and audit logs see real client IPs
+  behind Caddy/nginx/Traefik instead of the proxy.
+- **Attachment hardening** (2.7): magic-byte verification against the
+  declared MIME (415 on mismatch), per-user `MAX_USER_UPLOAD_BYTES` storage
+  quota (413), and chunked streaming writes instead of whole-file buffering.
+- **+45 backend tests** (session lifecycle, notification scan, mentions,
+  attachment hardening, proxy headers).
+
+### Changed
+
+- **Refresh rotation is atomic and fail-closed** (2.1): rotation consumes the
+  old token with Redis `SET NX`, so two concurrent replays of a stolen token
+  yield one 200 and one 401; Redis errors reject the refresh instead of
+  silently falling back to the in-memory store.
+- **Access tokens die on logout / password reset** (2.2): JWTs carry the
+  issuance epoch and `get_current_user` rejects tokens minted before the
+  current epoch bump. Documented trade-off (signs out every device):
+  DEVIATIONS #14.
+- **Auth/config hardening bundle** (2.8): logout verifies the refresh token
+  belongs to the caller; register conflicts return one unified 409;
+  `SECRET_KEY` fails fast under 32 characters; CORS `allow_credentials` off
+  (Bearer auth needs no cookies); module-level Redis clients close on
+  shutdown.
+- **Compose passes `SMTP_*` through** (2.4) with `${VAR:-}` defaults;
+  `.env.example`, DEPLOYMENT.md and SETUP.md document delivery (empty
+  `SMTP_HOST` logs mail to stdout; STARTTLS/587 only).
 - **CI pipeline** (3.1): `.github/workflows/ci.yml` with backend
   (ruff + mypy + pytest with coverage), frontend (eslint + `tsc --noEmit` +
   vitest), `docker compose build`, and a scenario-smoke job that boots the

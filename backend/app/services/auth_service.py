@@ -15,13 +15,13 @@ from app.core.security import (
     TOKEN_TYPE_PASSWORD_RESET,
     TOKEN_TYPE_VERIFICATION,
     TokenError,
+    consume_refresh_token,
     create_access_token,
     create_refresh_token,
     decode_token,
     generate_email_token,
     hash_email_token,
     hash_password,
-    is_refresh_revoked,
     revoke_refresh_token,
     utcnow,
     verify_password,
@@ -60,10 +60,10 @@ async def _find_valid_email_token(db: AsyncSession, raw: str, token_type: str) -
 
 async def register(db: AsyncSession, email: str, username: str, password: str) -> dict:
     email = email.strip().lower()
-    if await user_repo.get_by_email(db, email):
-        raise HTTPException(status_code=409, detail="Email already registered")
-    if await user_repo.get_by_username(db, username):
-        raise HTTPException(status_code=409, detail="Username already taken")
+    # One unified message: per-field details would let anonymous callers
+    # enumerate accounts (IMPROVEMENT_PLAN 2.8).
+    if await user_repo.get_by_email(db, email) or await user_repo.get_by_username(db, username):
+        raise HTTPException(status_code=409, detail="Email or username already in use")
 
     user = User(email=email, username=username.strip(), password_hash=hash_password(password))
     db.add(user)
@@ -78,7 +78,7 @@ async def register(db: AsyncSession, email: str, username: str, password: str) -
         f"Welcome {user.username}! Verify your email: /api/auth/verify-email?token={raw_verify}",
     )
 
-    access = create_access_token(user.id)
+    access = create_access_token(user.id, user.token_epoch)
     refresh, _, _ = create_refresh_token(user.id, user.token_epoch)
     result: dict = {"user": user_out(user), "access_token": access, "refresh_token": refresh}
     if settings.DEBUG:
@@ -92,7 +92,7 @@ async def login(db: AsyncSession, email: str, password: str) -> dict:
     user = await user_repo.get_by_email(db, email)
     if user is None or not verify_password(password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    access = create_access_token(user.id)
+    access = create_access_token(user.id, user.token_epoch)
     refresh, _, _ = create_refresh_token(user.id, user.token_epoch)
     return {"user": user_out(user), "access_token": access, "refresh_token": refresh}
 
@@ -104,28 +104,37 @@ async def refresh(db: AsyncSession, refresh_token: str) -> dict:
         raise HTTPException(
             status_code=401, detail="Invalid or expired refresh token"
         ) from err
-    if await is_refresh_revoked(claims["jti"]):
-        raise HTTPException(status_code=401, detail="Refresh token revoked")
     user = await db.get(User, int(claims["sub"]))
     if user is None:
         raise HTTPException(status_code=401, detail="User no longer exists")
     if int(claims.get("epoch", 0)) != user.token_epoch:
-        # Password was reset after this token was issued.
+        # Password reset / logout after this token was issued.
         raise HTTPException(status_code=401, detail="Refresh token revoked")
-    # rotate: revoke old refresh token, issue a new pair
-    await revoke_refresh_token(claims["jti"], float(claims["exp"]))
-    access = create_access_token(user.id)
+    # Atomic single-use rotation: exactly one of two concurrent replays of a
+    # stolen token wins (IMPROVEMENT_PLAN 2.1); the loser gets a 401.
+    if not await consume_refresh_token(claims["jti"], float(claims["exp"])):
+        raise HTTPException(status_code=401, detail="Refresh token revoked")
+    access = create_access_token(user.id, user.token_epoch)
     new_refresh, _, _ = create_refresh_token(user.id, user.token_epoch)
     return {"access_token": access, "refresh_token": new_refresh}
 
 
-async def logout(db: AsyncSession, refresh_token: str) -> None:
+async def logout(db: AsyncSession, refresh_token: str, user_id: int) -> None:
     try:
         claims = decode_token(refresh_token, REFRESH)
     except TokenError:
         return  # already invalid; logout is idempotent
-    if not await is_refresh_revoked(claims["jti"]):
-        await revoke_refresh_token(claims["jti"], float(claims["exp"]))
+    if int(claims["sub"]) != user_id:
+        # Never revoke (or bump) another user's session (IMPROVEMENT_PLAN 2.8).
+        raise HTTPException(status_code=403, detail="Not your refresh token")
+    await revoke_refresh_token(claims["jti"], float(claims["exp"]))
+    # Bump the epoch so outstanding ACCESS tokens die immediately as well
+    # (IMPROVEMENT_PLAN 2.2). Trade-off (documented in DEVIATIONS.md): this
+    # signs the user out on every device, not just this one.
+    user = await db.get(User, user_id)
+    if user is not None:
+        user.token_epoch = (user.token_epoch or 0) + 1
+        await db.flush()
 
 
 async def forgot_password(db: AsyncSession, email: str) -> dict:

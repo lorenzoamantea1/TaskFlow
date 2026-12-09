@@ -59,6 +59,15 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       # additionally allow loopback + Tailscale origins (set to "" to disable)
       CORS_ORIGIN_REGEX: ${CORS_ORIGIN_REGEX-}
+      # SMTP (optional): with SMTP_HOST empty, verification/reset mail is
+      # logged to the container stdout instead of being sent. Only STARTTLS
+      # (587) is supported — there is no implicit-TLS/465 path.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-TaskFlow <no-reply@taskflow.local>}
+      SMTP_TLS: ${SMTP_TLS:-true}
     depends_on:
       postgres:
         condition: service_healthy

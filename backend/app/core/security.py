@@ -3,6 +3,7 @@ single-use email tokens (stored hashed)."""
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 import time
 import uuid
@@ -12,6 +13,8 @@ import bcrypt
 import jwt  # noqa: F401  (used in _create_token/decode_token)
 
 from app.core.config import settings
+
+logger = logging.getLogger("taskflow.security")
 
 ACCESS = "access"
 REFRESH = "refresh"
@@ -61,8 +64,13 @@ def _create_token(
     return token, jti, exp_aware.replace(tzinfo=None)
 
 
-def create_access_token(user_id: int) -> str:
-    token, _, _ = _create_token(user_id, ACCESS, timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
+def create_access_token(user_id: int, epoch: int = 0) -> str:
+    token, _, _ = _create_token(
+        user_id,
+        ACCESS,
+        timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+        epoch=epoch,
+    )
     return token
 
 
@@ -88,6 +96,13 @@ def decode_token(token: str, expected_type: str) -> dict:
 # ---------------------------------------------------------------------------
 # Refresh-token revocation store (Redis when REDIS_URL set, else in-memory)
 # ---------------------------------------------------------------------------
+# Single-use semantics: consuming a refresh token (rotation) and revoking one
+# (logout) write the same marker. Consumption is an atomic SET NX so two
+# concurrent replays of a stolen token cannot both win (IMPROVEMENT_PLAN 2.1).
+# Redis errors FAIL CLOSED for consumption: a refresh is rejected rather than
+# silently double-spendable. The in-memory store is only used when Redis is
+# not configured at all (tests / single-process dev), never as an outage
+# fallback.
 _mem_revoked: dict[str, float] = {}
 _redis_client = None
 
@@ -107,7 +122,46 @@ def _purge_memory(now: float) -> None:
             _mem_revoked.pop(jti, None)
 
 
+async def close_redis_clients() -> None:
+    """Release the module-level Redis client on shutdown (IMPROVEMENT_PLAN 2.8)."""
+    global _redis_client
+    if _redis_client is not None:
+        try:
+            await _redis_client.aclose()
+        except Exception:  # pragma: no cover - best effort on shutdown
+            logger.warning("closing revocation Redis client failed", exc_info=True)
+        _redis_client = None
+
+
+async def consume_refresh_token(jti: str, expires_at_ts: float) -> bool:
+    """Atomically mark a refresh token used/revoked.
+
+    Returns True for the single caller that won the race; False means the
+    token was already revoked or consumed (replay / double spend). Redis
+    errors fail closed (False) with a loud log line.
+    """
+    now = time.time()
+    ttl = max(1, int(expires_at_ts - now))
+    key = f"taskflow:revoked:{jti}"
+    if settings.REDIS_URL:
+        try:
+            r = await _get_redis()
+            return bool(await r.set(key, "1", nx=True, ex=ttl))
+        except Exception:
+            logger.error(
+                "refresh revocation store unreachable — rejecting refresh (fail closed)",
+                exc_info=True,
+            )
+            return False
+    _purge_memory(now)
+    if jti in _mem_revoked:
+        return False
+    _mem_revoked[jti] = expires_at_ts
+    return True
+
+
 async def revoke_refresh_token(jti: str, expires_at_ts: float) -> None:
+    """Idempotent revocation marker (logout path)."""
     now = time.time()
     ttl = max(1, int(expires_at_ts - now))
     if settings.REDIS_URL:
@@ -115,21 +169,14 @@ async def revoke_refresh_token(jti: str, expires_at_ts: float) -> None:
             r = await _get_redis()
             await r.setex(f"taskflow:revoked:{jti}", ttl, "1")
             return
-        except Exception:  # pragma: no cover - fall back to memory on redis failure
-            pass
+        except Exception:
+            # Logout also bumps the user's token_epoch (see auth_service), so
+            # an unreachable revocation store still cannot be replayed beyond
+            # the access-token TTL. Log loudly rather than swallow (2.1).
+            logger.error("revocation store unreachable — logout not revoked server-side", exc_info=True)
+            return
     _purge_memory(now)
     _mem_revoked[jti] = expires_at_ts
-
-
-async def is_refresh_revoked(jti: str) -> bool:
-    if settings.REDIS_URL:
-        try:
-            r = await _get_redis()
-            return bool(await r.get(f"taskflow:revoked:{jti}"))
-        except Exception:  # pragma: no cover
-            pass
-    _purge_memory(time.time())
-    return jti in _mem_revoked
 
 
 # ---------------------------------------------------------------------------

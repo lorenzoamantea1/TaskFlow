@@ -25,4 +25,10 @@ async def get_current_user(
     user = await db.get(User, int(claims["sub"]))
     if user is None:
         raise HTTPException(status_code=401, detail="User no longer exists")
+    if int(claims.get("epoch", 0)) < int(user.token_epoch or 0):
+        # Logout or password reset bumped the epoch after this token was
+        # issued: stateless access tokens are revoked here (IMPROVEMENT_PLAN
+        # 2.2). Tokens minted before the epoch claim existed carry 0 and are
+        # only rejected once the user's epoch actually advances.
+        raise HTTPException(status_code=401, detail="Session revoked — please sign in again")
     return user

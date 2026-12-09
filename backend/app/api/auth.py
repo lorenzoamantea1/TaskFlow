@@ -38,7 +38,7 @@ async def logout(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    await auth_service.logout(db, body.refresh_token)
+    await auth_service.logout(db, body.refresh_token, user.id)
     await commit_and_outbox(db)
     return {"ok": True}
 

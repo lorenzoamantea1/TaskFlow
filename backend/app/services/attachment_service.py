@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -55,18 +55,78 @@ def _safe_ext(filename: str) -> str:
     return Path(filename or "").suffix.lower()
 
 
-async def _read_capped(file: UploadFile) -> bytes:
-    chunks: list[bytes] = []
+# Uploads are streamed to the temp file in CHUNK_SIZE reads (IMPROVEMENT_PLAN
+# 2.7) instead of being buffered whole in memory. The first _SNIFF_LIMIT
+# bytes are kept for magic-byte verification against the declared type.
+CHUNK_SIZE = 1 * 1024 * 1024  # 1 MiB
+_SNIFF_LIMIT = 64 * 1024
+
+
+def _sniff_ok(ext: str, head: bytes) -> bool:
+    """Verify magic bytes (or text-plausibility) against the declared type.
+
+    Signature map for the allow-list:
+      png   -> \\x89PNG\\r\\n\\x1a\\n        jpeg -> \\xff\\xd8\\xff
+      gif   -> GIF87a / GIF89a           webp -> RIFF ???? WEBP
+      pdf   -> %PDF                       zip  -> PK\\x03\\x04 (or PK\\x05\\x06)
+      docx  -> ZIP + word/ or [Content_Types].xml marker entry
+      xlsx  -> ZIP + xl/   or [Content_Types].xml marker entry
+      txt/md/csv/json have no magic bytes; they must be NUL-free UTF-8 text.
+    """
+    if ext == ".png":
+        return head.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in (".jpg", ".jpeg"):
+        return head.startswith(b"\xff\xd8\xff")
+    if ext == ".gif":
+        return head.startswith((b"GIF87a", b"GIF89a"))
+    if ext == ".webp":
+        return head.startswith(b"RIFF") and head[8:12] == b"WEBP"
+    if ext == ".pdf":
+        return head.startswith(b"%PDF")
+    if ext == ".zip":
+        return head.startswith((b"PK\x03\x04", b"PK\x05\x06"))
+    if ext in (".docx", ".xlsx"):
+        # OOXML containers are ZIPs; require a marker entry for the type so a
+        # generic archive cannot masquerade as a document.
+        if not head.startswith(b"PK\x03\x04"):
+            return False
+        marker = b"word/" if ext == ".docx" else b"xl/"
+        return marker in head or b"[Content_Types].xml" in head
+    # text/* types (txt, md, csv, json): no magic bytes exist, so require
+    # plausible UTF-8 text instead of binary content.
+    if b"\x00" in head:
+        return False
+    try:
+        head.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        # A multi-byte sequence split at the sniff-buffer edge is still text.
+        if exc.start < len(head) - 4:
+            return False
+    return True
+
+
+async def _stream_to_temp(file: UploadFile, temp_path: Path) -> tuple[int, bytes]:
+    """Stream the upload to temp_path in CHUNK_SIZE reads.
+
+    Returns (total_bytes, head_bytes) where head is at most _SNIFF_LIMIT
+    bytes, used for magic-byte verification. Raises 413 as soon as the
+    per-file size cap is exceeded; the caller is responsible for unlinking
+    temp_path on failure (registered via on_rollback before streaming).
+    """
     total = 0
-    while True:
-        chunk = await file.read(64 * 1024)
-        if not chunk:
-            break
-        total += len(chunk)
-        if total > MAX_SIZE:
-            raise HTTPException(status_code=413, detail="File too large (max 10 MiB)")
-        chunks.append(chunk)
-    return b"".join(chunks)
+    head = b""
+    with open(temp_path, "wb") as out:
+        while True:
+            chunk = await file.read(CHUNK_SIZE)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_SIZE:
+                raise HTTPException(status_code=413, detail="File too large (max 10 MiB)")
+            out.write(chunk)
+            if len(head) < _SNIFF_LIMIT:
+                head += chunk[: _SNIFF_LIMIT - len(head)]
+    return total, head
 
 
 async def upload_attachment(
@@ -82,23 +142,51 @@ async def upload_attachment(
     if ext not in ALLOWED_EXTENSIONS or not mime or mime not in ALLOWED_MIME[ext]:
         raise HTTPException(status_code=415, detail="File type not allowed")
 
-    data = await _read_capped(file)
     stored = f"{uuid.uuid4().hex}{ext}"
     path = _media_root() / stored
     # Write to a temp name and rename only after the transaction commits, so
     # a failed commit cannot leave a file that no DB row references — and a
-    # committed row never points at a file that was never written.
+    # committed row never points at a file that was never written. Register
+    # the rollback cleanup BEFORE streaming so a failed/over-quota upload
+    # cannot leave the partial temp file behind.
     temp_path = path.with_name(stored + ".part")
-    temp_path.write_bytes(data)
-    after_commit(db, lambda: _rename_quietly(temp_path, path))
     on_rollback(db, lambda: temp_path.unlink(missing_ok=True))
+
+    # Stream to the temp file in chunks (never buffer the whole upload in
+    # memory), keeping the head bytes for magic-byte verification.
+    size, head = await _stream_to_temp(file, temp_path)
+
+    # Content sniffing (IMPROVEMENT_PLAN 2.7): the declared MIME must match
+    # what the bytes actually are, not just the filename extension.
+    if not _sniff_ok(ext, head):
+        raise HTTPException(
+            status_code=415,
+            detail=f"File content does not match the declared type ({mime})",
+        )
+
+    # Per-user storage quota: existing usage + this file must fit. Enforced
+    # before the attachment becomes permanent (the temp file is unlinked on
+    # rollback).
+    used = (
+        await db.execute(
+            select(func.coalesce(func.sum(Attachment.file_size), 0)).where(
+                Attachment.uploaded_by == user.id
+            )
+        )
+    ).scalar_one()
+    if int(used) + size > settings.MAX_USER_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413, detail="Storage quota exceeded for your account"
+        )
+
+    after_commit(db, lambda: _rename_quietly(temp_path, path))
 
     attachment = Attachment(
         task_id=task.id,
         uploaded_by=user.id,
         filename=os.path.basename(file.filename or stored),
         file_path=str(path),
-        file_size=len(data),
+        file_size=size,
         mime_type=mime,
     )
     db.add(attachment)

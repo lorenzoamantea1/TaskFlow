@@ -44,13 +44,28 @@ install_log_scrubbing()
 async def lifespan(app: FastAPI):
     Path(settings.MEDIA_DIR).mkdir(parents=True, exist_ok=True)
     logger.info("TaskFlow API starting (DEBUG=%s)", settings.DEBUG)
+    # Background deadline/overdue notification scan for ALL users
+    # (IMPROVEMENT_PLAN 2.3); the lazy endpoint scan remains a fallback.
+    from app.services.notification_scheduler import start_scheduler, stop_scheduler
+
+    start_scheduler()
     yield
-    # Graceful shutdown: stop fanning out WS events, close live sockets, then
-    # release the connection pool.
+    # Graceful shutdown: stop the scheduler first (its shutdown callback runs
+    # at the next await point; any in-flight scan is cancelled — the scan is
+    # idempotent, so nothing is lost), then stop fanning out WS events, close
+    # live sockets, and release the connection pool.
+    stop_scheduler()
     await shutdown_outbox()
     from app.services.ws_manager import manager
 
     await manager.close_all()
+    # Module-level Redis clients (revocation store, rate-limit buckets) are
+    # otherwise never closed (IMPROVEMENT_PLAN 2.8).
+    from app.core.security import close_redis_clients
+    from app.middleware.rate_limit import close_rate_limit_redis
+
+    await close_redis_clients()
+    await close_rate_limit_redis()
     await engine.dispose()
     logger.info("TaskFlow API stopped")
 
@@ -69,7 +84,9 @@ if settings.cors_origins_list:
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
         allow_origin_regex=settings.cors_origin_regex,
-        allow_credentials=True,
+        # Bearer tokens are not cookies: cross-origin requests never carry
+        # credentials, so allow_credentials stays off (IMPROVEMENT_PLAN 2.8).
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )

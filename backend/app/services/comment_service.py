@@ -1,19 +1,27 @@
 """Task comments: creation with fan-out notifications, listing, deletion."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Comment, User
+from app.models import Comment, ProjectMember, User
 from app.repositories import activity_repo, task_repo
 from app.schemas.builders import comment_out
 from app.services import notification_service
 from app.services.outbox import enqueue
 from app.services.permissions import get_project_role, has_role
 from app.services.task_service import task_access
+
+# `@username` tokens. Usernames are `^[a-zA-Z0-9_.-]+$` (register schema),
+# so the token charset matches that; trailing sentence punctuation is
+# trimmed afterwards (e.g. "thanks @bob." -> "bob"). Resolution against
+# project members is case-insensitive.
+_MENTION_RE = re.compile(r"@([A-Za-z0-9_.-]+)")
+_MENTION_TRAILING_PUNCTUATION = ".,;:!?"
 
 
 async def list_comments(
@@ -37,6 +45,38 @@ async def list_comments(
     return [comment_out(c, u) for c, u in rows.all()], int(total)
 
 
+def _mention_tokens(content: str) -> set[str]:
+    """Lowercased `@username` tokens from a comment body (punctuation
+    trimmed, empties dropped)."""
+    tokens: set[str] = set()
+    for match in _MENTION_RE.finditer(content):
+        token = match.group(1).rstrip(_MENTION_TRAILING_PUNCTUATION).lower()
+        if token:
+            tokens.add(token)
+    return tokens
+
+
+async def _mentioned_member_ids(
+    db: AsyncSession, project_id: int, content: str, author_id: int
+) -> set[int]:
+    """Resolve `@username` tokens to project-member user ids (case-
+    insensitive), excluding the comment author. Tokens that do not match a
+    member of this project are silently ignored — a mention of a non-member
+    never errors and never notifies anyone."""
+    tokens = _mention_tokens(content)
+    if not tokens:
+        return set()
+    rows = await db.execute(
+        select(User.id)
+        .join(ProjectMember, ProjectMember.user_id == User.id)
+        .where(
+            ProjectMember.project_id == project_id,
+            func.lower(User.username).in_(tokens),
+        )
+    )
+    return {int(uid) for (uid,) in rows.all() if int(uid) != author_id}
+
+
 async def create_comment(db: AsyncSession, task_id: int, user: User, content: str) -> dict[str, Any]:
     task = await task_repo.get_task(db, task_id)
     if task is None:
@@ -53,6 +93,7 @@ async def create_comment(db: AsyncSession, task_id: int, user: User, content: st
         targets.add(task.assigned_user_id)
     targets.update(uid for _, uid in await task_repo.comments_for_task(db, task.id) if uid != user.id)
     targets.discard(user.id)
+    link = f"/projects/{project.id}/tasks/{task.id}"
     for uid in sorted(targets):
         await notification_service.create(
             db,
@@ -60,7 +101,21 @@ async def create_comment(db: AsyncSession, task_id: int, user: User, content: st
             "comment",
             "New comment",
             f"{user.username} commented on '{task.title}'",
-            link=f"/projects/{project.id}/tasks/{task.id}",
+            link=link,
+        )
+
+    # `@mention` fan-out (IMPROVEMENT_PLAN 2.5): one `mention` notification
+    # per mentioned project member (deduplicated, author excluded, non-
+    # members ignored). A member who is also an assignee/prior commenter
+    # receives both the `comment` and the `mention` notification.
+    for uid in sorted(await _mentioned_member_ids(db, project.id, content, user.id)):
+        await notification_service.create(
+            db,
+            uid,
+            "mention",
+            "New mention",
+            f"{user.username} mentioned you in a comment on '{task.title}'",
+            link=link,
         )
 
     await activity_repo.log(

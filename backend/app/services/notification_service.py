@@ -1,11 +1,14 @@
 """Notification creation (with WS outbox event) and listing/marking helpers."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import cast
 
-from sqlalchemy import CursorResult, func, select, update
+from sqlalchemy import CursorResult, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.dml import Insert
 
 from app.core.security import utcnow
 from app.models import Notification, Project, Task
@@ -109,18 +112,123 @@ async def delete(db: AsyncSession, user_id: int, notification_id: int) -> bool:
     return True
 
 
+# Days (today included) ahead of the due date that still count as an
+# "upcoming deadline"; anything earlier than today is overdue. Shared by the
+# scheduled all-users scan and the lazy per-user fallback scan.
+_DEADLINE_WINDOW_DAYS = 3
+
+
+def _classify_due_task(
+    task: Task, today: date, soon: date
+) -> tuple[str, str, str, str] | None:
+    """Return ``(type, title, message, link)`` for a task inside the
+    deadline/overdue window, or ``None`` when it is not (yet) eligible."""
+    if task.due_date is None:
+        return None
+    link = f"/projects/{task.project_id}/tasks/{task.id}"
+    if task.due_date < today:
+        return (
+            "overdue",
+            "Task overdue",
+            f"'{task.title}' was due on {task.due_date.isoformat()}",
+            link,
+        )
+    if task.due_date <= soon:
+        return (
+            "deadline",
+            "Upcoming deadline",
+            f"'{task.title}' is due on {task.due_date.isoformat()}",
+            link,
+        )
+    return None
+
+
+async def _create_scan_notification(
+    db: AsyncSession,
+    user_id: int,
+    ntype: str,
+    title: str,
+    message: str,
+    link: str,
+) -> Notification | None:
+    """Insert one scan-generated notification idempotently.
+
+    Uses a dialect-specific ``INSERT ... ON CONFLICT DO NOTHING`` so that
+    concurrent scans/GETs cannot multiply rows against the unique index on
+    ``(user_id, type, link)`` (migration 3d8b2f9a1c64). Returns the created
+    row (re-fetched so the WS payload carries its id) or ``None`` when the
+    insert was suppressed by a conflict or the row could not be read back.
+    """
+    dialect = db.get_bind().dialect.name
+    values = {
+        "user_id": user_id,
+        "type": ntype,
+        "title": title,
+        "message": message,
+        "link": link,
+        "is_read": False,
+        "is_dismissed": False,
+        "created_at": utcnow(),
+    }
+    stmt: Insert
+    if dialect == "postgresql":
+        stmt = pg_insert(Notification).values(**values).on_conflict_do_nothing(
+            index_elements=["user_id", "type", "link"]
+        )
+    elif dialect == "sqlite":
+        # Deliberately no conflict target: the test schema (built via
+        # Base.metadata.create_all) does not carry the unique index, and
+        # SQLite rejects a target that matches no constraint. Plain
+        # DO NOTHING is always valid; in tests the existing-row check by
+        # the caller is what guarantees dedup.
+        stmt = sqlite_insert(Notification).values(**values).on_conflict_do_nothing()
+    else:  # pragma: no cover - production is postgres, tests are sqlite
+        stmt = insert(Notification).values(**values)
+    result = await db.execute(stmt)
+    rowcount = cast("CursorResult", result).rowcount
+    if rowcount is not None and rowcount < 1:
+        return None  # suppressed by ON CONFLICT — the row already exists
+    created = (
+        await db.execute(
+            select(Notification)
+            .where(
+                Notification.user_id == user_id,
+                Notification.type == ntype,
+                Notification.link == link,
+            )
+            .order_by(Notification.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if created is None:  # pragma: no cover - defensive; row was just inserted
+        return None
+    enqueue(
+        db,
+        {
+            "type": "notification.new",
+            "project_id": None,
+            "_user_id": user_id,
+            "payload": notification_out(created),
+        },
+    )
+    return created
+
+
 async def run_deadline_scan(db: AsyncSession, user_id: int, accessible_ids: set[int]) -> None:
     """Lazily generate `deadline` / `overdue` notifications (spec 3.7).
 
-    Scoped to tasks assigned to the user inside accessible, **non-archived**
-    projects; deduplicated against existing notifications of the same
-    type+link — including soft-dismissed ones, so a notification the user
-    deleted stays deleted.
+    Fallback path: the scheduled scan (app.services.notification_scheduler)
+    covers every user proactively; this keeps users current when they GET
+    the list endpoint. Scoped to tasks assigned to the user inside
+    accessible, **non-archived** projects; deduplicated against existing
+    notifications of the same type+link — including soft-dismissed ones, so
+    a notification the user deleted stays deleted — and inserted through
+    conflict-safe SQL, so repeated/concurrent GETs never multiply rows.
     """
     if not accessible_ids:
         return
     today = utcnow().date()
-    soon = today + timedelta(days=3)
+    soon = today + timedelta(days=_DEADLINE_WINDOW_DAYS)
     tasks = (
         await db.execute(
             select(Task)
@@ -139,24 +247,71 @@ async def run_deadline_scan(db: AsyncSession, user_id: int, accessible_ids: set[
         for t, link in (
             await db.execute(
                 select(Notification.type, Notification.link).where(
-                    Notification.user_id == user_id, Notification.type.in_(["deadline", "overdue"])
+                    Notification.user_id == user_id,
+                    Notification.type.in_(_SCANNED_TYPES),
                 )
             )
         ).all()
     }
     for t in tasks:
-        if t.due_date is None:
+        spec = _classify_due_task(t, today, soon)
+        if spec is None:
             continue
-        link = f"/projects/{t.project_id}/tasks/{t.id}"
-        if t.due_date < today:
-            ntype, title = "overdue", "Task overdue"
-            msg = f"'{t.title}' was due on {t.due_date.isoformat()}"
-        elif t.due_date <= soon:
-            ntype, title = "deadline", "Upcoming deadline"
-            msg = f"'{t.title}' is due on {t.due_date.isoformat()}"
-        else:
-            continue
+        ntype, title, msg, link = spec
         if (ntype, link) in existing:
             continue
-        await create(db, user_id, ntype, title, msg, link=link)
-        existing.add((ntype, link))
+        if await _create_scan_notification(db, user_id, ntype, title, msg, link):
+            existing.add((ntype, link))
+
+
+async def scan_all_users(db: AsyncSession) -> int:
+    """Scheduled deadline/overdue sweep covering **all** users
+    (IMPROVEMENT_PLAN 2.3).
+
+    Generates one notification per eligible task (assigned, not completed,
+    due within the window, in a non-archived project) for every assignee —
+    not only for users who happen to GET the notifications endpoint.
+    Idempotent: rows that already exist (including soft-dismissed ones) are
+    skipped and inserts go through conflict-safe SQL, so running the sweep
+    repeatedly never duplicates. Returns the number of rows created.
+    """
+    today = utcnow().date()
+    soon = today + timedelta(days=_DEADLINE_WINDOW_DAYS)
+    tasks = (
+        await db.execute(
+            select(Task)
+            .join(Project, Project.id == Task.project_id)
+            .where(
+                Project.status != "archived",
+                Task.assigned_user_id.is_not(None),
+                Task.status != "completed",
+                Task.due_date.is_not(None),
+            )
+        )
+    ).scalars().all()
+    existing = {
+        (uid, t, link)
+        for uid, t, link in (
+            await db.execute(
+                select(Notification.user_id, Notification.type, Notification.link).where(
+                    Notification.type.in_(_SCANNED_TYPES)
+                )
+            )
+        ).all()
+    }
+    created = 0
+    for t in tasks:
+        assignee_id = t.assigned_user_id
+        if assignee_id is None:
+            continue
+        spec = _classify_due_task(t, today, soon)
+        if spec is None:
+            continue
+        ntype, title, msg, link = spec
+        key = (assignee_id, ntype, link)
+        if key in existing:
+            continue
+        if await _create_scan_notification(db, assignee_id, ntype, title, msg, link):
+            created += 1
+            existing.add(key)
+    return created

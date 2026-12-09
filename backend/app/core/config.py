@@ -1,6 +1,7 @@
 """Environment-driven application settings."""
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Loopback + Tailscale (100.64.0.0/10 CGNAT range and *.ts.net MagicDNS
@@ -28,11 +29,29 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     REDIS_URL: str | None = None
     MEDIA_DIR: str = "media"
+    # Comma-separated IPs/CIDRs of proxies trusted to set X-Forwarded-For /
+    # X-Forwarded-Proto (IMPROVEMENT_PLAN 2.6). Consumed by
+    # backend/entrypoint.sh as uvicorn's --forwarded-allow-ips; when empty
+    # the entrypoint passes no flag and uvicorn keeps its safe default of
+    # trusting loopback peers only. Kept in Settings so deployments can see
+    # and validate it via env.
+    TRUSTED_PROXY_CIDRS: str = ""
+    # Per-user attachment storage quota in bytes (IMPROVEMENT_PLAN 2.7).
+    MAX_USER_UPLOAD_BYTES: int = 500 * 1024 * 1024  # 500 MiB
     CORS_ORIGINS: str = "http://localhost:3000"
     # Origins additionally matching this regex are allowed. Empty string →
     # built-in default (loopback + Tailscale: 100.64.0.0/10 and *.ts.net).
     # Set to "^$" to effectively disable extra origins.
     CORS_ORIGIN_REGEX: str = ""
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def _secret_key_strength(cls, value: str) -> str:
+        # Fail fast on short keys, the same way compose fails fast on a
+        # missing POSTGRES_PASSWORD (IMPROVEMENT_PLAN 2.8).
+        if len(value) < 32:
+            raise ValueError("SECRET_KEY must be at least 32 characters")
+        return value
 
     # Tokens
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30

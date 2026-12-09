@@ -455,6 +455,15 @@ detail). Items are NOT struck out here; this log is the resume point.
   `DEBUG=false` sample env + deploy checklist (1.8); doc drift incl.
   DATABASE.md regeneration (1.9). Gates: pytest 56/56, vitest 59/59, tsc,
   eslint green.
+- **2026-12-09 — Batch 2 complete** (2.1–2.8): atomic fail-closed refresh
+  rotation (2.1); epoch-based access-token revocation on logout/reset (2.2);
+  hourly APScheduler deadline/overdue sweep with unique-index idempotency +
+  migration `3d8b2f9a1c64` (2.3); SMTP passthrough in compose (2.4);
+  `@mention` notification production (2.5); proxy-header-aware rate limiting
+  and audit IPs via `TRUSTED_PROXY_CIDRS` (2.6); attachment magic-byte
+  sniffing + per-user quota + streaming (2.7); hardening bundle (2.8).
+  Deviations: #1 rewritten, #14–#17 added. Gates: pytest 107/107, mypy 0,
+  ruff clean.
 - **2026-12-09 — 3.1 + 3.2 complete**: `.github/workflows/ci.yml` (backend
   ruff+mypy+pytest+cov, frontend lint+typecheck+vitest, `docker compose
   build`, compose-up + §14 scenario smoke); backend dev tooling (`ruff`,

@@ -4,12 +4,15 @@ otherwise in-memory."""
 from __future__ import annotations
 
 import json
+import logging
 import time
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import settings
 from app.core.security import TokenError, decode_token
+
+logger = logging.getLogger("taskflow.rate_limit")
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _redis_client = None
@@ -27,6 +30,17 @@ async def _redis():
 
         _redis_client = aioredis.from_url(settings.REDIS_URL, socket_connect_timeout=2)
     return _redis_client
+
+
+async def close_rate_limit_redis() -> None:
+    """Release the module-level bucket client on shutdown (IMPROVEMENT_PLAN 2.8)."""
+    global _redis_client
+    if _redis_client is not None:
+        try:
+            await _redis_client.aclose()
+        except Exception:  # pragma: no cover - best effort on shutdown
+            logger.warning("closing rate-limit Redis client failed", exc_info=True)
+        _redis_client = None
 
 
 async def _hit(bucket: str, key: str, limit: int) -> bool:

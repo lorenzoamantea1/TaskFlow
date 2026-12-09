@@ -70,6 +70,8 @@ cd backend && .venv/bin/python -c "import psycopg; c=psycopg.connect('postgresql
 1. Open <http://localhost:3000/register>, create an account.
 2. With `DEBUG=true`, copy `debug_verification_token` from the register
    response → `http://localhost:8000/api/auth/verify-email?token=…` (or use
-   the profile page).
+   the profile page). Without `DEBUG=true` set `SMTP_*` (see `.env.example`)
+   so the verification mail is actually delivered; with neither, mail is
+   logged to the backend console.
 3. Create a project, add a task, open the board — drag a card; a second
    browser window updates live.

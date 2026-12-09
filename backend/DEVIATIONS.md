@@ -3,13 +3,19 @@
 These are intentional, documented deviations. None break the contract's
 observable JSON shape unless noted.
 
-1. **Lazy deadline/overdue scan.** Notifications of type `deadline`/`overdue`
-   are generated on demand when `GET /api/notifications` is called (spec §3.7),
-   not by a background scheduler (no scheduler in the single-process dev
-   setup). The scan is idempotent and commits before the response. It is
-   scoped to **non-archived** projects, and deduplication also considers
-   soft-dismissed notifications (see item 9), so a notification the user
-   deleted never reappears.
+1. **Deadline/overdue notifications are scheduled, with a lazy fallback.**
+   An in-process APScheduler interval job (hourly, `notification_scheduler.py`,
+   wired into the app lifespan) sweeps **every** user's eligible tasks and
+   materializes `deadline`/`overdue` notifications idempotently: a unique
+   index on `(user_id, type, link)` (migration `3d8b2f9a1c64`) plus
+   dialect-aware `INSERT … ON CONFLICT DO NOTHING`, so concurrent scans or
+   GETs cannot multiply rows. The lazy scan behind `GET /api/notifications`
+   remains as a per-user fallback for immediate freshness and is idempotent
+   the same way. The scan is scoped to **non-archived** projects, and
+   deduplication also considers soft-dismissed notifications (see item 9),
+   so a notification the user deleted never reappears. With multiple backend
+   workers every process sweeps; the unique index keeps the outcome
+   idempotent (only redundant queries).
 
 2. **Email validation.** Contract uses `EmailStr`; we use a custom regex
    validator so reserved TLDs (`.test`, `.local`) used by the e2e scenario are
@@ -22,9 +28,13 @@ observable JSON shape unless noted.
 
 4. **Refresh-token revocation store.** Uses Redis when `REDIS_URL` is set,
    otherwise an in-process set. In multi-worker production all workers must
-   share Redis; documented in deployment docs. Additionally, refresh tokens
-   carry the user's `token_epoch`: bumping it (password reset) revokes every
-   outstanding refresh token at once.
+   share Redis; documented in deployment docs. Rotation consumes the old
+   token with an atomic Redis `SET NX` (or the in-process set), so two
+   concurrent replays of a stolen token cannot both succeed; Redis errors
+   fail closed (the refresh is rejected) instead of silently falling back to
+   memory. Additionally, refresh tokens carry the user's `token_epoch`:
+   bumping it (password reset or logout) revokes every outstanding refresh
+   token at once.
 
 5. **Project/team deletion is owner-only server-side.** Enforced with the
    `owner` rung of the role ladder, matching the spec and the frontend RBAC
@@ -78,3 +88,30 @@ observable JSON shape unless noted.
     seconds (and on every received frame), and is closed with code 4401 when
     its access token expires. Membership changes therefore propagate to open
     sockets within that window rather than requiring a reconnect.
+
+
+14. **Logout and password reset revoke access tokens globally per user.**
+    Stateless JWTs carry the user's `token_epoch` at issuance and
+    `get_current_user` rejects tokens minted before the current epoch, so a
+    logout (or reset) kills outstanding access tokens immediately instead of
+    leaving a 30-minute window (IMPROVEMENT_PLAN 2.2). Trade-off: the epoch
+    is per user, so signing out on one device signs out every device; a
+    per-device not-before would need a session store this app does not have.
+
+15. **CORS runs without `allow_credentials`.** Auth is Bearer-header only —
+    no cookies — so cross-origin requests never carry credentials; keeping
+    the flag off removes the credentialed-CORS attack surface entirely
+    (IMPROVEMENT_PLAN 2.8). The default origin regex is unchanged.
+
+16. **The WS access token rides in the query string.** `GET /ws?token=…` is
+    kept because browsers cannot set headers on WebSocket handshakes; app
+    logs scrub `token=…` and the HTTP request logger never records WS query
+    strings. Intermediate TLS proxies can still see it; first-message auth
+    was considered and left out of scope (the socket authenticates at
+    connect time and expiry closes it with code 4401).
+
+17. **Enumeration surface is narrowed where anonymous callers can reach it.**
+    `POST /api/auth/register` returns one unified 409 for email/username
+    collisions. Member-add errors keep per-reason messages: only project/team
+    admins can call them and the member roster is already visible to them, so
+    no anonymous signal leaks (IMPROVEMENT_PLAN 2.8, assessed per endpoint).

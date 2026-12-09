@@ -34,6 +34,10 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
    `NEXT_PUBLIC_WS_URL=wss://api.example.com/ws`, then rebuild the frontend.
 4. **TLS termination**: terminate HTTPS/WSS at a proxy (Caddy/nginx/Traefik).
    The proxy must forward `Upgrade`/`Connection: upgrade` headers for `/ws`.
+   The image already runs uvicorn with `--proxy-headers`; set
+   `TRUSTED_PROXY_CIDRS` to your proxy's IPs/CIDRs so the rate limiter and
+   audit logs see real client IPs instead of the proxy (left unset, only
+   loopback peers are trusted and X-Forwarded-For is ignored).
 5. **Redis**: keep `REDIS_URL` set. Refresh-token revocation and rate
    limiting fall back to per-process memory without it — correct only for a
    single worker. With multiple backend workers Redis is mandatory.
@@ -61,6 +65,17 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
     requests are logged by RequestLogMiddleware (method, path, status,
     duration — no query strings) and rate-limited (429) responses included.
 
+## Email delivery
+
+Verification and password-reset mail go through `SMTP_*` settings (passed
+through by compose: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
+`SMTP_FROM`, `SMTP_TLS`; see `.env.example`). With `SMTP_HOST` empty the mail
+is logged to the backend container stdout instead of being sent — fine for
+local runs, **not** a recovery path for real users (they can never read the
+logs). Only STARTTLS on 587 is implemented; there is no implicit-TLS/465
+client. On a public host without SMTP, password reset is effectively disabled
+for real users (only `DEBUG=true` exposes tokens, and that must stay off).
+
 ## Network exposure (0.0.0.0 + Tailscale)
 
 - `3000` (frontend) and `8000` (API/WS) are published on `0.0.0.0` — reachable
@@ -87,8 +102,9 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
 - Analytics endpoints compute aggregates in Python over scoped project sets —
   fine at team scale (hundreds of projects); add SQL roll-ups first if that
   ever heats up.
-- Notifications list performs an idempotent deadline/overdue scan (see
-  DEVIATIONS.md); a cron hitting the same scan is unnecessary but harmless.
+- Deadline/overdue notifications are materialized by an in-process
+  APScheduler sweep (hourly) plus an idempotent lazy scan on list (see
+  DEVIATIONS.md item 1); no external cron is needed or useful.
 
 ## Roll-back
 
