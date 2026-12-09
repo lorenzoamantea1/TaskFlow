@@ -77,12 +77,16 @@ export function Avatar({
 export function AvatarGroup({
   people,
   max = 5,
+  size = "md",
 }: {
   people: { name: string | null | undefined; avatarUrl?: string | null }[];
   max?: number;
+  /** Stack size: `xs` (20px) for card meta lines, `md` (32px) default. */
+  size?: keyof typeof SIZES;
 }) {
   const shown = people.slice(0, max);
   const extra = people.length - shown.length;
+  const stackSize = SIZES[size];
   return (
     <span className="flex items-center -space-x-0.5">
       {shown.map((person, index) => (
@@ -90,11 +94,17 @@ export function AvatarGroup({
           key={`${person.name ?? "anon"}-${index}`}
           name={person.name}
           avatarUrl={person.avatarUrl}
+          size={size}
           className="ring-2 ring-surface"
         />
       ))}
       {extra > 0 && (
-        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-2 font-mono text-xs font-medium tabular-nums text-ink-2 ring-2 ring-surface">
+        <span
+          className={cn(
+            "inline-flex items-center justify-center rounded-full bg-surface-2 font-mono font-medium tabular-nums text-ink-2 ring-2 ring-surface",
+            stackSize,
+          )}
+        >
           +{extra}
         </span>
       )}

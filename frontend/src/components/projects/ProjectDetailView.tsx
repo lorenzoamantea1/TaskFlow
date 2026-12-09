@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Archive, ArchiveRestore, KanbanSquare, Plus, Trash2 } from "lucide-react";
@@ -8,12 +8,11 @@ import { PageHeader, SectionCard } from "@/components/shell/Blocks";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { ConfirmDialog } from "@/components/ui/Modal";
-import { EmptyState, ErrorState, SkeletonCard } from "@/components/ui/States";
+import { EmptyState, ErrorState, InlineError, SkeletonCard } from "@/components/ui/States";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Tabs } from "@/components/ui/Tabs";
-import { PillBadge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
-import { ProgressBar } from "@/components/ui/Progress";
+import { MemberTable, type MemberTableRow } from "@/components/ui/MemberTable";
 import {
   useArchiveProject,
   useDeleteProject,
@@ -32,15 +31,13 @@ import {
   canEditProject,
   canEditTasks,
   canManageMembers,
-  isOwnerRow,
 } from "@/utils/rbac";
 import { filterBoardTasks } from "@/utils/kanban";
-import { describeActivity } from "@/utils/labels";
-import { formatDateTime, formatDate } from "@/utils/dates";
+import { describeActivityParts } from "@/utils/labels";
+import { formatDateTime, formatDate, formatPercent } from "@/utils/dates";
 import {
   PRIORITIES,
   PROJECT_STATUSES,
-  ROLES,
   type Priority,
   type ProjectMember,
   type ProjectStatus,
@@ -48,13 +45,11 @@ import {
   type Role,
 } from "@/types/api";
 import {
-  PRIORITY_BADGE,
+  PRIORITY_DOT,
   PRIORITY_LABELS,
-  PROJECT_STATUS_BADGE,
   PROJECT_STATUS_LABELS,
-  ROLE_BADGE,
-  ROLE_LABELS,
 } from "@/utils/labels";
+import { cn } from "@/utils/cn";
 
 type Tab = "tasks" | "members" | "settings" | "activity";
 
@@ -139,7 +134,7 @@ export function ProjectDetailView() {
         description={project.description ?? undefined}
         breadcrumbs={
           <>
-            <Link href="/projects" className="hover:text-indigo-600">
+            <Link href="/projects" className="hover:text-accent-strong">
               Projects
             </Link>
             <span className="mx-1">/</span>
@@ -166,31 +161,68 @@ export function ProjectDetailView() {
         }
       />
 
-      <div className="card mb-6 flex flex-wrap items-center gap-x-8 gap-y-4 p-5">
-        <div className="min-w-40 flex-1">
-          <ProgressBar value={project.progress} label="Completion" />
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            {project.completed_task_count} of {project.task_count} tasks completed
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <PillBadge className={PROJECT_STATUS_BADGE[project.status]}>
-            {PROJECT_STATUS_LABELS[project.status]}
-          </PillBadge>
-          <PillBadge className={PRIORITY_BADGE[project.priority]}>
-            {PRIORITY_LABELS[project.priority]}
-          </PillBadge>
-          {project.start_date && (
-            <span className="text-slate-500 dark:text-slate-400">
-              Start {formatDate(project.start_date)}
+      {/* Meta strip (plan §4.5): hairline-separated cells, no card chrome. */}
+      <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-y border-line py-2">
+        <MetaCell label="Completion">
+          <span className="flex items-center gap-2">
+            <span
+              role="progressbar"
+              aria-valuenow={Math.round(project.progress * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Project completion"
+              className="h-1 w-24 overflow-hidden rounded-full bg-surface-2"
+            >
+              <span
+                className={cn(
+                  "block h-full rounded-full",
+                  project.progress >= 1 ? "bg-status-completed-dot" : "bg-accent",
+                )}
+                style={{ width: `${Math.min(100, Math.max(0, project.progress * 100))}%` }}
+              />
             </span>
-          )}
-          {project.deadline && (
-            <span className="text-slate-500 dark:text-slate-400">
-              Deadline {formatDate(project.deadline)}
+            <span className="num text-caption text-ink-1">
+              {formatPercent(project.progress)}
             </span>
-          )}
-        </div>
+            <span className="num text-caption text-ink-3">
+              {project.completed_task_count}/{project.task_count} tasks
+            </span>
+          </span>
+        </MetaCell>
+        <MetaSeparator />
+        <MetaCell label="Status">
+          <QuietAnnotation
+            dotClass={PROJECT_STATUS_DOT_CLASS[project.status]}
+            label={PROJECT_STATUS_LABELS[project.status]}
+          />
+        </MetaCell>
+        <MetaSeparator />
+        <MetaCell label="Priority">
+          <QuietAnnotation
+            dotClass={PRIORITY_DOT[project.priority]}
+            label={PRIORITY_LABELS[project.priority]}
+          />
+        </MetaCell>
+        {project.start_date && (
+          <>
+            <MetaSeparator />
+            <MetaCell label="Start">
+              <span className="num text-caption text-ink-1">
+                {formatDate(project.start_date)}
+              </span>
+            </MetaCell>
+          </>
+        )}
+        {project.deadline && (
+          <>
+            <MetaSeparator />
+            <MetaCell label="Deadline">
+              <span className="num text-caption text-ink-1">
+                {formatDate(project.deadline)}
+              </span>
+            </MetaCell>
+          </>
+        )}
       </div>
 
       <Tabs
@@ -208,24 +240,34 @@ export function ProjectDetailView() {
 
       {activeTab === "tasks" && (
         <section>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <Input
               value={taskFilter}
               onChange={(event) => setTaskFilter(event.target.value)}
               placeholder="Filter tasks…"
               aria-label="Filter tasks"
-              className="max-w-64"
+              className="max-w-60"
             />
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="num text-caption text-ink-3">
               {filteredTasks.length} shown
             </span>
           </div>
           {tasksQuery.isLoading && (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3 lg:grid-cols-2">
               {Array.from({ length: 4 }).map((_, i) => (
                 <SkeletonCard key={i} />
               ))}
             </div>
+          )}
+          {tasksQuery.isError && (
+            <InlineError
+              title="Tasks could not be loaded"
+              message={
+                tasksQuery.error instanceof Error ? tasksQuery.error.message : undefined
+              }
+              onRetry={() => void tasksQuery.refetch()}
+              retrying={tasksQuery.isFetching}
+            />
           )}
           {tasksQuery.data && filteredTasks.length === 0 && (
             <EmptyState
@@ -249,7 +291,7 @@ export function ProjectDetailView() {
               }
             />
           )}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 lg:grid-cols-2">
             {filteredTasks.map((task) => (
               <TaskCard
                 key={task.id}
@@ -261,7 +303,9 @@ export function ProjectDetailView() {
         </section>
       )}
 
-      {activeTab === "members" && <MembersTab projectId={project.id} members={project.members} role={role} />}
+      {activeTab === "members" && (
+        <MembersTab projectId={project.id} members={project.members} role={role} />
+      )}
 
       {activeTab === "settings" && canEditProject(role) && (
         <SettingsTab
@@ -283,6 +327,39 @@ export function ProjectDetailView() {
   );
 }
 
+/* Meta strip primitives (plan §4.5). */
+
+function MetaCell({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+        {label}
+      </p>
+      <div className="mt-0.5">{children}</div>
+    </div>
+  );
+}
+
+function MetaSeparator() {
+  return <span aria-hidden="true" className="hidden h-7 w-px bg-line lg:block" />;
+}
+
+function QuietAnnotation({ dotClass, label }: { dotClass: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-micro font-medium text-ink-2">
+      <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} />
+      {label}
+    </span>
+  );
+}
+
+/** Quiet dot per project status (plan §4.4 chip language). */
+const PROJECT_STATUS_DOT_CLASS: Record<ProjectStatus, string> = {
+  active: "bg-status-in-progress-dot",
+  completed: "bg-status-completed-dot",
+  archived: "bg-status-backlog-dot",
+};
+
 function MembersTab({
   projectId,
   members,
@@ -293,99 +370,53 @@ function MembersTab({
   role: Role | null;
 }) {
   const members_ = useProjectMemberMutations(projectId);
-  const [email, setEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<Role>("member");
+  // Per-row pending flags so one in-flight mutation never freezes the table
+  // (IMPROVEMENT_PLAN §5.4).
+  const [roleBusyId, setRoleBusyId] = useState<number | null>(null);
+  const [removingId, setRemovingId] = useState<number | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<MemberTableRow | null>(null);
 
   return (
     <SectionCard title="Members">
-      {canManageMembers(role) && (
-        <form
-          className="mb-4 flex flex-wrap items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!email.trim()) return;
-            members_.invite.mutate(
-              { email: email.trim(), role: inviteRole },
-              { onSuccess: () => setEmail("") },
-            );
-          }}
-        >
-          <Field label="Invite by email" htmlFor="invite-email" className="min-w-56 flex-1">
-            <Input
-              id="invite-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="teammate@example.com"
-            />
-          </Field>
-          <Field label="Role" htmlFor="invite-role">
-            <Select
-              id="invite-role"
-              value={inviteRole}
-              onChange={(event) => setInviteRole(event.target.value as Role)}
-            >
-              {ROLES.filter((r) => r !== "owner").map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <button
-            type="submit"
-            disabled={members_.invite.isPending}
-            className="btn btn-primary"
-          >
-            {members_.invite.isPending ? "Inviting…" : "Invite"}
-          </button>
-        </form>
-      )}
+      <MemberTable
+        idPrefix="project"
+        members={members}
+        canManage={canManageMembers(role)}
+        invitePending={members_.invite.isPending}
+        onInvite={(email, inviteRole) =>
+          members_.invite.mutateAsync({ email, role: inviteRole })
+        }
+        roleBusyId={roleBusyId}
+        removeBusyId={removingId}
+        onChangeRole={(userId, nextRole) => {
+          setRoleBusyId(userId);
+          members_.changeRole.mutate(
+            { userId, role: nextRole },
+            { onSettled: () => setRoleBusyId(null) },
+          );
+        }}
+        onRequestRemove={(member) => setPendingRemove(member)}
+      />
 
-      <ul className="divide-y divide-slate-200 dark:divide-slate-800">
-        {members.map((member) => (
-          <li key={member.user_id} className="flex flex-wrap items-center gap-3 py-3">
-            <Avatar name={member.username} avatarUrl={member.avatar_url} size="sm" />
-            <span className="min-w-32 flex-1 text-sm font-medium text-slate-900 dark:text-slate-100">
-              {member.username}
-            </span>
-            {isOwnerRow(member.role) ? (
-              <PillBadge className={ROLE_BADGE.owner}>{ROLE_LABELS.owner}</PillBadge>
-            ) : canManageMembers(role) ? (
-              <Select
-                aria-label={`Role for ${member.username}`}
-                value={member.role}
-                className="w-auto"
-                disabled={members_.changeRole.isPending}
-                onChange={(event) =>
-                  members_.changeRole.mutate({
-                    userId: member.user_id,
-                    role: event.target.value as Role,
-                  })
-                }
-              >
-                {ROLES.filter((r) => r !== "owner").map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <PillBadge className={ROLE_BADGE[member.role]}>{ROLE_LABELS[member.role]}</PillBadge>
-            )}
-            {!isOwnerRow(member.role) && canManageMembers(role) && (
-              <button
-                type="button"
-                className="btn btn-ghost text-red-600 dark:text-red-400"
-                disabled={members_.removeMember.isPending}
-                onClick={() => members_.removeMember.mutate(member.user_id)}
-              >
-                Remove
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        title={`Remove ${pendingRemove?.username ?? "member"}?`}
+        description="They lose access to this project immediately. Their tasks stay."
+        confirmLabel="Remove member"
+        busy={removingId !== null}
+        onCancel={() => setPendingRemove(null)}
+        onConfirm={() => {
+          if (!pendingRemove) return;
+          const member = pendingRemove;
+          setRemovingId(member.user_id);
+          members_.removeMember.mutate(member.user_id, {
+            onSettled: () => {
+              setRemovingId(null);
+              setPendingRemove(null);
+            },
+          });
+        }}
+      />
     </SectionCard>
   );
 }
@@ -473,7 +504,7 @@ function SettingsTab({
     project.team_id !== null && !teams.some((team) => team.id === project.team_id);
 
   return (
-    <div className="grid gap-4 lg:max-w-2xl">
+    <div className="grid gap-4 lg:max-w-[40rem]">
       <SectionCard title="Project settings">
         <form
           className="space-y-4"
@@ -585,7 +616,7 @@ function SettingsTab({
               {update.isPending ? "Saving…" : "Save changes"}
             </button>
             {saved && !dirty && (
-              <span className="text-sm text-emerald-600 dark:text-emerald-400">Saved</span>
+              <span className="text-ui font-medium text-success-text">Saved</span>
             )}
           </div>
         </form>
@@ -653,16 +684,26 @@ function ActivityTab({ projectId }: { projectId: number }) {
 
   return (
     <SectionCard title="Recent activity">
-      <ul className="space-y-3">
-        {items.map((log) => (
-          <li key={log.id} className="flex items-start gap-3 text-sm">
-            <Avatar name={log.actor?.username} avatarUrl={log.actor?.avatar_url} size="sm" />
-            <div className="min-w-0 flex-1">
-              <p className="text-slate-700 dark:text-slate-300">{describeActivity(log)}</p>
-              <p className="text-xs text-slate-400">{formatDateTime(log.created_at)}</p>
-            </div>
-          </li>
-        ))}
+      <ul>
+        {items.map((log) => {
+          const { verb, object } = describeActivityParts(log);
+          return (
+            <li
+              key={log.id}
+              className="flex min-h-11 items-center gap-3 border-b border-line py-2 last:border-b-0"
+            >
+              <Avatar name={log.actor?.username} avatarUrl={log.actor?.avatar_url} size="sm" />
+              <p className="min-w-0 flex-1 truncate text-ui">
+                <span className="font-medium text-ink-1">{log.actor?.username}</span>{" "}
+                <span className="text-ink-2">{verb}</span>
+                {object && <span className="font-medium text-ink-1"> {object}</span>}
+              </p>
+              <span className="num whitespace-nowrap text-micro text-ink-3">
+                {formatDateTime(log.created_at)}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </SectionCard>
   );

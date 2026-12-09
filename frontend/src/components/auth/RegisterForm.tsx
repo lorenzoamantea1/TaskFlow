@@ -59,6 +59,7 @@ export function RegisterForm() {
       <Field label="Username" htmlFor="register-username" error={errors.username} required>
         <Input
           id="register-username"
+            className="h-10"
           name="username"
           autoComplete="username"
           placeholder="alice"
@@ -71,6 +72,7 @@ export function RegisterForm() {
       <Field label="Email" htmlFor="register-email" error={errors.email} required>
         <Input
           id="register-email"
+            className="h-10"
           name="email"
           type="email"
           autoComplete="email"
@@ -90,6 +92,7 @@ export function RegisterForm() {
       >
         <Input
           id="register-password"
+            className="h-10"
           name="password"
           type="password"
           autoComplete="new-password"
@@ -108,6 +111,7 @@ export function RegisterForm() {
       >
         <Input
           id="register-confirm"
+            className="h-10"
           name="confirm"
           type="password"
           autoComplete="new-password"
@@ -121,26 +125,26 @@ export function RegisterForm() {
       {serverError && (
         <p
           role="alert"
-          className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900"
+          className="rounded-md bg-danger-tint px-3 py-2 text-ui text-danger-text"
         >
           {serverError}
         </p>
       )}
 
-      <p className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+      <p className="flex items-start gap-2 rounded-md bg-surface-2 p-3 text-caption text-ink-2">
         <MailCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         We send a verification link after signup — you can keep working while your
         email is unverified.
       </p>
 
-      <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+      <button type="submit" className="btn btn-primary h-10 w-full" disabled={busy}>
         {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
         Create account
       </button>
 
-      <p className="text-center text-sm text-slate-500 dark:text-slate-400">
+      <p className="text-center text-ui text-ink-3">
         Already registered?{" "}
-        <Link href="/login" className="text-indigo-600 hover:underline dark:text-indigo-400">
+        <Link href="/login" className="font-medium text-accent-strong hover:underline">
           Sign in
         </Link>
       </p>

@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { KeyRound, Mail } from "lucide-react";
+import { ChevronRight, KeyRound, Mail } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/shell/Blocks";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
+import { Icon } from "@/components/ui/Icon";
+import { InlineEmpty, InlineError, SkeletonRows } from "@/components/ui/States";
 import { useAuthStore } from "@/stores/auth";
 import { useProjects } from "@/hooks/useProjects";
 import { useTeams } from "@/hooks/useTeams";
@@ -45,35 +47,43 @@ export function ProfileView() {
     <>
       <PageHeader title="Profile" description="Your account across TaskFlow." />
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <SectionCard title="Account">
-          <div className="flex items-center gap-4">
-            <Avatar name={user.username} avatarUrl={user.avatar_url} />
+      {/* Identity band (plan §4.11): one surface sheet, not a form card. */}
+      <section className="card mb-4 flex items-start gap-4 p-5">
+        <Avatar name={user.username} avatarUrl={user.avatar_url} size="lg" />
+        <div className="min-w-0">
+          <h2 className="truncate text-xl font-semibold tracking-[-0.01em] text-ink-1">
+            {user.username}
+          </h2>
+          <p className="truncate text-ui text-ink-3">{user.email}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge tone={user.is_verified ? "emerald" : "amber"}>
+              <Icon icon={Mail} className="h-3 w-3" />
+              {user.is_verified ? "Email verified" : "Email not verified"}
+            </Badge>
+            {!user.is_verified && (
+              <span className="text-caption text-ink-3">
+                Verify via the link we email you after signup.
+              </span>
+            )}
+          </div>
+          <p className="num mt-2 text-micro text-ink-3">
+            Member since {formatDateTime(user.created_at)}
+          </p>
+        </div>
+      </section>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <SectionCard title="Password">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                {user.username}
-              </p>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Badge tone={user.is_verified ? "emerald" : "amber"}>
-                  <Mail className="h-3 w-3" aria-hidden="true" />
-                  {user.is_verified ? "Email verified" : "Email not verified"}
-                </Badge>
-              </div>
-              <p className="mt-2 text-xs text-slate-400">
-                Member since {formatDateTime(user.created_at)}
+              <p className="text-ui font-medium text-ink-1">Reset via email</p>
+              <p className="mt-0.5 text-caption text-ink-3">
+                We don’t change passwords in-app — send yourself a secure reset link instead.
               </p>
             </div>
-          </div>
-
-          <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Password</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              We don’t change passwords in-app — send yourself a secure reset link instead.
-            </p>
             <button
               type="button"
-              className="btn btn-secondary mt-3"
+              className="btn btn-secondary"
               disabled={sending}
               onClick={() => void sendPasswordReset()}
             >
@@ -85,33 +95,61 @@ export function ProfileView() {
 
         <div className="space-y-4">
           <SectionCard title={`Projects (${projectsQuery.data?.total ?? 0})`}>
-            <ul className="space-y-2">
-              {(projectsQuery.data?.items ?? []).slice(0, 8).map((project) => (
-                <li key={project.id}>
-                  <Link
-                    href={`/projects/${project.id}`}
-                    className="block rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    {project.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {projectsQuery.isLoading ? (
+              <SkeletonRows rows={3} />
+            ) : projectsQuery.isError ? (
+              <InlineError
+                title="Projects could not be loaded"
+                onRetry={() => void projectsQuery.refetch()}
+                retrying={projectsQuery.isFetching}
+                className="py-4"
+              />
+            ) : (projectsQuery.data?.items ?? []).length === 0 ? (
+              <InlineEmpty title="No projects yet" className="py-4" />
+            ) : (
+              <ul>
+                {(projectsQuery.data?.items ?? []).slice(0, 8).map((project) => (
+                  <li key={project.id}>
+                    <Link
+                      href={`/projects/${project.id}`}
+                      className="-mx-2 flex h-9 items-center justify-between gap-2 rounded-md px-2 text-ui font-medium text-ink-1 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <span className="truncate">{project.name}</span>
+                      <Icon icon={ChevronRight} className="h-4 w-4 shrink-0 text-ink-3" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </SectionCard>
 
           <SectionCard title={`Teams (${teamsQuery.data?.total ?? 0})`}>
-            <ul className="space-y-2">
-              {(teamsQuery.data?.items ?? []).slice(0, 8).map((team) => (
-                <li key={team.id}>
-                  <Link
-                    href={`/teams/${team.id}`}
-                    className="block rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    {team.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {teamsQuery.isLoading ? (
+              <SkeletonRows rows={3} />
+            ) : teamsQuery.isError ? (
+              <InlineError
+                title="Teams could not be loaded"
+                onRetry={() => void teamsQuery.refetch()}
+                retrying={teamsQuery.isFetching}
+                className="py-4"
+              />
+            ) : (teamsQuery.data?.items ?? []).length === 0 ? (
+              <InlineEmpty title="No teams yet" className="py-4" />
+            ) : (
+              <ul>
+                {(teamsQuery.data?.items ?? []).slice(0, 8).map((team) => (
+                  <li key={team.id}>
+                    <Link
+                      href={`/teams/${team.id}`}
+                      className="-mx-2 flex h-9 items-center justify-between gap-2 rounded-md px-2 text-ui font-medium text-ink-1 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <span className="truncate">{team.name}</span>
+                      <Icon icon={ChevronRight} className="h-4 w-4 shrink-0 text-ink-3" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </SectionCard>
         </div>
       </div>

@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Download, Paperclip, Trash2, Upload } from "lucide-react";
-import { PageHeader, SectionCard } from "@/components/shell/Blocks";
+import { Download, Paperclip, Pencil, Trash2, Upload } from "lucide-react";
+import { SectionCard } from "@/components/shell/Blocks";
 import { ConfirmDialog } from "@/components/ui/Modal";
-import { EmptyState, ErrorState } from "@/components/ui/States";
-import { Field, Input, Select } from "@/components/ui/Field";
+import { ErrorState, Skeleton } from "@/components/ui/States";
+import { Input, Select, Textarea } from "@/components/ui/Field";
+import { Icon } from "@/components/ui/Icon";
+import { Menu } from "@/components/ui/Menu";
 import { TagInput } from "@/components/ui/TagInput";
 import { RichText } from "@/components/ui/RichText";
 import { Avatar } from "@/components/ui/Avatar";
-import { PillBadge } from "@/components/ui/Badge";
 import { useProject } from "@/hooks/useProjects";
 import { useDeleteTask, useTask, useUpdateTask } from "@/hooks/useTasks";
 import {
@@ -35,10 +36,19 @@ import {
 import { COLUMN_TITLES } from "@/utils/kanban";
 import { formatFileSize } from "@/utils/files";
 import { formatDateTime, formatRelative } from "@/utils/dates";
-import { PRIORITIES, TASK_STATUSES, type Attachment, type Priority, type TaskStatus } from "@/types/api";
-import { PRIORITY_LABELS } from "@/utils/labels";
+import {
+  PRIORITIES,
+  TASK_STATUSES,
+  type Attachment,
+  type Priority,
+  type TaskStatus,
+} from "@/types/api";
+import { PRIORITY_DOT, PRIORITY_LABELS, STATUS_DOT } from "@/utils/labels";
+import { cn } from "@/utils/cn";
 
 export function TaskDetailView() {
+  // NOTE: param semantics stay exactly as shipped (Next 16 quirk) — do not
+  // "fix" this in a redesign pass.
   const params = useParams<{ projectId: string; taskId: string }>();
   const projectId = Number(params.projectId);
   const taskId = Number(params.taskId);
@@ -47,9 +57,32 @@ export function TaskDetailView() {
 
   if (taskQuery.isLoading) {
     return (
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-        <div className="skeleton h-64 w-full" />
-        <div className="skeleton h-64 w-full" />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="space-y-4">
+          <Skeleton className="h-7 w-2/3" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+        <div className="space-y-4">
+          <div className="card p-4">
+            <Skeleton className="h-4 w-24" />
+            <div className="mt-4 space-y-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-8 w-full" />
+              ))}
+            </div>
+          </div>
+          <div className="card p-4">
+            <Skeleton className="h-4 w-20" />
+            <div className="mt-4 space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-5 w-full" />
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -94,6 +127,9 @@ function TaskWorkspace({
   const [description, setDescription] = useState(task.description ?? "");
   const [tags, setTags] = useState<string[]>(task.tags);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [editingDescription, setEditingDescription] = useState(false);
+  const [editingTags, setEditingTags] = useState(false);
 
   // Invariant: each form field mirrors the server copy until the user edits
   // it. Realtime task updates (new object identity from the cache) resync
@@ -123,113 +159,222 @@ function TaskWorkspace({
 
   const titleDirty = title !== task.title && title.trim().length >= 3;
   const descriptionDirty = (description || null) !== task.description;
+  const tagsDirty =
+    JSON.stringify([...tags].sort()) !== JSON.stringify([...task.tags].sort());
+  const canEdit = canEditTasks(role);
+  const assignee = (project?.members ?? []).find(
+    (member) => member.user_id === task.assigned_user_id,
+  );
 
   return (
     <>
-      <PageHeader
-        title={task.title}
-        description={`Task #${task.id}`}
-        breadcrumbs={
-          <>
-            <Link href="/projects" className="hover:text-indigo-600">
-              Projects
-            </Link>
-            <span className="mx-1">/</span>
-            <Link href={`/projects/${urlProjectId}`} className="hover:text-indigo-600">
-              {project?.name ?? "Project"}
-            </Link>
-            <span className="mx-1">/</span>
-            <Link href={`/projects/${urlProjectId}/board`} className="hover:text-indigo-600">
-              Board
-            </Link>
-          </>
-        }
-        actions={
-          canEditTasks(role) ? (
-            <button
-              type="button"
-              className="btn btn-ghost text-red-600 dark:text-red-400"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              Delete task
-            </button>
-          ) : undefined
-        }
-      />
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <nav className="text-micro text-ink-3">
+          <Link href="/projects" className="hover:text-accent-strong">
+            Projects
+          </Link>
+          <span className="mx-1">/</span>
+          <Link href={`/projects/${urlProjectId}`} className="hover:text-accent-strong">
+            {project?.name ?? "Project"}
+          </Link>
+          <span className="mx-1">/</span>
+          <Link href={`/projects/${urlProjectId}/board`} className="hover:text-accent-strong">
+            Board
+          </Link>
+        </nav>
+        {canEdit && (
+          <Menu
+            label="Task actions"
+            width="w-40"
+            items={[
+              {
+                key: "delete",
+                label: "Delete task",
+                icon: <Icon icon={Trash2} className="h-4 w-4" />,
+                danger: true,
+                onSelect: () => setConfirmDelete(true),
+              },
+            ]}
+          />
+        )}
+      </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-4">
-          <SectionCard title="Details">
-            {canEditTasks(role) ? (
-              <Field label="Title" htmlFor="task-edit-title">
-                <div className="flex gap-2">
-                  <Input
-                    id="task-edit-title"
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                    maxLength={200}
-                  />
-                  {titleDirty && (
-                    <button
-                      type="button"
-                      className="btn btn-primary shrink-0"
-                      disabled={update.isPending}
-                      onClick={() => update.mutate({ title: title.trim() })}
-                    >
-                      Save title
-                    </button>
-                  )}
-                </div>
-              </Field>
-            ) : (
-              <p className="text-sm text-slate-900 dark:text-slate-100">{task.title}</p>
-            )}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-6">
+          {/* Editable heading: document text at rest, input only while editing. */}
+          {canEdit && !editingTitle ? (
+            <div className="group/title flex items-start gap-2">
+              <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-[-0.01em] text-ink-1">
+                {task.title}
+              </h1>
+              <button
+                type="button"
+                aria-label="Edit title"
+                onClick={() => setEditingTitle(true)}
+                className="btn btn-ghost h-7 w-7 shrink-0 p-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/title:opacity-100"
+              >
+                <Icon icon={Pencil} className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : canEdit ? (
+            <div className="space-y-2">
+              <Input
+                aria-label="Task title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                maxLength={200}
+              />
+              <div className="flex items-center gap-2">
+                {titleDirty && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={update.isPending}
+                    onClick={() => {
+                      update.mutate({ title: title.trim() });
+                      setEditingTitle(false);
+                    }}
+                  >
+                    Save title
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setTitle(task.title);
+                    setEditingTitle(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink-1">
+              {task.title}
+            </h1>
+          )}
+          <p className="num text-caption text-ink-3">Task #{task.id}</p>
 
-            <div className="mt-4">
-              <p className="field-label">Description</p>
-              {canEditTasks(role) ? (
-                <>
-                  <textarea
+          <section className="group/desc">
+            <header className="flex items-center gap-1">
+              <h2 className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                Description
+              </h2>
+              {canEdit && !editingDescription && (
+                <button
+                  type="button"
+                  aria-label="Edit description"
+                  onClick={() => setEditingDescription(true)}
+                  className="btn btn-ghost h-6 w-6 p-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/desc:opacity-100"
+                >
+                  <Icon icon={Pencil} className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </header>
+            <div className="mt-1">
+              {canEdit && editingDescription ? (
+                <div className="space-y-2">
+                  <Textarea
                     aria-label="Task description"
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
-                    className="field-input min-h-32 w-full resize-y"
+                    className="min-h-32"
                   />
-                  {descriptionDirty && (
+                  <div className="flex items-center gap-2">
+                    {descriptionDirty && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={update.isPending}
+                        onClick={() => {
+                          update.mutate({ description: description || null });
+                          setEditingDescription(false);
+                        }}
+                      >
+                        Save description
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="btn btn-primary mt-2"
-                      disabled={update.isPending}
-                      onClick={() => update.mutate({ description: description || null })}
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        setDescription(task.description ?? "");
+                        setEditingDescription(false);
+                      }}
                     >
-                      Save description
+                      Cancel
                     </button>
-                  )}
-                </>
+                  </div>
+                </div>
               ) : description ? (
                 <RichText content={description} />
               ) : (
-                <p className="text-sm text-slate-400">No description.</p>
+                <p className="text-ui text-ink-3">No description.</p>
               )}
             </div>
+          </section>
 
-            {canEditTasks(role) && (
-              <Field label="Tags" htmlFor="task-edit-tags" className="mt-4" hint="Press Enter to add.">
-                <TagInput id="task-edit-tags" value={tags} onChange={setTags} />
-                {JSON.stringify([...tags].sort()) !== JSON.stringify([...task.tags].sort()) && (
+          <section>
+            <header className="flex items-center gap-2">
+              <h2 className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                Tags
+              </h2>
+              {canEdit && !editingTags && (
+                <button
+                  type="button"
+                  onClick={() => setEditingTags(true)}
+                  className="text-caption font-medium text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Edit tags
+                </button>
+              )}
+            </header>
+            {canEdit && editingTags ? (
+              <div className="mt-2 space-y-2">
+                <TagInput id="task-tags-edit" value={tags} onChange={setTags} />
+                <div className="flex items-center gap-2">
+                  {tagsDirty && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={update.isPending}
+                      onClick={() => {
+                        update.mutate({ tags });
+                        setEditingTags(false);
+                      }}
+                    >
+                      Save tags
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="btn btn-secondary mt-2"
-                    disabled={update.isPending}
-                    onClick={() => update.mutate({ tags })}
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      setTags(task.tags);
+                      setEditingTags(false);
+                    }}
                   >
-                    Save tags
+                    Cancel
                   </button>
-                )}
-              </Field>
+                </div>
+              </div>
+            ) : tags.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex h-6 items-center rounded-sm border border-line bg-surface px-2 font-mono text-micro text-ink-2"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-ui text-ink-3">No tags.</p>
             )}
-          </SectionCard>
+          </section>
 
           <CommentsSection
             taskId={task.id}
@@ -247,13 +392,15 @@ function TaskWorkspace({
         </div>
 
         <div className="space-y-4">
-          <SectionCard title="Properties">
-            <div className="space-y-4">
-              <Field label="Status" htmlFor="task-status">
+          <RailCard title="Properties">
+            <div className="mt-2">
+              <PropRow label="Status">
                 <Select
                   id="task-status"
+                  aria-label="Status"
                   value={task.status}
-                  disabled={!canEditTasks(role) || update.isPending}
+                  disabled={!canEdit || update.isPending}
+                  className="w-36 py-1 text-ui"
                   onChange={(event) =>
                     update.mutate({ status: event.target.value as TaskStatus })
                   }
@@ -264,94 +411,110 @@ function TaskWorkspace({
                     </option>
                   ))}
                 </Select>
-              </Field>
-              <Field label="Priority" htmlFor="task-priority">
-                <Select
-                  id="task-priority"
-                  value={task.priority}
-                  disabled={!canEditTasks(role) || update.isPending}
-                  onChange={(event) =>
-                    update.mutate({ priority: event.target.value as Priority })
-                  }
-                >
-                  {PRIORITIES.map((value) => (
-                    <option key={value} value={value}>
-                      {PRIORITY_LABELS[value]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Due date" htmlFor="task-due">
+              </PropRow>
+              <PropRow label="Priority">
+                <span className="relative inline-flex items-center">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute left-2.5 h-1.5 w-1.5 rounded-full",
+                      PRIORITY_DOT[task.priority],
+                    )}
+                  />
+                  <Select
+                    id="task-priority"
+                    aria-label="Priority"
+                    value={task.priority}
+                    disabled={!canEdit || update.isPending}
+                    className="w-36 py-1 pl-7 text-ui"
+                    onChange={(event) =>
+                      update.mutate({ priority: event.target.value as Priority })
+                    }
+                  >
+                    {PRIORITIES.map((value) => (
+                      <option key={value} value={value}>
+                        {PRIORITY_LABELS[value]}
+                      </option>
+                    ))}
+                  </Select>
+                </span>
+              </PropRow>
+              <PropRow label="Due date">
                 <Input
                   id="task-due"
+                  aria-label="Due date"
                   type="date"
                   value={task.due_date ?? ""}
-                  disabled={!canEditTasks(role) || update.isPending}
+                  disabled={!canEdit || update.isPending}
+                  className="w-36 py-1 text-ui"
                   onChange={(event) =>
                     update.mutate({ due_date: event.target.value || null })
                   }
                 />
-              </Field>
-              <Field label="Assignee" htmlFor="task-assignee">
-                <Select
-                  id="task-assignee"
-                  value={task.assigned_user_id ?? 0}
-                  disabled={!canEditTasks(role) || update.isPending}
-                  onChange={(event) =>
-                    update.mutate({
-                      assigned_user_id: Number(event.target.value) || null,
-                    })
-                  }
-                >
-                  <option value={0}>Unassigned</option>
-                  {(project?.members ?? []).map((member) => (
-                    <option key={member.user_id} value={member.user_id}>
-                      {member.username}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-          </SectionCard>
-
-          <SectionCard title="Timeline">
-            <dl className="space-y-2 text-sm">
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Created</dt>
-                <dd className="text-slate-700 dark:text-slate-300">
-                  {formatDateTime(task.created_at)}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Updated</dt>
-                <dd className="text-slate-700 dark:text-slate-300">
-                  {formatRelative(task.updated_at)}
-                </dd>
-              </div>
-              {task.completed_at && (
-                <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500 dark:text-slate-400">Completed</dt>
-                  <dd className="text-slate-700 dark:text-slate-300">
-                    {formatDateTime(task.completed_at)}
-                  </dd>
-                </div>
-              )}
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Status</dt>
-                <dd>
-                  <PillBadge
-                    className={
-                      task.status === "completed"
-                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                        : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              </PropRow>
+              <PropRow label="Assignee">
+                <span className="flex items-center gap-2">
+                  {assignee && (
+                    <Avatar
+                      name={assignee.username}
+                      avatarUrl={assignee.avatar_url}
+                      size="xs"
+                    />
+                  )}
+                  <Select
+                    id="task-assignee"
+                    aria-label="Assignee"
+                    value={task.assigned_user_id ?? 0}
+                    disabled={!canEdit || update.isPending}
+                    className="w-32 py-1 text-ui"
+                    onChange={(event) =>
+                      update.mutate({
+                        assigned_user_id: Number(event.target.value) || null,
+                      })
                     }
                   >
-                    {COLUMN_TITLES[task.status]}
-                  </PillBadge>
-                </dd>
-              </div>
+                    <option value={0}>Unassigned</option>
+                    {(project?.members ?? []).map((member) => (
+                      <option key={member.user_id} value={member.user_id}>
+                        {member.username}
+                      </option>
+                    ))}
+                  </Select>
+                </span>
+              </PropRow>
+            </div>
+          </RailCard>
+
+          <RailCard title="Timeline">
+            <dl className="mt-2">
+              <TimelineRow label="Created">
+                <span className="num text-caption text-ink-1">
+                  {formatDateTime(task.created_at)}
+                </span>
+              </TimelineRow>
+              <TimelineRow label="Updated">
+                <span className="num text-caption text-ink-1">
+                  {formatRelative(task.updated_at)}
+                </span>
+              </TimelineRow>
+              {task.completed_at && (
+                <TimelineRow label="Completed">
+                  <span className="num text-caption text-ink-1">
+                    {formatDateTime(task.completed_at)}
+                  </span>
+                </TimelineRow>
+              )}
+              <TimelineRow label="Status">
+                <span className="inline-flex items-center gap-1.5 text-caption text-ink-2">
+                  <span
+                    aria-hidden="true"
+                    className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT[task.status])}
+                  />
+                  {COLUMN_TITLES[task.status]}
+                </span>
+              </TimelineRow>
             </dl>
-          </SectionCard>
+          </RailCard>
         </div>
       </div>
 
@@ -370,6 +533,56 @@ function TaskWorkspace({
   );
 }
 
+/* Rail primitives (plan §4.7): 16px padding, 36px label/value rows. */
+
+function RailCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="card p-4">
+      <h2 className="text-body font-semibold text-ink-1">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function PropRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-9 items-center justify-between gap-3 py-1">
+      <span className="shrink-0 text-ui text-ink-2">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function TimelineRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-8 items-center justify-between gap-2 py-1">
+      <dt className="text-ui text-ink-3">{label}</dt>
+      <dd className="text-right">{children}</dd>
+    </div>
+  );
+}
+
+/** Comment body with @mentions rendered as accent-soft chips (§4.7). */
+function CommentBody({ content }: { content: string }) {
+  const parts = content.split(/(@[A-Za-z0-9_.-]+)/g);
+  return (
+    <p className="whitespace-pre-wrap text-body text-ink-1">
+      {parts.map((part, index) =>
+        /^@[A-Za-z0-9_.-]+$/.test(part) ? (
+          <span
+            key={index}
+            className="rounded-sm bg-accent-soft px-1 font-medium text-accent-strong"
+          >
+            {part}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </p>
+  );
+}
+
 function CommentsSection({
   taskId,
   canComment: allowed,
@@ -385,55 +598,82 @@ function CommentsSection({
   const addComment = useAddComment(taskId);
   const deleteComment = useDeleteComment(taskId);
   const [draft, setDraft] = useState("");
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  const submitDraft = () => {
+    const trimmed = draft.trim();
+    if (!trimmed || addComment.isPending) return;
+    addComment.mutate(trimmed, { onSuccess: () => setDraft("") });
+  };
 
   return (
     <SectionCard title="Comments" description={`${commentsQuery.data?.length ?? 0} comment(s)`}>
-      <ul className="space-y-4">
-        {(commentsQuery.data ?? []).map((comment) => (
-          <li key={comment.id} className="flex items-start gap-3">
-            <Avatar name={comment.author.username} avatarUrl={comment.author.avatar_url} size="sm" />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-medium text-slate-700 dark:text-slate-300">
-                  {comment.author.username}
-                </span>{" "}
-                · {formatRelative(comment.created_at)}
-              </p>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">
-                {comment.content}
-              </p>
-            </div>
-            {(comment.user_id === currentUserId || isAdminOrAbove) && (
-              <button
-                type="button"
-                className="btn btn-ghost px-2 text-slate-400 hover:text-red-600"
-                aria-label="Delete comment"
-                onClick={() => deleteComment.mutate(comment.id)}
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {(commentsQuery.data ?? []).length === 0 ? (
+        <p className="py-2 text-ui text-ink-3">No comments yet.</p>
+      ) : (
+        <ul>
+          {(commentsQuery.data ?? []).map((comment) => (
+            <li
+              key={comment.id}
+              className="flex min-h-10 items-start gap-3 border-b border-line py-2.5 last:border-b-0"
+            >
+              <Avatar
+                name={comment.author.username}
+                avatarUrl={comment.author.avatar_url}
+                size="sm"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-2">
+                  <p className="truncate text-ui font-semibold text-ink-1">
+                    {comment.author.username}
+                  </p>
+                  <p className="num ml-auto whitespace-nowrap text-micro text-ink-3">
+                    {formatRelative(comment.created_at)}
+                  </p>
+                </div>
+                <div className="mt-0.5">
+                  <CommentBody content={comment.content} />
+                </div>
+              </div>
+              {(comment.user_id === currentUserId || isAdminOrAbove) && (
+                <button
+                  type="button"
+                  className="btn btn-ghost h-7 w-7 shrink-0 p-0 text-ink-3 hover:text-danger-text"
+                  aria-label="Delete comment"
+                  onClick={() => setConfirmDeleteId(comment.id)}
+                >
+                  <Icon icon={Trash2} className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {allowed ? (
         <form
-          className="mt-4 flex flex-col gap-2"
+          className="mt-4 rounded-md border border-line-strong bg-surface transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!draft.trim()) return;
-            addComment.mutate(draft.trim(), { onSuccess: () => setDraft("") });
+            submitDraft();
           }}
         >
           <textarea
             aria-label="New comment"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                submitDraft();
+              }
+            }}
             placeholder="Write a comment…"
-            className="field-input min-h-20 w-full resize-y"
+            className="min-h-20 w-full resize-y rounded-md bg-transparent px-3 py-2 text-body text-ink-1 outline-none placeholder:text-ink-3"
           />
-          <div className="flex justify-end">
+          <div className="flex items-center justify-between gap-2 px-2 pb-2">
+            <span className="text-caption text-ink-3">Enter to send</span>
             <button
               type="submit"
               className="btn btn-primary"
@@ -444,8 +684,28 @@ function CommentsSection({
           </div>
         </form>
       ) : (
-        <p className="mt-4 text-sm text-slate-400">Only members can comment.</p>
+        <p className="mt-4 text-ui text-ink-3">Only members can comment.</p>
       )}
+
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title="Delete this comment?"
+        description="The comment is removed for everyone."
+        confirmLabel="Delete comment"
+        busy={pendingDeleteId !== null}
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          if (confirmDeleteId === null) return;
+          const id = confirmDeleteId;
+          setPendingDeleteId(id);
+          deleteComment.mutate(id, {
+            onSettled: () => {
+              setPendingDeleteId(null);
+              setConfirmDeleteId(null);
+            },
+          });
+        }}
+      />
     </SectionCard>
   );
 }
@@ -465,6 +725,8 @@ function AttachmentsSection({
   const upload = useUploadAttachment(taskId);
   const removeAttachment = useDeleteAttachment(taskId);
   const [downloading, setDownloading] = useState<number | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const download = async (attachment: Attachment) => {
     setDownloading(attachment.id);
@@ -480,66 +742,95 @@ function AttachmentsSection({
     }
   };
 
+  const uploadButton = allowed ? (
+    <label className="btn btn-secondary cursor-pointer">
+      <Icon icon={Upload} className="h-4 w-4" />
+      Upload
+      <input
+        type="file"
+        className="sr-only"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) upload.mutate(file);
+          event.target.value = "";
+        }}
+      />
+    </label>
+  ) : undefined;
+
+  const attachments = attachmentsQuery.data ?? [];
+  const isEmpty = attachmentsQuery.data !== undefined && attachments.length === 0;
+
   return (
     <SectionCard
       title="Attachments"
       description="Up to 10 MiB — pdf, images, text, archives."
-      actions={
-        allowed ? (
-          <label className="btn btn-secondary cursor-pointer">
-            <Upload className="h-4 w-4" aria-hidden="true" />
-            Upload
-            <input
-              type="file"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) upload.mutate(file);
-                event.target.value = "";
-              }}
-            />
-          </label>
-        ) : undefined
-      }
+      // The slim empty state carries its own inline Upload, so the header
+      // action only shows when there is something to upload next to.
+      actions={isEmpty ? undefined : uploadButton}
     >
-      {attachmentsQuery.data && attachmentsQuery.data.length === 0 && (
-        <EmptyState title="No attachments" description="Upload files to share context." />
+      {isEmpty && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line-strong px-3 py-2">
+          <p className="text-ui text-ink-3">No attachments yet.</p>
+          {uploadButton}
+        </div>
       )}
-      <ul className="divide-y divide-slate-200 dark:divide-slate-800">
-        {(attachmentsQuery.data ?? []).map((attachment) => (
-          <li key={attachment.id} className="flex items-center gap-3 py-2.5">
-            <Paperclip className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+      <ul className="divide-y divide-line">
+        {attachments.map((attachment) => (
+          <li key={attachment.id} className="flex items-center gap-3 py-2">
+            <Icon icon={Paperclip} className="h-4 w-4 shrink-0 text-ink-3" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">
+              <p className="truncate text-ui font-medium text-ink-1">
                 {attachment.filename}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {formatFileSize(attachment.file_size)} · {attachment.uploader.username} ·{" "}
+              <p className="text-caption text-ink-3">
+                <span className="num">{formatFileSize(attachment.file_size)}</span> ·{" "}
+                {attachment.uploader.username} ·{" "}
                 {formatRelative(attachment.created_at)}
               </p>
             </div>
             <button
               type="button"
-              className="btn btn-ghost px-2"
+              className="btn btn-ghost h-7 w-7 p-0"
               aria-label={`Download ${attachment.filename}`}
               disabled={downloading === attachment.id}
               onClick={() => void download(attachment)}
             >
-              <Download className="h-4 w-4" aria-hidden="true" />
+              <Icon icon={Download} className="h-4 w-4" />
             </button>
             {(attachment.uploaded_by === currentUserId || isAdminOrAbove) && (
               <button
                 type="button"
-                className="btn btn-ghost px-2 text-slate-400 hover:text-red-600"
+                className="btn btn-ghost h-7 w-7 p-0 text-ink-3 hover:text-danger-text"
                 aria-label={`Delete ${attachment.filename}`}
-                onClick={() => removeAttachment.mutate(attachment.id)}
+                onClick={() => setConfirmDeleteId(attachment.id)}
               >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <Icon icon={Trash2} className="h-3.5 w-3.5" />
               </button>
             )}
           </li>
         ))}
       </ul>
+
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title="Delete this attachment?"
+        description="The file is removed for everyone."
+        confirmLabel="Delete attachment"
+        busy={pendingDeleteId !== null}
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          if (confirmDeleteId === null) return;
+          const id = confirmDeleteId;
+          setPendingDeleteId(id);
+          removeAttachment.mutate(id, {
+            onSettled: () => {
+              setPendingDeleteId(null);
+              setConfirmDeleteId(null);
+            },
+          });
+        }}
+      />
     </SectionCard>
   );
 }

@@ -957,6 +957,17 @@ doing it twice; `TaskDetailView` param bug (§1.2) must not be regressed — kee
   have `scope="col"`; vitest green (TaskCard/Modal tests still pass — they assert
   testids, keep `data-testid` attributes); `shots-p2/` compared to baseline.
 
+**Phase 2 — COMPLETE (2026-12-09).** 22 files restyled + 4 added
+(`ui/MemberTable.tsx` shared by ProjectDetailView/TeamDetailView, `ui/Menu.tsx`,
+`ui/Segmented.tsx`, `marketing/MockBoard.tsx` for landing/auth mock board).
+`TaskFormModal` needed no changes — already composed of tokenized primitives.
+Verified: zero legacy color utilities in scope files; `ConfirmDialog` on every
+destructive path; `scope="col"` on all in-scope tables (only out-of-scope
+`AnalyticsView` still pending, owned by Phase 3); skeleton/empty/error states per
+section; shell byte-identical to Phase 1 in `shots-p2/`; tsc + 48/48 vitest +
+eslint green. Implementation ran in a subagent that exited before its report;
+tree was audited gate-by-gate and shot-by-shot before acceptance.
+
 ### Phase 3 — Board + analytics + charts
 
 Files: `components/board/BoardView.tsx`; `components/tasks/TaskCard.tsx`;

@@ -7,6 +7,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AvatarGroup } from "@/components/ui/Avatar";
+import { Icon } from "@/components/ui/Icon";
 import { PillBadge } from "@/components/ui/Badge";
 import { ProgressBar } from "@/components/ui/Progress";
 import type { Project } from "@/types/api";
@@ -49,11 +50,11 @@ export function ProjectListRow({
       <div className="min-w-0 flex-1 basis-64">
         <Link
           href={`/projects/${project.id}`}
-          className="block truncate text-sm font-semibold text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400"
+          className="block truncate text-body font-semibold text-ink-1 hover:text-accent-strong"
         >
           {project.name}
         </Link>
-        <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-0.5 truncate text-caption text-ink-3">
           {project.description || "No description"}
         </p>
       </div>
@@ -77,8 +78,8 @@ export function ProjectListRow({
 
       <span
         className={cn(
-          "hidden w-36 shrink-0 text-xs text-slate-500 lg:block dark:text-slate-400",
-          deadlineOverdue && "font-medium text-red-600 dark:text-red-400",
+          "num hidden w-36 shrink-0 text-caption text-ink-3 lg:block",
+          deadlineOverdue && "font-medium text-danger-text",
         )}
       >
         {project.deadline
@@ -87,6 +88,7 @@ export function ProjectListRow({
       </span>
 
       <AvatarGroup
+        size="xs"
         people={project.members.map((member) => ({
           name: member.username,
           avatarUrl: member.avatar_url,
@@ -94,13 +96,13 @@ export function ProjectListRow({
       />
 
       {(canManage || canDelete) && (
-        <div className="flex shrink-0 items-center gap-1 border-l border-slate-200 pl-3 dark:border-slate-800">
+        <div className="flex shrink-0 items-center gap-1 border-l border-line pl-3">
           <Link
             href={`/projects/${project.id}/board`}
             aria-label={`Open the board for ${project.name}`}
-            className="btn btn-ghost px-2"
+            className="btn btn-ghost h-8 w-8 p-0"
           >
-            <KanbanSquare className="h-4 w-4" aria-hidden="true" />
+            <Icon icon={KanbanSquare} className="h-4 w-4" />
           </Link>
           {canManage && (
             <button
@@ -112,13 +114,12 @@ export function ProjectListRow({
                   ? `Unarchive ${project.name}`
                   : `Archive ${project.name}`
               }
-              className="btn btn-ghost px-2"
+              className="btn btn-ghost h-8 w-8 p-0"
             >
-              {project.status === "archived" ? (
-                <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Archive className="h-4 w-4" aria-hidden="true" />
-              )}
+              <Icon
+                icon={project.status === "archived" ? ArchiveRestore : Archive}
+                className="h-4 w-4"
+              />
             </button>
           )}
           {canDelete && (
@@ -127,18 +128,18 @@ export function ProjectListRow({
               disabled={busy}
               onClick={onDelete}
               aria-label={`Delete ${project.name}`}
-              className="btn btn-ghost px-2 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950"
+              className="btn btn-ghost h-8 w-8 p-0 text-danger-text hover:bg-danger-tint"
             >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <Icon icon={Trash2} className="h-4 w-4" />
             </button>
           )}
           {canManage && (
             <Link
               href={`/projects/${project.id}?tab=settings`}
               aria-label={`Settings for ${project.name}`}
-              className="btn btn-ghost px-2"
+              className="btn btn-ghost h-8 w-8 p-0"
             >
-              <Settings2 className="h-4 w-4" aria-hidden="true" />
+              <Icon icon={Settings2} className="h-4 w-4" />
             </Link>
           )}
         </div>

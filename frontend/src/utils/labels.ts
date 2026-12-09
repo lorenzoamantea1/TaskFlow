@@ -135,7 +135,20 @@ const ACTIVITY_PHRASES: Record<string, string> = {
   "team.deleted": "deleted a team",
 };
 
-export function describeActivity(log: ActivityLog): string {
+export interface ActivityParts {
+  /** Leading verb(s), e.g. "created" — rendered quiet (ink-2). */
+  verb: string;
+  /** Everything after the first space incl. metadata suffix; "" when the
+   *  phrase is verb-only (e.g. "commented") — rendered medium (ink-1). */
+  object: string;
+}
+
+/**
+ * Split an activity phrase into verb / object so views can set the object in
+ * ink-1 medium and the verb in ink-2 (plan §4.3). `describeActivity` stays
+ * the flat-string API for callers that don't need the split.
+ */
+export function describeActivityParts(log: ActivityLog): ActivityParts {
   const phrase = ACTIVITY_PHRASES[log.action] ?? log.action.replace(".", " ");
   const metadata = log.metadata ?? {};
   const details: string[] = [];
@@ -148,5 +161,12 @@ export function describeActivity(log: ActivityLog): string {
   if (typeof metadata.name === "string") details.push(`“${metadata.name}”`);
   if (typeof metadata.role === "string") details.push(`role: ${metadata.role}`);
   const suffix = details.length > 0 ? ` (${details.join(", ")})` : "";
-  return `${phrase}${suffix}`;
+  const space = phrase.indexOf(" ");
+  if (space === -1) return { verb: phrase, object: "" };
+  return { verb: phrase.slice(0, space), object: `${phrase.slice(space + 1)}${suffix}` };
+}
+
+export function describeActivity(log: ActivityLog): string {
+  const { verb, object } = describeActivityParts(log);
+  return object ? `${verb} ${object}` : verb;
 }

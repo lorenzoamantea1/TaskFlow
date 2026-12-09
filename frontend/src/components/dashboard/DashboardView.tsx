@@ -18,10 +18,11 @@ import {
 } from "recharts";
 import { PageHeader, SectionCard, StatCard } from "@/components/shell/Blocks";
 import { Avatar } from "@/components/ui/Avatar";
-import { ErrorState, SkeletonStats } from "@/components/ui/States";
+import { Icon } from "@/components/ui/Icon";
+import { ErrorState, Skeleton, SkeletonStats } from "@/components/ui/States";
 import { useAnalyticsOverview, useAnalyticsTasks } from "@/hooks/useAnalytics";
 import { useAuthStore } from "@/stores/auth";
-import { describeActivity } from "@/utils/labels";
+import { describeActivityParts } from "@/utils/labels";
 import {
   daysUntil,
   formatDate,
@@ -42,6 +43,28 @@ export function DashboardView() {
       <>
         <PageHeader title={`Welcome back, ${user?.username ?? "friend"}`} />
         <SkeletonStats />
+        <div className="mt-6 grid gap-4 xl:grid-cols-3">
+          <div className="card p-5 xl:col-span-2">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="mt-4 h-52 w-full" />
+          </div>
+          <div className="card p-5">
+            <Skeleton className="h-4 w-32" />
+            <div className="mt-4 space-y-2">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <Skeleton key={index} className="h-11 w-full" />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="card mt-4 p-5">
+          <Skeleton className="h-4 w-32" />
+          <div className="mt-4 space-y-2">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <Skeleton key={index} className="h-9 w-full" />
+            ))}
+          </div>
+        </div>
       </>
     );
   }
@@ -70,33 +93,34 @@ export function DashboardView() {
         description="Your workload at a glance — projects, deadlines and what moved this week."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Stat row: 2×2 on mobile/tablet (plan §8), 4-across from lg. */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="Projects"
           value={overview.total_projects}
           hint="Visible to you"
-          icon={<FolderKanban className="h-4 w-4 text-slate-400" aria-hidden="true" />}
+          icon={<Icon icon={FolderKanban} className="h-4 w-4" />}
         />
         <StatCard
           label="Active tasks"
           value={overview.active_tasks}
           hint="Not completed yet"
           tone="info"
-          icon={<Clock3 className="h-4 w-4 text-slate-400" aria-hidden="true" />}
+          icon={<Icon icon={Clock3} className="h-4 w-4" />}
         />
         <StatCard
           label="Completed"
           value={overview.completed_tasks}
           hint={`${overview.tasks_completed_last_7_days} in the last 7 days`}
           tone="success"
-          icon={<CheckCircle2 className="h-4 w-4 text-slate-400" aria-hidden="true" />}
+          icon={<Icon icon={CheckCircle2} className="h-4 w-4" />}
         />
         <StatCard
           label="Overdue"
           value={overview.overdue_tasks}
           hint="Past their due date"
           tone={overview.overdue_tasks > 0 ? "danger" : "default"}
-          icon={<AlertTriangle className="h-4 w-4 text-slate-400" aria-hidden="true" />}
+          icon={<Icon icon={AlertTriangle} className="h-4 w-4" />}
         />
       </div>
 
@@ -106,8 +130,10 @@ export function DashboardView() {
           description="Throughput across your projects"
           className="xl:col-span-2"
         >
-          {weekly.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+          {weeklyQuery.isLoading ? (
+            <Skeleton className="h-52 w-full" />
+          ) : weekly.length === 0 ? (
+            <p className="py-8 text-center text-ui text-ink-3">
               No completed tasks yet — close a card and it shows up here.
             </p>
           ) : (
@@ -156,21 +182,24 @@ export function DashboardView() {
               </ResponsiveContainer>
             </div>
           )}
-          <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-3 flex flex-wrap gap-4 text-caption text-ink-3">
             <span className="inline-flex items-center gap-1">
-              <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-              {overview.tasks_completed_last_30_days} completed in 30 days
+              <Icon icon={TrendingUp} className="h-3.5 w-3.5" />
+              <span className="num">{overview.tasks_completed_last_30_days}</span>
+              completed in 30 days
             </span>
-            <span>Avg cycle time: {formatHours(overview.avg_completion_hours)}</span>
-            <span>Completion rate: {formatPercent(overview.completion_rate)}</span>
+            <span>
+              Avg cycle time: <span className="num">{formatHours(overview.avg_completion_hours)}</span>
+            </span>
+            <span>
+              Completion rate: <span className="num">{formatPercent(overview.completion_rate)}</span>
+            </span>
           </div>
         </SectionCard>
 
         <SectionCard title="Upcoming deadlines" description="Next 14 days, overdue first">
           {overview.upcoming_deadlines.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
-              Nothing due soon. Nice.
-            </p>
+            <p className="py-6 text-center text-ui text-ink-3">Nothing due soon. Nice.</p>
           ) : (
             <ul className="space-y-2">
               {overview.upcoming_deadlines.map((item) => {
@@ -181,39 +210,44 @@ export function DashboardView() {
                     <Link
                       href={`/projects/${item.project_id}/tasks/${item.task_id}`}
                       className={cn(
-                        "flex items-center gap-3 rounded-lg border p-2.5 transition hover:border-indigo-300 dark:hover:border-indigo-700",
+                        "relative flex h-11 items-center gap-3 overflow-hidden rounded-md border px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                         overdue
-                          ? "border-red-200 bg-red-50/60 dark:border-red-900 dark:bg-red-950/40"
-                          : "border-slate-200 dark:border-slate-800",
+                          ? "border-prio-urgent-dot/30 bg-prio-urgent-tint hover:border-prio-urgent-dot/50"
+                          : "border-line hover:border-line-strong hover:bg-surface-2/60",
                       )}
                     >
+                      {overdue && (
+                        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-danger" />
+                      )}
                       <Avatar
                         name={item.assignee?.username ?? "Unassigned"}
                         avatarUrl={item.assignee?.avatar_url}
                         size="sm"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                        <span className="block truncate text-ui font-medium text-ink-1">
                           {item.title}
                         </span>
-                        <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
+                        <span className="block truncate text-micro text-ink-3">
                           {item.project_name}
                         </span>
                       </span>
-                      <span
-                        className={cn(
-                          "text-right text-xs",
-                          overdue
-                            ? "font-semibold text-red-600 dark:text-red-400"
-                            : "text-slate-500 dark:text-slate-400",
-                        )}
-                      >
-                        {overdue
-                          ? `${Math.abs(days ?? 0)}d late`
-                          : days === 0
-                            ? "today"
-                            : `in ${days}d`}
-                        <span className="block">{formatDate(item.due_date)}</span>
+                      <span className="text-right">
+                        <span
+                          className={cn(
+                            "num block text-caption",
+                            overdue ? "font-medium text-danger-text" : "text-ink-2",
+                          )}
+                        >
+                          {overdue
+                            ? `${Math.abs(days ?? 0)}d late`
+                            : days === 0
+                              ? "today"
+                              : `in ${days}d`}
+                        </span>
+                        <span className="num block text-micro text-ink-3">
+                          {formatDate(item.due_date)}
+                        </span>
                       </span>
                     </Link>
                   </li>
@@ -226,38 +260,38 @@ export function DashboardView() {
 
       <SectionCard title="Recent activity" className="mt-4">
         {overview.recent_activity.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+          <p className="py-6 text-center text-ui text-ink-3">
             Activity will appear here as your team works.
           </p>
         ) : (
-          <ul className="space-y-3">
-            {overview.recent_activity.map((log) => (
-              <li key={log.id} className="flex items-start gap-3 text-sm">
-                <Avatar
-                  name={log.actor.username}
-                  avatarUrl={log.actor.avatar_url}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
-                    {log.actor.username}
-                  </span>{" "}
-                  <span className="text-slate-600 dark:text-slate-300">
-                    {describeActivity(log)}
+          <ul>
+            {overview.recent_activity.map((log) => {
+              const { verb, object } = describeActivityParts(log);
+              return (
+                <li
+                  key={log.id}
+                  className="flex min-h-9 items-center gap-3 border-b border-line py-1.5 last:border-b-0"
+                >
+                  <Avatar name={log.actor.username} avatarUrl={log.actor.avatar_url} size="sm" />
+                  <span className="min-w-0 flex-1 truncate text-ui">
+                    <span className="font-medium text-ink-1">{log.actor.username}</span>{" "}
+                    <span className="text-ink-2">{verb}</span>
+                    {object && <span className="font-medium text-ink-1"> {object}</span>}
+                    {log.task_id && log.project_id && (
+                      <Link
+                        href={`/projects/${log.project_id}/tasks/${log.task_id}`}
+                        className="ml-1.5 text-caption text-accent-strong hover:underline"
+                      >
+                        view
+                      </Link>
+                    )}
                   </span>
-                  {log.task_id && log.project_id && (
-                    <Link
-                      href={`/projects/${log.project_id}/tasks/${log.task_id}`}
-                      className="ml-1 text-xs text-indigo-600 hover:underline dark:text-indigo-400"
-                    >
-                      view
-                    </Link>
-                  )}
-                </span>
-                <span className="whitespace-nowrap text-xs text-slate-400">
-                  {formatDate(log.created_at)}
-                </span>
-              </li>
-            ))}
+                  <span className="num whitespace-nowrap text-micro text-ink-3">
+                    {formatDate(log.created_at)}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </SectionCard>

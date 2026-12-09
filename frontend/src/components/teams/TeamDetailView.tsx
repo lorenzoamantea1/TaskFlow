@@ -3,20 +3,24 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
+import { ChevronRight, Trash2 } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/shell/Blocks";
 import { ConfirmDialog } from "@/components/ui/Modal";
-import { ErrorState } from "@/components/ui/States";
-import { Field, Input, Select } from "@/components/ui/Field";
-import { Avatar } from "@/components/ui/Avatar";
-import { PillBadge } from "@/components/ui/Badge";
-import { useDeleteTeam, useTeam, useTeamMemberMutations, useUpdateTeam } from "@/hooks/useTeams";
+import { ErrorState, InlineEmpty, SkeletonRows } from "@/components/ui/States";
+import { Field, Input } from "@/components/ui/Field";
+import { Icon } from "@/components/ui/Icon";
+import { MemberTable, type MemberTableRow } from "@/components/ui/MemberTable";
+import {
+  useDeleteTeam,
+  useTeam,
+  useTeamMemberMutations,
+  useUpdateTeam,
+} from "@/hooks/useTeams";
 import { useProjects } from "@/hooks/useProjects";
 import { useAuthStore } from "@/stores/auth";
 import { ApiError } from "@/services/api";
-import { effectiveTeamRole, canDeleteTeam, canEditTeam, isOwnerRow } from "@/utils/rbac";
-import { ROLES, type Role } from "@/types/api";
-import { ROLE_BADGE, ROLE_LABELS } from "@/utils/labels";
+import { effectiveTeamRole, canDeleteTeam, canEditTeam } from "@/utils/rbac";
+import type { Role } from "@/types/api";
 
 export function TeamDetailView() {
   const params = useParams<{ id: string }>();
@@ -32,7 +36,14 @@ export function TeamDetailView() {
     return (
       <div className="grid gap-4">
         <div className="skeleton h-16 w-full" />
-        <div className="skeleton h-64 w-full" />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="card p-5">
+            <SkeletonRows rows={4} />
+          </div>
+          <div className="card p-4">
+            <SkeletonRows rows={3} />
+          </div>
+        </div>
       </div>
     );
   }
@@ -74,13 +85,17 @@ function TeamWorkspace({
   const projectsQuery = useProjects({ team_id: teamId, page_size: 50 });
 
   const [name, setName] = useState(team?.name ?? "");
-  const [email, setEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<Role>("member");
+  // Per-row pending flags so one in-flight mutation never freezes the table
+  // (IMPROVEMENT_PLAN §5.4).
+  const [roleBusyId, setRoleBusyId] = useState<number | null>(null);
+  const [removingId, setRemovingId] = useState<number | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<MemberTableRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!team) return null;
 
   const dirty = name.trim() !== team.name && name.trim().length >= 2;
+  const projects = projectsQuery.data?.items ?? [];
 
   return (
     <>
@@ -89,7 +104,7 @@ function TeamWorkspace({
         description={`${team.members.length} member(s)`}
         breadcrumbs={
           <>
-            <Link href="/teams" className="hover:text-indigo-600">
+            <Link href="/teams" className="hover:text-accent-strong">
               Teams
             </Link>
             <span className="mx-1">/</span>
@@ -98,95 +113,47 @@ function TeamWorkspace({
         }
       />
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <SectionCard title="Members">
-          {canEditTeam(role) && (
-            <form
-              className="mb-4 flex flex-wrap items-end gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!email.trim()) return;
-                membersApi.invite.mutate(
-                  { email: email.trim(), role: inviteRole },
-                  { onSuccess: () => setEmail("") },
-                );
-              }}
-            >
-              <Field label="Invite by email" htmlFor="team-invite-email" className="min-w-48 flex-1">
-                <Input
-                  id="team-invite-email"
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="teammate@example.com"
-                />
-              </Field>
-              <Field label="Role" htmlFor="team-invite-role">
-                <Select
-                  id="team-invite-role"
-                  value={inviteRole}
-                  onChange={(event) => setInviteRole(event.target.value as Role)}
-                >
-                  {ROLES.filter((r) => r !== "owner").map((r) => (
-                    <option key={r} value={r}>
-                      {ROLE_LABELS[r]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <button type="submit" className="btn btn-primary" disabled={membersApi.invite.isPending}>
-                {membersApi.invite.isPending ? "Inviting…" : "Invite"}
-              </button>
-            </form>
-          )}
+          <MemberTable
+            idPrefix="team"
+            members={team.members}
+            canManage={canEditTeam(role)}
+            invitePending={membersApi.invite.isPending}
+            onInvite={(email, inviteRole) =>
+              membersApi.invite.mutateAsync({ email, role: inviteRole })
+            }
+            roleBusyId={roleBusyId}
+            removeBusyId={removingId}
+            onChangeRole={(userId, nextRole) => {
+              setRoleBusyId(userId);
+              membersApi.changeRole.mutate(
+                { userId, role: nextRole },
+                { onSettled: () => setRoleBusyId(null) },
+              );
+            }}
+            onRequestRemove={(member) => setPendingRemove(member)}
+          />
 
-          <ul className="divide-y divide-slate-200 dark:divide-slate-800">
-            {team.members.map((member) => (
-              <li key={member.user_id} className="flex flex-wrap items-center gap-3 py-3">
-                <Avatar name={member.username} avatarUrl={member.avatar_url} size="sm" />
-                <div className="min-w-32 flex-1">
-                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {member.username}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{member.email}</p>
-                </div>
-                {isOwnerRow(member.role) ? (
-                  <PillBadge className={ROLE_BADGE.owner}>{ROLE_LABELS.owner}</PillBadge>
-                ) : canEditTeam(role) ? (
-                  <Select
-                    aria-label={`Role for ${member.username}`}
-                    value={member.role}
-                    className="w-auto"
-                    disabled={membersApi.changeRole.isPending}
-                    onChange={(event) =>
-                      membersApi.changeRole.mutate({
-                        userId: member.user_id,
-                        role: event.target.value as Role,
-                      })
-                    }
-                  >
-                    {ROLES.filter((r) => r !== "owner").map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_LABELS[r]}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <PillBadge className={ROLE_BADGE[member.role]}>{ROLE_LABELS[member.role]}</PillBadge>
-                )}
-                {!isOwnerRow(member.role) && canEditTeam(role) && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost text-red-600 dark:text-red-400"
-                    disabled={membersApi.removeMember.isPending}
-                    onClick={() => membersApi.removeMember.mutate(member.user_id)}
-                  >
-                    Remove
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <ConfirmDialog
+            open={pendingRemove !== null}
+            title={`Remove ${pendingRemove?.username ?? "member"}?`}
+            description="They lose access to this team immediately. Projects keep working."
+            confirmLabel="Remove member"
+            busy={removingId !== null}
+            onCancel={() => setPendingRemove(null)}
+            onConfirm={() => {
+              if (!pendingRemove) return;
+              const member = pendingRemove;
+              setRemovingId(member.user_id);
+              membersApi.removeMember.mutate(member.user_id, {
+                onSettled: () => {
+                  setRemovingId(null);
+                  setPendingRemove(null);
+                },
+              });
+            }}
+          />
         </SectionCard>
 
         <div className="space-y-4">
@@ -209,7 +176,7 @@ function TeamWorkspace({
                 </Field>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="btn btn-secondary"
                   disabled={!dirty || updateTeam.isPending}
                 >
                   {updateTeam.isPending ? "Saving…" : "Rename"}
@@ -219,28 +186,42 @@ function TeamWorkspace({
           )}
 
           <SectionCard title="Projects using this team">
-            <ul className="space-y-2">
-              {(projectsQuery.data?.items ?? []).map((project) => (
-                <li key={project.id}>
-                  <Link
-                    href={`/projects/${project.id}`}
-                    className="block rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    {project.name}
-                  </Link>
-                </li>
-              ))}
-              {projectsQuery.data && projectsQuery.data.items.length === 0 && (
-                <li className="text-sm text-slate-400">No projects are linked to this team yet.</li>
-              )}
-            </ul>
+            {projectsQuery.isLoading ? (
+              <SkeletonRows rows={3} />
+            ) : projects.length === 0 ? (
+              <InlineEmpty
+                title="No linked projects"
+                description="Projects that pick this team in their settings show up here."
+                className="py-4"
+              />
+            ) : (
+              <ul>
+                {projects.map((project) => (
+                  <li key={project.id}>
+                    <Link
+                      href={`/projects/${project.id}`}
+                      className="-mx-2 flex h-9 items-center justify-between gap-2 rounded-md px-2 text-ui font-medium text-ink-1 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <span className="truncate">{project.name}</span>
+                      <Icon icon={ChevronRight} className="h-4 w-4 shrink-0 text-ink-3" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </SectionCard>
 
           {canDeleteTeam(role) && (
-            <SectionCard title="Danger zone">
+            // Hairline-bordered quiet card (plan §4.8): the red fill stays
+            // reserved for the confirm dialog's final action.
+            <section className="rounded-lg border border-line bg-surface p-4">
+              <h2 className="text-body font-semibold text-ink-1">Danger zone</h2>
+              <p className="mt-0.5 text-caption text-ink-3">
+                Deleting a team removes membership; linked projects keep working.
+              </p>
               <button
                 type="button"
-                className="btn btn-danger"
+                className="btn btn-danger mt-3"
                 onClick={() => setConfirmDelete(true)}
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -255,7 +236,7 @@ function TeamWorkspace({
                 onCancel={() => setConfirmDelete(false)}
                 onConfirm={() => deleteTeam.mutate(team.id, { onSuccess: onDelete })}
               />
-            </SectionCard>
+            </section>
           )}
         </div>
       </div>

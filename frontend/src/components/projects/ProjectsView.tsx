@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search } from "lucide-react";
+import { LayoutGrid, List, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { ProjectListRow } from "@/components/projects/ProjectListRow";
@@ -15,7 +15,9 @@ import {
   SkeletonRows,
 } from "@/components/ui/States";
 import { Select, Input } from "@/components/ui/Field";
-import { Tabs, Pagination } from "@/components/ui/Tabs";
+import { Icon } from "@/components/ui/Icon";
+import { Segmented } from "@/components/ui/Segmented";
+import { Pagination } from "@/components/ui/Tabs";
 import { useProjects } from "@/hooks/useProjects";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
@@ -107,12 +109,21 @@ export function ProjectsView() {
         description="Everything you own or have been invited to."
         actions={
           <>
-            <Tabs
+            <Segmented
+              label="Project layout"
               value={view}
               onChange={(value) => setView(value)}
-              tabs={[
-                { value: "grid", label: "Grid" },
-                { value: "list", label: "List" },
+              options={[
+                {
+                  value: "grid",
+                  label: "Grid",
+                  icon: <Icon icon={LayoutGrid} className="h-4 w-4" />,
+                },
+                {
+                  value: "list",
+                  label: "List",
+                  icon: <Icon icon={List} className="h-4 w-4" />,
+                },
               ]}
             />
             <button
@@ -128,10 +139,10 @@ export function ProjectsView() {
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-56 flex-1">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-            aria-hidden="true"
+        <div className="relative w-full max-w-60">
+          <Icon
+            icon={Search}
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
           />
           <Input
             value={search}
@@ -170,7 +181,7 @@ export function ProjectsView() {
         {(status || priority || search) && (
           <button
             type="button"
-            className="btn btn-ghost text-sm"
+            className="btn btn-ghost text-ui"
             onClick={() => {
               clearSearchTimer();
               setStatus("");

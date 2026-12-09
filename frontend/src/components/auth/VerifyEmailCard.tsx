@@ -34,11 +34,11 @@ export function VerifyEmailCard() {
   if (!token) {
     return (
       <div className="space-y-4">
-        <p className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900">
+        <p className="flex items-start gap-2 rounded-md bg-danger-tint p-3 text-ui text-danger-text">
           <CircleX className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           This verification link is missing its token.
         </p>
-        <Link href="/profile" className="btn btn-primary w-full">
+        <Link href="/profile" className="btn btn-primary h-10 w-full">
           Go to profile
         </Link>
       </div>
@@ -47,7 +47,7 @@ export function VerifyEmailCard() {
 
   if (!result) {
     return (
-      <p className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+      <p className="flex items-center gap-2 text-ui text-ink-3">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         Verifying your email…
       </p>
@@ -60,10 +60,8 @@ export function VerifyEmailCard() {
   return (
     <div className="space-y-4">
       <p
-        className={`flex items-start gap-2 rounded-lg p-3 text-sm ring-1 ${
-          ok
-            ? "bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900"
-            : "bg-red-50 text-red-800 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900"
+        className={`flex items-start gap-2 rounded-md p-3 text-ui ${
+          ok ? "bg-success-tint text-success-text" : "bg-danger-tint text-danger-text"
         }`}
       >
         {ok ? (
@@ -73,7 +71,7 @@ export function VerifyEmailCard() {
         )}
         {message}
       </p>
-      <Link href={ok ? "/dashboard" : "/profile"} className="btn btn-primary w-full">
+      <Link href={ok ? "/dashboard" : "/profile"} className="btn btn-primary h-10 w-full">
         {ok ? "Open dashboard" : "Go to profile"}
       </Link>
     </div>

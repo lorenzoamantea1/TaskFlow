@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { EmptyState, ErrorState, SkeletonCard } from "@/components/ui/States";
+import { Icon } from "@/components/ui/Icon";
+import { CountChip } from "@/components/ui/Badge";
 import { Pagination } from "@/components/ui/Tabs";
 import { useProjects } from "@/hooks/useProjects";
 import { useTasks } from "@/hooks/useTasks";
@@ -64,11 +66,36 @@ export function SearchView() {
     grouped.set(task.project_id, bucket);
   }
 
+  // Per-status counts for the filter chips, honest about their scope: only
+  // shown on the unfiltered query (the API has no count endpoint, so anything
+  // else would be a lie once a filter narrows the result set).
+  const countsByStatus = new Map<TaskStatus, number>();
+  if (statuses.length === 0) {
+    for (const task of tasks) {
+      countsByStatus.set(task.status, (countsByStatus.get(task.status) ?? 0) + 1);
+    }
+  }
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = draft.trim();
     router.replace(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
   };
+
+  // Instant search (plan §4.13): the URL is the query state, so typing pushes
+  // a debounced replace — Enter still submits immediately.
+  const debounceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    if (draft === q) return;
+    debounceRef.current = window.setTimeout(() => {
+      const trimmed = draft.trim();
+      router.replace(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
+    }, 300);
+    return () => {
+      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    };
+  }, [draft, q, router]);
 
   const toggleStatus = (status: TaskStatus) => {
     setStatuses((current) =>
@@ -89,11 +116,11 @@ export function SearchView() {
         }
       />
 
-      <form onSubmit={submit} className="mb-4 flex gap-2" role="search">
-        <div className="relative w-full max-w-xl">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-            aria-hidden="true"
+      <form onSubmit={submit} className="mb-4" role="search">
+        <div className="relative w-80 max-w-full">
+          <Icon
+            icon={Search}
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
           />
           <input
             type="search"
@@ -101,18 +128,16 @@ export function SearchView() {
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Title, description or tag…"
             aria-label="Search tasks"
-            className="field-input pl-9"
+            className="field-input h-9 py-0 pl-9"
             autoFocus
           />
         </div>
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
       </form>
 
       <div className="mb-5 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
         {KANBAN_COLUMNS.map((status) => {
           const on = statuses.includes(status);
+          const count = countsByStatus.get(status);
           return (
             <button
               key={status}
@@ -120,13 +145,14 @@ export function SearchView() {
               aria-pressed={on}
               onClick={() => toggleStatus(status)}
               className={cn(
-                "rounded-md px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors",
+                "inline-flex h-6 items-center gap-1.5 rounded-sm border px-2.5 text-caption font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                 on
-                  ? "bg-slate-900 text-slate-50 ring-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:ring-slate-100"
-                  : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-400 dark:ring-slate-700 dark:hover:bg-slate-800",
+                  ? "border-accent-soft-2 bg-accent-soft text-accent-strong"
+                  : "border-line bg-surface text-ink-2 hover:bg-surface-2",
               )}
             >
               {COLUMN_TITLES[status]}
+              {count !== undefined && count > 0 && <CountChip>{count}</CountChip>}
             </button>
           );
         })}
@@ -150,18 +176,19 @@ export function SearchView() {
         <div className="space-y-6">
           {[...grouped.entries()].map(([projectId, items]) => (
             <section key={projectId}>
-              <div className="mb-2 flex items-baseline justify-between">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {/* Sticky 11px group header (plan §4.13). */}
+              <div className="sticky top-14 z-10 -mx-1 flex items-baseline justify-between gap-2 bg-canvas px-1 py-1.5">
+                <h2 className="truncate text-micro font-semibold text-ink-2">
                   <Link
                     href={`/projects/${projectId}`}
-                    className="hover:text-indigo-600 dark:hover:text-indigo-300"
+                    className="hover:text-accent-strong"
                   >
                     {projectNames.get(projectId) ?? `Project ${projectId}`}
                   </Link>
                 </h2>
-                <span className="num text-slate-400">{items.length}</span>
+                <span className="num text-micro text-ink-3">{items.length}</span>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 {items.map((task) => (
                   <TaskCard
                     key={task.id}

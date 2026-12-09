@@ -43,6 +43,7 @@ export function LoginForm() {
           name="email"
           type="email"
           autoComplete="email"
+          className="h-10"
           placeholder="you@example.com"
           value={email}
           invalid={Boolean(errors.email)}
@@ -61,6 +62,7 @@ export function LoginForm() {
           name="password"
           type="password"
           autoComplete="current-password"
+          className="h-10"
           placeholder="••••••••"
           value={password}
           invalid={Boolean(errors.password)}
@@ -71,22 +73,22 @@ export function LoginForm() {
       {serverError && (
         <p
           role="alert"
-          className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900"
+          className="rounded-md bg-danger-tint px-3 py-2 text-ui text-danger-text"
         >
           {serverError}
         </p>
       )}
 
-      <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+      <button type="submit" className="btn btn-primary h-10 w-full" disabled={busy}>
         {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
         Sign in
       </button>
 
-      <div className="flex items-center justify-between text-sm">
-        <Link href="/forgot-password" className="text-indigo-600 hover:underline dark:text-indigo-400">
+      <div className="flex items-center justify-between">
+        <Link href="/forgot-password" className="text-ui font-medium text-accent-strong hover:underline">
           Forgot password?
         </Link>
-        <Link href="/register" className="text-indigo-600 hover:underline dark:text-indigo-400">
+        <Link href="/register" className="text-ui font-medium text-accent-strong hover:underline">
           Create account
         </Link>
       </div>

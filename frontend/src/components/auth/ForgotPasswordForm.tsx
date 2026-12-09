@@ -36,26 +36,24 @@ export function ForgotPasswordForm() {
   if (sent) {
     return (
       <div className="space-y-4">
-        <p className="flex items-start gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900">
+        <p className="flex items-start gap-2 rounded-md bg-success-tint p-3 text-ui text-success-text">
           <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           If an account exists for <strong>{email}</strong>, a reset link is on its
           way. The link expires after 24 hours.
         </p>
         {debugToken && (
-          <div className="rounded-lg border border-dashed border-slate-300 p-3 text-xs dark:border-slate-700">
-            <p className="font-medium text-slate-600 dark:text-slate-300">
-              Debug mode token (dev only)
-            </p>
-            <code className="mt-1 block break-all text-slate-500">{debugToken}</code>
+          <div className="rounded-md border border-dashed border-line-strong p-3 text-caption">
+            <p className="font-medium text-ink-2">Debug mode token (dev only)</p>
+            <code className="num mt-1 block break-all text-ink-2">{debugToken}</code>
             <Link
               href={`/reset-password?token=${encodeURIComponent(debugToken)}`}
-              className="mt-2 inline-block text-indigo-600 hover:underline dark:text-indigo-400"
+              className="mt-2 inline-block text-ui font-medium text-accent-strong hover:underline"
             >
               Open reset page with this token
             </Link>
           </div>
         )}
-        <Link href="/login" className="btn btn-secondary w-full">
+        <Link href="/login" className="btn btn-secondary h-10 w-full">
           Back to sign in
         </Link>
       </div>
@@ -74,6 +72,7 @@ export function ForgotPasswordForm() {
         <Input
           id="forgot-email"
           name="email"
+          className="h-10"
           type="email"
           autoComplete="email"
           placeholder="you@example.com"
@@ -89,14 +88,14 @@ export function ForgotPasswordForm() {
         </p>
       )}
 
-      <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+      <button type="submit" className="btn btn-primary h-10 w-full" disabled={busy}>
         {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
         Send reset link
       </button>
 
-      <p className="text-center text-sm text-slate-500 dark:text-slate-400">
+      <p className="text-center text-ui text-ink-3">
         Remembered it?{" "}
-        <Link href="/login" className="text-indigo-600 hover:underline dark:text-indigo-400">
+        <Link href="/login" className="font-medium text-accent-strong hover:underline">
           Sign in
         </Link>
       </p>

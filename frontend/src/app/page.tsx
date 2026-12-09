@@ -9,6 +9,8 @@ import {
   Users,
 } from "lucide-react";
 import { LandingCta } from "@/components/marketing/LandingCta";
+import { MockBoard } from "@/components/marketing/MockBoard";
+import { Icon } from "@/components/ui/Icon";
 import { APP_NAME } from "@/utils/cn";
 
 const FEATURES = [
@@ -46,16 +48,20 @@ const FEATURES = [
 
 export default function LandingPage() {
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 font-semibold">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-900 text-slate-50 dark:bg-slate-100 dark:text-slate-900">
-              <KanbanSquare className="h-4 w-4" aria-hidden="true" />
+    <div className="flex min-h-screen flex-col bg-canvas">
+      {/* 56px marketing topbar (plan §4.1). */}
+      <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Link
+            href="/"
+            className="flex items-center gap-2 font-semibold text-ink-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <span className="grid h-7 w-7 place-items-center rounded-md bg-ink-1 text-canvas">
+              <Icon icon={KanbanSquare} className="h-4 w-4" />
             </span>
             {APP_NAME}
           </Link>
-          <nav className="flex items-center gap-2 text-sm">
+          <nav className="flex items-center gap-2">
             <Link href="/login" className="btn btn-ghost">
               Sign in
             </Link>
@@ -67,82 +73,82 @@ export default function LandingPage() {
       </header>
 
       <main className="flex-1">
-        <section className="relative overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-40 right-[-10%] h-[28rem] w-[28rem] rounded-full bg-indigo-200/50 blur-3xl dark:bg-indigo-900/30"
-          />
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-            <div className="max-w-2xl">
-              <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
-                Projects · Tasks · Teams · Analytics
-              </span>
-              <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
-                Plan the work. Then{" "}
-                <span className="bg-linear-to-r from-indigo-600 to-sky-500 bg-clip-text text-transparent dark:from-indigo-400 dark:to-sky-400">
-                  watch it move.
-                </span>
-              </h1>
-              <p className="mt-4 text-lg text-slate-600 dark:text-slate-300">
-                {APP_NAME} pairs a fast kanban board with teams, comments, attachments
-                and analytics, so your project never loses its status — and your
-                weekly report writes itself.
-              </p>
-              <div className="mt-8">
-                <Suspense fallback={<div className="h-10 w-64 skeleton" />}>
-                  <LandingCta />
-                </Suspense>
-              </div>
+        {/* Hero split: solid display headline + the product as artifact. */}
+        <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-24 lg:min-h-[520px] lg:grid-cols-2">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center rounded-sm border border-line bg-surface px-2.5 py-1 text-micro font-medium text-ink-2">
+              Projects · Tasks · Teams · Analytics
+            </span>
+            <h1 className="mt-4 text-[2.75rem] font-semibold leading-[1.1] tracking-[-0.02em] text-ink-1">
+              Plan the work. Then watch it move.
+            </h1>
+            <p className="mt-4 text-base text-ink-2">
+              {APP_NAME} pairs a fast kanban board with teams, comments, attachments
+              and analytics, so your project never loses its status — and your
+              weekly report writes itself.
+            </p>
+            <div className="mt-8">
+              <Suspense fallback={<div className="h-10 w-64 skeleton" />}>
+                <LandingCta />
+              </Suspense>
             </div>
           </div>
+          <MockBoard className="justify-self-stretch" />
         </section>
 
-        <section className="border-y border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-            <h2 className="text-2xl font-semibold">Everything a small team needs</h2>
-            <p className="mt-2 max-w-xl text-sm text-slate-600 dark:text-slate-300">
+        {/* Features: borderless cells separated by hairlines (gap-px on a
+            line-colored track), accent icons on tinted squircles. */}
+        <section className="border-y border-line bg-surface">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+            <h2 className="text-2xl font-semibold tracking-[-0.01em] text-ink-1">
+              Everything a small team needs
+            </h2>
+            <p className="mt-2 max-w-xl text-ui text-ink-2">
               No configuration marathon — create a project, invite people, drag the
               first card.
             </p>
-            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-8 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
               {FEATURES.map((feature) => (
-                <div key={feature.title} className="card card-hover group p-5">
-                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950 dark:group-hover:text-indigo-400">
-                    <feature.icon className="h-5 w-5" aria-hidden="true" />
+                <div key={feature.title} className="bg-surface p-6">
+                  <span className="grid h-10 w-10 place-items-center rounded-md bg-accent-soft text-accent">
+                    <Icon icon={feature.icon} className="h-5 w-5" />
                   </span>
-                  <h3 className="mt-3 text-sm font-semibold">{feature.title}</h3>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                    {feature.body}
-                  </p>
+                  <h3 className="mt-3 text-body font-semibold text-ink-1">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-1 text-ui text-ink-2">{feature.body}</p>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
+        {/* CTA band: sunken panel, single ink action. */}
         <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-          <div className="card flex flex-col items-start justify-between gap-6 p-8 sm:flex-row sm:items-center">
+          <div className="flex flex-col items-start justify-between gap-6 rounded-lg bg-surface-2 p-8 sm:flex-row sm:items-center sm:p-10">
             <div>
-              <h2 className="text-xl font-semibold">Ready to see your week close out?</h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              <h2 className="text-2xl font-semibold tracking-[-0.01em] text-ink-1">
+                Ready to see your week close out?
+              </h2>
+              <p className="mt-1 text-ui text-ink-2">
                 Registration takes under a minute. No credit card, no seat minimums.
               </p>
             </div>
-            <Link href="/register" className="btn btn-primary">
+            <Link href="/register" className="btn btn-primary h-10 px-4">
               Create an account
             </Link>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 py-6 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <footer className="border-t border-line py-6 text-ui text-ink-3">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
           <span>© {APP_NAME} — built for small teams</span>
           <span className="flex gap-4">
-            <Link href="/login" className="hover:text-indigo-600">
+            <Link href="/login" className="hover:text-accent-strong">
               Sign in
             </Link>
-            <Link href="/forgot-password" className="hover:text-indigo-600">
+            <Link href="/forgot-password" className="hover:text-accent-strong">
               Forgot password
             </Link>
           </span>

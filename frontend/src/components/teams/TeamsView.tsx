@@ -2,20 +2,28 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Plus, Users } from "lucide-react";
+import { Plus, Trash2, Users } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { AvatarGroup } from "@/components/ui/Avatar";
 import { EmptyState, ErrorState, SkeletonCard } from "@/components/ui/States";
 import { Field, Input } from "@/components/ui/Field";
-import { Modal } from "@/components/ui/Modal";
-import { useCreateTeam, useTeams } from "@/hooks/useTeams";
+import { Icon } from "@/components/ui/Icon";
+import { Menu } from "@/components/ui/Menu";
+import { Modal, ConfirmDialog } from "@/components/ui/Modal";
+import { useCreateTeam, useDeleteTeam, useTeams } from "@/hooks/useTeams";
+import { useAuthStore } from "@/stores/auth";
+import { canDeleteTeam, effectiveTeamRole } from "@/utils/rbac";
+import type { Team } from "@/types/api";
 
 export function TeamsView() {
+  const user = useAuthStore((state) => state.user);
   const teamsQuery = useTeams({ page_size: 100 });
   const createTeam = useCreateTeam();
+  const deleteTeam = useDeleteTeam();
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Team | null>(null);
 
   const submit = () => {
     if (name.trim().length < 2) {
@@ -52,7 +60,7 @@ export function TeamsView() {
       />
 
       {teamsQuery.isLoading && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           {Array.from({ length: 3 }).map((_, i) => (
             <SkeletonCard key={i} />
           ))}
@@ -85,25 +93,18 @@ export function TeamsView() {
         />
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {(teamsQuery.data?.items ?? []).map((team) => (
-          <Link key={team.id} href={`/teams/${team.id}`} className="card card-hover block p-5">
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {team.name}
-              </h2>
-              <span className="text-xs text-slate-400">{team.members.length} members</span>
-            </div>
-            <div className="mt-4">
-              <AvatarGroup
-                people={team.members.map((m) => ({
-                  name: m.username,
-                  avatarUrl: m.avatar_url,
-                }))}
-              />
-            </div>
-          </Link>
-        ))}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {(teamsQuery.data?.items ?? []).map((team) => {
+          const canDelete = canDeleteTeam(effectiveTeamRole(team, user?.id));
+          return (
+            <TeamCard
+              key={team.id}
+              team={team}
+              canDelete={canDelete}
+              onDelete={() => setPendingDelete(team)}
+            />
+          );
+        })}
       </div>
 
       <Modal
@@ -148,6 +149,98 @@ export function TeamsView() {
           />
         </Field>
       </Modal>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={`Delete “${pendingDelete?.name ?? ""}”?`}
+        description="Members are removed; projects that used this team keep working."
+        confirmLabel="Delete team"
+        busy={deleteTeam.isPending}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          deleteTeam.mutate(pendingDelete.id, { onSuccess: () => setPendingDelete(null) });
+        }}
+      />
     </>
+  );
+}
+
+/**
+ * Team list card (plan §4.8): same anatomy as the project card minus the
+ * progress bar — name, mono member count, 20px avatar stack, kebab. The whole
+ * card is a link; the kebab (owner-gated Delete) sits above it.
+ */
+function TeamCard({
+  team,
+  canDelete,
+  onDelete,
+}: {
+  team: Team;
+  canDelete: boolean;
+  onDelete: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <article
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="card card-hover group relative p-5"
+    >
+      <Link
+        href={`/teams/${team.id}`}
+        aria-hidden="true"
+        tabIndex={-1}
+        className="absolute inset-0 rounded-lg"
+      />
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="min-w-0 truncate text-body font-semibold text-ink-1">
+          <Link href={`/teams/${team.id}`} className="hover:text-accent-strong">
+            {team.name}
+          </Link>
+        </h2>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="num text-caption text-ink-3">
+            {team.members.length} member{team.members.length === 1 ? "" : "s"}
+          </span>
+          {canDelete && (
+            <div
+              className={
+                "relative z-10 transition-opacity group-focus-within:opacity-100 " +
+                (hovered || menuOpen
+                  ? "opacity-100"
+                  : "opacity-0 pointer-coarse:opacity-100")
+              }
+            >
+              <Menu
+                label={`Actions for ${team.name}`}
+                width="w-40"
+                onOpenChange={setMenuOpen}
+                items={[
+                  {
+                    key: "delete",
+                    label: "Delete team",
+                    icon: <Icon icon={Trash2} className="h-4 w-4" />,
+                    danger: true,
+                    onSelect: onDelete,
+                  },
+                ]}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="mt-4">
+        <AvatarGroup
+          size="xs"
+          people={team.members.map((m) => ({
+            name: m.username,
+            avatarUrl: m.avatar_url,
+          }))}
+        />
+      </div>
+    </article>
   );
 }

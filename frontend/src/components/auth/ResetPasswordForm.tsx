@@ -46,10 +46,10 @@ export function ResetPasswordForm() {
   if (done) {
     return (
       <div className="space-y-4">
-        <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900">
+        <p className="rounded-md bg-success-tint p-3 text-ui text-success-text">
           Your password has been updated. You can sign in with the new one.
         </p>
-        <Link href="/login" className="btn btn-primary w-full">
+        <Link href="/login" className="btn btn-primary h-10 w-full">
           Go to sign in
         </Link>
       </div>
@@ -61,7 +61,7 @@ export function ResetPasswordForm() {
       {!token && (
         <p
           role="alert"
-          className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-900"
+          className="rounded-md bg-status-in-review-tint p-3 text-ui text-status-in-review-text"
         >
           This page needs the <code>?token=</code> from your reset email.
         </p>
@@ -77,6 +77,7 @@ export function ResetPasswordForm() {
         <Input
           id="reset-password"
           name="password"
+          className="h-10"
           type="password"
           autoComplete="new-password"
           value={password}
@@ -94,6 +95,7 @@ export function ResetPasswordForm() {
         <Input
           id="reset-confirm"
           name="confirm"
+          className="h-10"
           type="password"
           autoComplete="new-password"
           value={confirm}
@@ -108,16 +110,13 @@ export function ResetPasswordForm() {
         </p>
       )}
 
-      <button type="submit" className="btn btn-primary w-full" disabled={busy || !token}>
+      <button type="submit" className="btn btn-primary h-10 w-full" disabled={busy || !token}>
         {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
         Update password
       </button>
 
-      <p className="text-center text-sm">
-        <Link
-          href="/forgot-password"
-          className="text-indigo-600 hover:underline dark:text-indigo-400"
-        >
+      <p className="text-center text-ui">
+        <Link href="/forgot-password" className="font-medium text-accent-strong hover:underline">
           Request a new link
         </Link>
       </p>
