@@ -3,6 +3,93 @@
 All notable changes to TaskFlow. Built against the spec in `TASKFLOW.md` and
 the pinned wire format in `API_CONTRACT.md`.
 
+## [0.2.0] — 2026-12-09
+
+Security hardening, correctness fixes and deployment polish from a
+whole-codebase + docker review.
+
+### Security
+- Linking a project to a team now requires the caller to be a member of that
+  team — previously any user could force a project onto an arbitrary team and
+  hand all its members access (`project_service._assert_can_link_team`).
+- WebSocket scope is no longer frozen at connect time: live sockets
+  re-resolve their accessible projects every ≤30 s and are closed with 4401
+  when the access token expires (DEVIATIONS #13).
+- Password reset revokes every outstanding refresh token (per-user
+  `token_epoch` carried in refresh claims) and burns other unused
+  reset/verification tokens.
+- WS auth failures now actually deliver close code 4401 (accept-then-close);
+  before, the pre-accept close surfaced as HTTP 403 / browser code 1006.
+- Access tokens no longer leak into container logs: uvicorn's access log is
+  disabled (the WS token rides in the query string); RequestLogMiddleware
+  covers HTTP requests without query strings.
+- Docker build context no longer bakes `backend/.env` / `frontend/.env.local`
+  into images (`.dockerignore` only excluded the root `.env` before).
+- LIKE search patterns escape `%`/`_` wildcards (a `q` of `%` no longer
+  matches everything).
+
+### Fixed
+- Frontend: dragging a kanban card **with any filter active** PATCHed the
+  wrong (hidden) task — move plans are now id/neighbour-based
+  (`planTaskMoveByIds`) with a regression test.
+- Frontend: analytics treated 0..1 ratios as 0–100 percentages (progress
+  bars ~0%, overdue "0%", red tone unreachable).
+- Frontend: comment/attachment delete buttons shown to plain members (backend
+  403s) — now gated by `canManageContent` (admin+).
+- Frontend: ProjectCard "Settings" gear landed on the wrong tab (`?tab=` is
+  now read); edit forms kept stale state after realtime updates and could
+  overwrite teammates' edits; Projects/Search lists had no pagination;
+  search debounce leaked timers; toasts could outlive their dismiss time
+  (timer churn); theme toggle mislabelled system mode; attachment download
+  revoked object URLs too early and used `window.alert`.
+- Backend: passwords >72 bytes crashed register/reset with a 500 (bcrypt
+  limit) — now a clean 422.
+- Backend: explicit `null` on required update fields returned a generic 409 —
+  now 422.
+- Backend: case-differing duplicate usernames could 500 later lookups
+  (`MultipleResultsFound`) — lookups are race-tolerant now.
+- Backend: deadline/overdue notifications reappeared after deletion (the lazy
+  scan now deduplicates against soft-dismissed rows) and the scan ignored
+  archived projects despite its docstring.
+- Backend: audit rows without a project reference (`team.*`, `project.deleted`)
+  were invisible from every endpoint — the global feed now surfaces team rows
+  to team members and reference-less rows to their actor.
+- Backend: archived projects appeared in the default project listing — they
+  are hidden unless `?status=` is passed explicitly.
+- Backend: attachment file/DB operations are commit-safe (temp-file upload +
+  post-commit rename, unlink only after the delete commits, 404 when a stored
+  file is missing).
+- Backend: synchronous SMTP sends no longer block the event loop.
+
+### Added
+- `/api/health` probes the database (`SELECT 1`, 503 when unreachable) so
+  orchestrators don't route traffic to a backend without its DB; graceful
+  shutdown drains WS dispatch tasks, closes sockets and disposes the pool.
+- Container HEALTHCHECKs for backend and frontend; compose starts the
+  frontend only once the backend is healthy.
+- Log rotation (json-file, 10 MB × 3) on every compose service; Postgres
+  `shm_size: 128mb`.
+- `CORS_ORIGINS` is configurable through compose; `POSTGRES_PASSWORD` is now
+  mandatory (fails fast like `SECRET_KEY`).
+- Route-level `error.tsx` / `not-found.tsx` boundaries; modal focus trap +
+  `ConfirmDialog` keyboard support + `aria-describedby`; tabs downgraded to a
+  correct `aria-pressed` group; team selector in the project create/settings
+  forms; pagination wired into Projects and Search.
+- Migration `f72c43aa66c9`: `activity_logs.team_id`, `notifications.is_dismissed`,
+  `users.token_epoch` (applied and verified on Postgres 16 with existing rows).
+- 14 backend hardening regression tests (`tests/test_hardening.py`; suite now
+  55) and new frontend tests (kanban filter regression, percent scale; suite
+  now 42).
+
+### Changed
+- Middleware order: CORS outermost, then request log, security headers, rate
+  limit — 429/error responses now carry CORS + security headers and appear in
+  the request log.
+- Removed the unused `email-validator` dependency (custom regex validator is
+  used; see DEVIATIONS #2).
+- DEVIATIONS.md expanded to 13 entries; README / DEPLOYMENT / SETUP / TESTING
+  updated to match.
+
 ## [0.1.2] — 2026-12-04
 
 Interface redesign.

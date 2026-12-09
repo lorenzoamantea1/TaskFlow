@@ -1,13 +1,41 @@
-# Keep the Docker build context small and reproducible.
+# Keep the Docker build context small, reproducible and secret-free.
+# NOTE: patterns are matched against paths relative to the repo root (build
+# context), so root-only entries like ".env" do NOT match backend/.env —
+# hence the explicit "**/.env*" globs below.
+
 .git
+.github
+
+# Secrets / local env — never bake these into images.
+.env
+**/.env
+**/.env.local
+**/.env.*.local
+!.env.example
+
+# python
 **/__pycache__
 **/*.pyc
 backend/.venv
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+.pytest_cache
+
+# node
 frontend/node_modules
+node_modules
 frontend/.next
 frontend/.swc
+frontend/coverage
+
+# logs & misc
 **/*.log
-.env
-**/media
+.DS_Store
+.idea
+.vscode
+
+# local media / uploads (compose uses a named volume instead)
 backend/media
-node_modules
+**/media
+uploads/

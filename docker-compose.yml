@@ -1,12 +1,21 @@
 name: taskflow
 
+# Log rotation for every service (json-file is unbounded by default).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
+    shm_size: 128mb
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-taskflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taskflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       POSTGRES_DB: ${POSTGRES_DB:-taskflow}
     ports:
       - "127.0.0.1:5433:5432"   # host 5433 (clash avoidance) and loopback-only: never exposed to the network
@@ -21,6 +30,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *default-logging
     command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
     ports:
       - "127.0.0.1:6380:6379"   # loopback-only
@@ -37,15 +47,16 @@ services:
       context: .
       dockerfile: infrastructure/docker/backend.Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-taskflow}:${POSTGRES_PASSWORD:-taskflow}@postgres:5432/${POSTGRES_DB:-taskflow}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-taskflow}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-taskflow}
       # For local dev outside compose use: postgresql+psycopg://taskflow:...@localhost:5433/taskflow  and  redis://localhost:6380/0
       REDIS_URL: redis://redis:6379/0
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in .env}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       DEBUG: ${DEBUG:-false}
       MEDIA_DIR: /data/uploads
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       # additionally allow loopback + Tailscale origins (set to "" to disable)
       CORS_ORIGIN_REGEX: ${CORS_ORIGIN_REGEX-}
     depends_on:
@@ -68,10 +79,12 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL-}
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL-}
     restart: unless-stopped
+    logging: *default-logging
     environment:
       PORT: 3000
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy   # image HEALTHCHECK: /api/health
     ports:
       - "3000:3000"
 

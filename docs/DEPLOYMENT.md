@@ -6,18 +6,26 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
 ## Images
 
 - `infrastructure/docker/backend.Dockerfile` — python:3.12-slim, deps from
-  `requirements.txt`, non-root `appuser`, entrypoint runs
-  `alembic upgrade head` then `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+  `requirements.txt`, non-root `appuser`, runtime-only file set (no tests /
+  dev requirements / local env files), `HEALTHCHECK` probing `/api/health`,
+  entrypoint runs `alembic upgrade head` then
+  `uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log` (the WS
+  endpoint carries its access token in the query string; the access log would
+  write it to disk — request logging is handled by RequestLogMiddleware,
+  which never logs query strings).
 - `infrastructure/docker/frontend.Dockerfile` — node:22-alpine multi-stage;
   `next build` with `output: "standalone"`; runner copies
-  `.next/standalone` + static + public, runs as non-root, `node server.js` on
-  3000. **`NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_WS_URL` are baked at build time**
-  — pass them as `build.args` for your public origin.
+  `.next/standalone` + static + public, runs as non-root with a `HEALTHCHECK`
+  on `/`, `node server.js` on 3000. **`NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_WS_URL`
+  are baked at build time** — pass them as `build.args` for your public origin;
+  left empty, the bundle derives the backend origin from the browser hostname
+  at runtime.
 
 ## Checklist for a public deployment
 
 1. **Secrets**: strong unique `SECRET_KEY` and DB password; provide via the
-   deploy platform, not a committed `.env`.
+   deploy platform, not a committed `.env`. Compose fails fast when either is
+   missing. No `.env*` file is ever copied into an image (`.dockerignore`).
 2. **CORS + URLs**: set `CORS_ORIGINS=https://app.example.com`,
    `NEXT_PUBLIC_API_URL=https://api.example.com`,
    `NEXT_PUBLIC_WS_URL=wss://api.example.com/ws`, then rebuild the frontend.
@@ -39,7 +47,16 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
    Keep one WS worker (or add sticky routing + the relay) for guaranteed
    fan-out.
 8. **Backups**: `pg_dump` on a schedule; snapshot the `uploads` volume.
-9. **Health**: `GET /api/health` → `{"ok":true}`; frontend returns 200 on `/`.
+9. **Health**: `GET /api/health` → `{"ok":true}` and probes the database
+   (`SELECT 1`; 503 when Postgres is unreachable, so orchestrators stop
+   routing traffic before the API 500s). Redis is deliberately not probed —
+   the app degrades gracefully without it. Both images carry Docker
+   `HEALTHCHECK`s and compose starts the frontend only once the backend is
+   healthy.
+10. **Logs**: every compose service uses json-file rotation (10 MB × 3).
+    Uvicorn's access log is disabled (WS tokens in query strings); HTTP
+    requests are logged by RequestLogMiddleware (method, path, status,
+    duration — no query strings) and rate-limited (429) responses included.
 
 ## Network exposure (0.0.0.0 + Tailscale)
 

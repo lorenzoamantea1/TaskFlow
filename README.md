@@ -13,14 +13,18 @@ format is pinned in [`API_CONTRACT.md`](API_CONTRACT.md).
 | Backend   | FastAPI · SQLAlchemy 2 (async) · Pydantic 2 · Alembic · PostgreSQL 16 · Redis 7 (optional) |
 | Real-time | WebSocket outbox fan-out per project (`/ws?token=`)          |
 | Infra     | Docker Compose (postgres · redis · backend · frontend)       |
-| Tests     | pytest (41) · vitest (35) · scripted end-to-end scenario (36 checks) |
+| Tests     | pytest (55) · vitest (42) · scripted end-to-end scenario (36 checks) |
 
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env          # set SECRET_KEY + POSTGRES_PASSWORD
+cp .env.example .env          # set SECRET_KEY + POSTGRES_PASSWORD (both mandatory)
 docker compose up --build
 ```
+
+`SECRET_KEY` and `POSTGRES_PASSWORD` are required — compose refuses to start
+without them. The backend container is health-gated: the frontend only starts
+once `GET /api/health` (which probes the database) passes.
 
 - Frontend → <http://localhost:3000>
 - API + docs → <http://localhost:8000/api> · Swagger at <http://localhost:8000/docs>

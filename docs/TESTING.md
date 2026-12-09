@@ -2,7 +2,7 @@
 
 Three complementary layers, all runnable from a clean checkout.
 
-## 1 · Backend — pytest (41 tests)
+## 1 · Backend — pytest (55 tests)
 
 ```bash
 cd backend && .venv/bin/python -m pytest tests/ -q
@@ -19,22 +19,28 @@ cd backend && .venv/bin/python -m pytest tests/ -q
   CRUD + list filters/sorting/paging; Kanban move persistence; comments &
   mention/assignment notifications; attachment allow-list/size/download
   round-trip; analytics payload shapes; `ConnectionManager` fan-out unit
-  tests.
+  tests; plus a hardening suite (`tests/test_hardening.py`): team-link
+  membership requirement, archived-listing defaults, WS 4401 rejects,
+  rate-limit 429, deadline-scan dismissal/archived scoping, bcrypt 72-byte
+  password limit, null-on-update 422s, LIKE wildcard escaping, reset
+  session revocation, and activity-feed visibility gating.
 
-## 2 · Frontend — vitest (35 tests)
+## 2 · Frontend — vitest (42 tests)
 
 ```bash
 cd frontend && npm run test          # single run
 npm run test:watch
+# memory-constrained machines (fork workers can time out):
+npx vitest run --maxWorkers=2
 ```
 
 - jsdom + Testing Library; `src/test/fetchMock.ts` intercepts all `fetch`
   (unmocked calls throw) and `vitest.setup.ts` stubs ResizeObserver/matchMedia.
-- Coverage: Kanban math (`computeDropPosition`, `planTaskMove`, filters,
-  grouping), API client (envelopes, `ApiError`, bearer header, qs
-  serialization), WebSocket cache patching (`applyWsEvent`), TaskCard render
-  incl. overdue semantics, auth store login/error/logout, form validation
-  rules.
+- Coverage: Kanban math (`computeDropPosition`, `planTaskMoveByIds` incl.
+  the filtered-board drag regression, filters, grouping), percent formatting
+  scale, API client (envelopes, `ApiError`, bearer header, qs serialization),
+  WebSocket cache patching (`applyWsEvent`), TaskCard render incl. overdue
+  semantics, auth store login/error/logout, form validation rules.
 - Static quality: `npm run lint` (eslint, react-hooks rules enforced) and
   `npm run build` (full type-check via Turbopack).
 

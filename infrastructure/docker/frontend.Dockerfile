@@ -30,4 +30,9 @@ COPY --from=build --chown=appuser:appgroup /app/.next/static ./.next/static
 COPY --from=build --chown=appuser:appgroup /app/public ./public
 USER appuser
 EXPOSE 3000
+
+# busybox wget ships with alpine — probe the app shell on /.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+
 CMD ["node", "server.js"]

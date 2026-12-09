@@ -9,12 +9,13 @@
 
 ```bash
 cp .env.example .env
-# set POSTGRES_PASSWORD and SECRET_KEY (long random string)
+# set POSTGRES_PASSWORD and SECRET_KEY (long random string) — both are
+# mandatory: docker compose refuses to start without them.
 ```
 
 | Variable | Used by | Meaning |
 |---|---|---|
-| `POSTGRES_USER/PASSWORD/DB` | compose · backend | database credentials |
+| `POSTGRES_USER/PASSWORD/DB` | compose · backend | database credentials (`PASSWORD` mandatory) |
 | `SECRET_KEY` | backend | JWT signing — **must** be set |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | backend | access-token lifetime (default 30) |
 | `DEBUG` | backend | `true` exposes email/verification tokens in responses and console |
