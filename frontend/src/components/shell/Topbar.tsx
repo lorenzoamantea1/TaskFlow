@@ -18,7 +18,7 @@ import {
 import { Avatar } from "@/components/ui/Avatar";
 import { useUnreadNotificationCount } from "@/hooks/useNotifications";
 import { useAuthStore } from "@/stores/auth";
-import { useSettingsStore } from "@/stores/settings";
+import { useSettingsStore, type ThemePreference } from "@/stores/settings";
 import { cn } from "@/utils/cn";
 
 export function Topbar({
@@ -42,6 +42,17 @@ export function Topbar({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  // Track the OS scheme so the "system" preference can be resolved to the
+  // theme that is actually on screen.
+  const [systemDark, setSystemDark] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setSystemDark(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
   useEffect(() => {
     if (!menuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
@@ -64,7 +75,11 @@ export function Topbar({
     router.push(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
   };
 
-  const nextTheme = theme === "dark" ? "light" : "dark";
+  // Icon and label describe the EFFECTIVE theme (system → resolved via
+  // matchMedia); otherwise, with the OS in dark mode, the toggle would show a
+  // moon and offer "dark" — a no-op click.
+  const effectiveDark = theme === "dark" || (theme === "system" && systemDark);
+  const nextTheme: ThemePreference = effectiveDark ? "light" : "dark";
 
   return (
     <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 sm:px-6">
@@ -122,7 +137,7 @@ export function Topbar({
           aria-label={`Switch to ${nextTheme} theme`}
           className="btn btn-ghost px-2"
         >
-          {theme === "dark" ? (
+          {effectiveDark ? (
             <Sun className="h-5 w-5" aria-hidden="true" />
           ) : (
             <Moon className="h-5 w-5" aria-hidden="true" />

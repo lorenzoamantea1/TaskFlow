@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
 import { toast } from "@/stores/toast";
-import { planTaskMove, type DragLocation, type DropLocation } from "@/utils/kanban";
+import { planTaskMoveByIds, type MoveTarget } from "@/utils/kanban";
 import type { Task, TaskCreateInput, TaskListFilters, TaskUpdateInput } from "@/types/api";
 
 /** All tasks of a project (board cache shape: `Task[]`). */
@@ -93,8 +93,8 @@ export function useDeleteTask(projectId: number) {
 
 export interface MoveTaskVariables {
   projectId: number;
-  source: DragLocation;
-  destination: DropLocation;
+  /** Id-based drop description — safe under board filters (see kanban.ts). */
+  target: MoveTarget;
 }
 
 /**
@@ -112,7 +112,7 @@ export function useMoveTask() {
       // already-moved tasks and PATCH the wrong task id.
       const current =
         queryClient.getQueryData<Task[]>(queryKeys.projectTasks(variables.projectId)) ?? [];
-      const plan = planTaskMove(current, variables.source, variables.destination);
+      const plan = planTaskMoveByIds(current, variables.target);
       if (!plan) throw new ApiError(0, "Nothing to move");
       queryClient.setQueryData<Task[]>(queryKeys.projectTasks(variables.projectId), plan.tasks);
       return api.tasks.move(plan.taskId, {

@@ -8,15 +8,21 @@ export function Tabs<T extends string>({
   value,
   onChange,
   className,
+  label,
 }: {
   tabs: { value: T; label: string; count?: number }[];
   value: T;
   onChange: (value: T) => void;
   className?: string;
+  /** Accessible name for the button group. */
+  label?: string;
 }) {
   return (
     <div
-      role="tablist"
+      // Plain toggle-button group rather than the full ARIA tabs pattern:
+      // panels are not tabpanels here and arrow-key roving would add little.
+      role="group"
+      aria-label={label}
       className={cn(
         "inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900",
         className,
@@ -25,9 +31,8 @@ export function Tabs<T extends string>({
       {tabs.map((tab) => (
         <button
           key={tab.value}
-          role="tab"
           type="button"
-          aria-selected={value === tab.value}
+          aria-pressed={value === tab.value}
           onClick={() => onChange(tab.value)}
           className={cn(
             "rounded-md px-3 py-1.5 text-sm font-medium transition",

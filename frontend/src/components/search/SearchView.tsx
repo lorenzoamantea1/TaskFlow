@@ -7,28 +7,52 @@ import { Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { EmptyState, ErrorState, SkeletonCard } from "@/components/ui/States";
+import { Pagination } from "@/components/ui/Tabs";
 import { useProjects } from "@/hooks/useProjects";
 import { useTasks } from "@/hooks/useTasks";
 import { cn } from "@/utils/cn";
 import { COLUMN_TITLES, KANBAN_COLUMNS } from "@/utils/kanban";
 import type { TaskStatus } from "@/types/api";
 
+const PAGE_SIZE = 20; // API default for /api/tasks
+
 export function SearchView() {
   const params = useSearchParams();
   const router = useRouter();
   const q = params.get("q") ?? "";
   const [draft, setDraft] = useState(q);
+  const [page, setPage] = useState(1);
 
   const [statuses, setStatuses] = useState<TaskStatus[]>([]);
+
+  // Keep the input draft in sync with the URL (back/forward navigation, or a
+  // search submitted from the topbar while this view is mounted), and reset
+  // pagination when the query or filters change. Both are adjusted during
+  // render (the "state from props" pattern, not effects) so the first paint
+  // after a URL change is already correct.
+  const [seenQ, setSeenQ] = useState(q);
+  if (seenQ !== q) {
+    setSeenQ(q);
+    setDraft(q);
+  }
+  const filterKey = `${q}|${statuses.join(",")}`;
+  const [seenFilterKey, setSeenFilterKey] = useState(filterKey);
+  if (seenFilterKey !== filterKey) {
+    setSeenFilterKey(filterKey);
+    setPage(1);
+  }
 
   const filters = {
     q: q || undefined,
     status: statuses.length > 0 && statuses.length < KANBAN_COLUMNS.length ? statuses : undefined,
+    page,
+    page_size: PAGE_SIZE,
   };
   const tasksQuery = useTasks(filters);
   const projectsQuery = useProjects();
 
   const tasks = tasksQuery.data?.items ?? [];
+  const total = tasksQuery.data?.total ?? 0;
   const projectNames = new Map(
     (projectsQuery.data?.items ?? []).map((p) => [p.id, p.name]),
   );
@@ -60,7 +84,7 @@ export function SearchView() {
         title="Search tasks"
         description={
           q
-            ? `${tasksQuery.data?.total ?? 0} result${tasksQuery.data?.total === 1 ? "" : "s"} for “${q}”`
+            ? `${total} result${total === 1 ? "" : "s"} for “${q}”`
             : "Search across every project you have access to."
         }
       />
@@ -150,6 +174,10 @@ export function SearchView() {
             </section>
           ))}
         </div>
+      )}
+
+      {total > PAGE_SIZE && (
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} />
       )}
     </>
   );

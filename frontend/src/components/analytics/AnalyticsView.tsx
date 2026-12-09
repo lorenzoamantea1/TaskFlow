@@ -83,7 +83,12 @@ export function AnalyticsView() {
             void projectsQuery.refetch();
             void teamQuery.refetch();
           }}
-          retrying={overviewQuery.isFetching}
+          retrying={
+            overviewQuery.isFetching ||
+            tasksQuery.isFetching ||
+            projectsQuery.isFetching ||
+            teamQuery.isFetching
+          }
         />
       )}
 
@@ -93,7 +98,7 @@ export function AnalyticsView() {
         </div>
       )}
 
-      {overview && tasks && (
+      {overview && tasks && !error && (
         <>
           <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
@@ -236,7 +241,7 @@ export function AnalyticsView() {
                 </div>
               </div>
               <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-                Overdue share: {formatPercent(tasks.overdue_percentage / 100)}
+                Overdue share: {formatPercent(tasks.overdue_percentage)}
               </p>
             </SectionCard>
           </div>
@@ -258,12 +263,12 @@ export function AnalyticsView() {
                       </Link>
                       <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
                         {row.completed_tasks}/{row.total_tasks} · overdue{" "}
-                        {formatPercent(row.overdue_percentage / 100)}
+                        {formatPercent(row.overdue_percentage)}
                       </span>
                     </div>
                     <ProgressBar
-                      value={row.completion_percentage / 100}
-                      tone={row.overdue_percentage > 20 ? "red" : "indigo"}
+                      value={row.completion_percentage}
+                      tone={row.overdue_percentage > 0.2 ? "red" : "indigo"}
                       showLabel={false}
                     />
                   </li>

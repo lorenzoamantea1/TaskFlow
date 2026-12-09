@@ -1,8 +1,105 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type RefObject,
+  type ReactNode,
+} from "react";
 import { X } from "lucide-react";
 import { cn } from "@/utils/cn";
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "textarea:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+/**
+ * Shared dialog keyboard/focus behaviour: Escape closes, Tab cycles within
+ * the panel (focus trap), initial focus is applied on open and restored on
+ * close. `getInitialFocus` picks the landing element (form field for forms,
+ * Cancel for confirm dialogs); it falls back to the first form field, then
+ * the first focusable element in the panel.
+ */
+function useDialogA11y({
+  open,
+  panelRef,
+  onClose,
+  getInitialFocus,
+}: {
+  open: boolean;
+  panelRef: RefObject<HTMLDivElement | null>;
+  onClose: () => void;
+  getInitialFocus?: () => HTMLElement | null;
+}) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  const getInitialFocusRef = useRef(getInitialFocus);
+  useEffect(() => {
+    getInitialFocusRef.current = getInitialFocus;
+  }, [getInitialFocus]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusables = Array.from(
+        panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (focusables.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const inside = active instanceof HTMLElement && panel.contains(active);
+      if (event.shiftKey) {
+        if (!inside || active === first) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!inside || active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    const previousFocus = document.activeElement as HTMLElement | null;
+    // Prefer the element chosen by the caller; otherwise the first form field
+    // (the header's close (X) button must not capture initial focus in forms).
+    const fallback =
+      panelRef.current?.querySelector<HTMLElement>(
+        "input:not([type='checkbox']):not([type='radio']):not([type='hidden']), textarea, select",
+      ) ?? panelRef.current?.querySelector<HTMLElement>("button, [href]");
+    (getInitialFocusRef.current?.() ?? fallback)?.focus();
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previousFocus?.focus?.();
+    };
+    // `open` (plus the stable panel ref) only: focusing must NOT re-run while
+    // the user types (the caller's `onClose` prop identity changes on every
+    // re-render; stealing focus back to the first field would break typing in
+    // every other field). The trap queries the DOM on each keypress, so it
+    // stays correct without re-runs.
+  }, [open, panelRef]);
+}
 
 export function Modal({
   open,
@@ -22,33 +119,8 @@ export function Modal({
   size?: "sm" | "md" | "lg";
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    const previousFocus = document.activeElement as HTMLElement | null;
-    // Prefer the first form field; the header's close (X) button must not
-    // capture initial focus in forms.
-    const focusable =
-      panelRef.current?.querySelector<HTMLElement>(
-        "input:not([type='checkbox']):not([type='radio']), textarea, select",
-      ) ?? panelRef.current?.querySelector<HTMLElement>("button, [href]");
-    focusable?.focus();
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      previousFocus?.focus?.();
-    };
-    // `open` only: focusing must NOT re-run while the user types (the caller's
-    // `onClose` prop identity changes on every re-render; stealing focus back
-    // to the first field would break typing in every other field).
-  }, [open]);
+  const descriptionId = useId();
+  useDialogA11y({ open, panelRef, onClose });
 
   if (!open) return null;
 
@@ -68,6 +140,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        aria-describedby={description ? descriptionId : undefined}
         className={cn(
           "relative z-10 my-8 w-full rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900",
           widths[size],
@@ -79,7 +152,12 @@ export function Modal({
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>
+              <p
+                id={descriptionId}
+                className="mt-1 text-sm text-slate-500 dark:text-slate-400"
+              >
+                {description}
+              </p>
             )}
           </div>
           <button
@@ -123,7 +201,20 @@ export function ConfirmDialog({
   busy?: boolean;
   danger?: boolean;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const descriptionId = useId();
+
+  useDialogA11y({
+    open,
+    panelRef,
+    onClose: onCancel,
+    // Land on Cancel, never on the destructive action.
+    getInitialFocus: () => cancelRef.current,
+  });
+
   if (!open) return null;
+
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <button
@@ -134,17 +225,31 @@ export function ConfirmDialog({
         tabIndex={-1}
       />
       <div
+        ref={panelRef}
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
+        aria-describedby={description ? descriptionId : undefined}
         className="relative z-10 w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
       >
-        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          {title}
+        </h2>
         {description && (
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{description}</p>
+          <p
+            id={descriptionId}
+            className="mt-2 text-sm text-slate-500 dark:text-slate-400"
+          >
+            {description}
+          </p>
         )}
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={onCancel} className="btn btn-secondary">
+          <button
+            ref={cancelRef}
+            type="button"
+            onClick={onCancel}
+            className="btn btn-secondary"
+          >
             Cancel
           </button>
           <button

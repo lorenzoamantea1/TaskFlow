@@ -33,8 +33,13 @@ const BETA = makeTask({ id: 12, title: "Beta", position: 2000 });
 
 const VARS = {
   projectId: 7,
-  source: { status: "todo" as const, index: 0 },
-  destination: { status: "in_progress" as const, index: 0 },
+  // Drag Alpha (todo) into the empty in_progress column: no neighbours.
+  target: {
+    taskId: 11,
+    status: "in_progress" as const,
+    beforeId: null,
+    afterId: null,
+  },
 };
 
 function freshClient() {

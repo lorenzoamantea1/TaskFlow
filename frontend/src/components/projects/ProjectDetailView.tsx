@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Archive, ArchiveRestore, KanbanSquare, Plus, Trash2 } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/shell/Blocks";
 import { TaskCard } from "@/components/tasks/TaskCard";
@@ -23,6 +23,7 @@ import {
   useUpdateProject,
 } from "@/hooks/useProjects";
 import { useProjectTasks } from "@/hooks/useTasks";
+import { useTeams } from "@/hooks/useTeams";
 import { useAuthStore } from "@/stores/auth";
 import { ApiError } from "@/services/api";
 import {
@@ -40,7 +41,10 @@ import {
   PRIORITIES,
   PROJECT_STATUSES,
   ROLES,
+  type Priority,
   type ProjectMember,
+  type ProjectStatus,
+  type ProjectUpdateInput,
   type Role,
 } from "@/types/api";
 import {
@@ -54,9 +58,17 @@ import {
 
 type Tab = "tasks" | "members" | "settings" | "activity";
 
+const TAB_VALUES: Tab[] = ["tasks", "members", "settings", "activity"];
+
+function parseTab(value: string | null): Tab | null {
+  return TAB_VALUES.includes(value as Tab) ? (value as Tab) : null;
+}
+
 export function ProjectDetailView() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
   const projectId = Number(params.id);
   const safeProjectId = Number.isFinite(projectId) ? projectId : null;
   const user = useAuthStore((state) => state.user);
@@ -69,6 +81,17 @@ export function ProjectDetailView() {
   const [tab, setTab] = useState<Tab>("tasks");
   const [taskModal, setTaskModal] = useState(false);
   const [taskFilter, setTaskFilter] = useState("");
+
+  // Deep links (?tab=settings from the project card's gear icon): seed the tab
+  // from the URL and follow later ?tab= changes; unknown values are ignored.
+  // Adjusted during render (the "state from props" pattern, not an effect) so
+  // the very first paint already shows the linked tab.
+  const [seenTabParam, setSeenTabParam] = useState(tabParam);
+  if (seenTabParam !== tabParam) {
+    setSeenTabParam(tabParam);
+    const parsed = parseTab(tabParam);
+    if (parsed) setTab(parsed);
+  }
 
   if (projectQuery.isLoading) {
     return (
@@ -103,6 +126,11 @@ export function ProjectDetailView() {
   const filteredTasks = filterBoardTasks(tasksQuery.data ?? [], {
     q: taskFilter || undefined,
   });
+
+  // The settings tab needs admin rights; a ?tab=settings deep link for a user
+  // without them falls back to the tasks view.
+  const activeTab: Tab =
+    tab === "settings" && !canEditProject(role) ? "tasks" : tab;
 
   return (
     <>
@@ -167,7 +195,8 @@ export function ProjectDetailView() {
 
       <Tabs
         className="mb-4"
-        value={tab}
+        label="Project sections"
+        value={activeTab}
         onChange={setTab}
         tabs={[
           { value: "tasks", label: "Tasks", count: project.task_count },
@@ -177,7 +206,7 @@ export function ProjectDetailView() {
         ]}
       />
 
-      {tab === "tasks" && (
+      {activeTab === "tasks" && (
         <section>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Input
@@ -232,9 +261,9 @@ export function ProjectDetailView() {
         </section>
       )}
 
-      {tab === "members" && <MembersTab projectId={project.id} members={project.members} role={role} />}
+      {activeTab === "members" && <MembersTab projectId={project.id} members={project.members} role={role} />}
 
-      {tab === "settings" && canEditProject(role) && (
+      {activeTab === "settings" && canEditProject(role) && (
         <SettingsTab
           projectId={project.id}
           role={role}
@@ -242,7 +271,7 @@ export function ProjectDetailView() {
         />
       )}
 
-      {tab === "activity" && <ActivityTab projectId={project.id} />}
+      {activeTab === "activity" && <ActivityTab projectId={project.id} />}
 
       <TaskFormModal
         projectId={project.id}
@@ -374,26 +403,74 @@ function SettingsTab({
   const update = useUpdateProject(projectId);
   const archive = useArchiveProject(projectId);
   const deleteProject = useDeleteProject(projectId);
+  const teamsQuery = useTeams({ page_size: 100 });
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const project = projectQuery.data;
   const [name, setName] = useState(project?.name ?? "");
   const [description, setDescription] = useState(project?.description ?? "");
-  const [status, setStatus] = useState(project?.status ?? "active");
-  const [priority, setPriority] = useState(project?.priority ?? "medium");
+  const [status, setStatus] = useState<ProjectStatus>(project?.status ?? "active");
+  const [priority, setPriority] = useState<Priority>(project?.priority ?? "medium");
   const [startDate, setStartDate] = useState(project?.start_date ?? "");
   const [deadline, setDeadline] = useState(project?.deadline ?? "");
+  const [teamId, setTeamId] = useState<number | 0>(project?.team_id ?? 0);
   const [saved, setSaved] = useState(false);
+
+  // Invariant: each form field mirrors the server copy until the user edits
+  // it. When a realtime update lands (the project object changes), resync
+  // ONLY the fields whose local value still equals the last server value we
+  // saw — a field the user has dirty-ed keeps the user's value, so a stale
+  // "Save" can never silently overwrite a teammate's change… and an untouched
+  // field never keeps showing pre-update data either.
+  const syncedRef = useRef({
+    name: project?.name ?? "",
+    description: project?.description ?? "",
+    status: project?.status ?? ("active" as ProjectStatus),
+    priority: project?.priority ?? ("medium" as Priority),
+    start_date: project?.start_date ?? "",
+    deadline: project?.deadline ?? "",
+    team_id: project?.team_id ?? 0,
+  });
+  useEffect(() => {
+    if (!project) return;
+    const prev = syncedRef.current;
+    const next = {
+      name: project.name,
+      description: project.description ?? "",
+      status: project.status,
+      priority: project.priority,
+      start_date: project.start_date ?? "",
+      deadline: project.deadline ?? "",
+      team_id: project.team_id ?? 0,
+    };
+    syncedRef.current = next;
+    setName((current) => (current === prev.name ? next.name : current));
+    setDescription((current) => (current === prev.description ? next.description : current));
+    setStatus((current) => (current === prev.status ? next.status : current));
+    setPriority((current) => (current === prev.priority ? next.priority : current));
+    setStartDate((current) => (current === prev.start_date ? next.start_date : current));
+    setDeadline((current) => (current === prev.deadline ? next.deadline : current));
+    setTeamId((current) => (current === prev.team_id ? next.team_id : current));
+  }, [project]);
 
   if (!project) return null;
 
+  const nextTeamId = teamId || null;
+  const teamChanged = nextTeamId !== (project.team_id ?? null);
   const dirty =
     name !== project.name ||
     (description || null) !== project.description ||
     status !== project.status ||
     priority !== project.priority ||
     (startDate || null) !== project.start_date ||
-    (deadline || null) !== project.deadline;
+    (deadline || null) !== project.deadline ||
+    teamChanged;
+
+  const teams = teamsQuery.data?.items ?? [];
+  // The project may reference a team that is not in the caller's team list;
+  // keep a placeholder option so the select never renders value-less.
+  const orphanTeam =
+    project.team_id !== null && !teams.some((team) => team.id === project.team_id);
 
   return (
     <div className="grid gap-4 lg:max-w-2xl">
@@ -402,17 +479,18 @@ function SettingsTab({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            update.mutate(
-              {
-                name: name.trim(),
-                description: description.trim() || null,
-                status: status as never,
-                priority: priority as never,
-                start_date: startDate || null,
-                deadline: deadline || null,
-              },
-              { onSuccess: () => setSaved(true) },
-            );
+            const payload: ProjectUpdateInput = {
+              name: name.trim(),
+              description: description.trim() || null,
+              status,
+              priority,
+              start_date: startDate || null,
+              deadline: deadline || null,
+            };
+            // The backend applies only explicitly sent fields (exclude_unset),
+            // so team_id goes out only when it actually changed; null clears.
+            if (teamChanged) payload.team_id = nextTeamId;
+            update.mutate(payload, { onSuccess: () => setSaved(true) });
           }}
         >
           <Field label="Name" htmlFor="settings-name" required>
@@ -441,7 +519,7 @@ function SettingsTab({
               <Select
                 id="settings-status"
                 value={status}
-                onChange={(event) => setStatus(event.target.value as never)}
+                onChange={(event) => setStatus(event.target.value as ProjectStatus)}
               >
                 {PROJECT_STATUSES.map((value) => (
                   <option key={value} value={value}>
@@ -454,11 +532,29 @@ function SettingsTab({
               <Select
                 id="settings-priority"
                 value={priority}
-                onChange={(event) => setPriority(event.target.value as never)}
+                onChange={(event) => setPriority(event.target.value as Priority)}
               >
                 {PRIORITIES.map((value) => (
                   <option key={value} value={value}>
                     {PRIORITY_LABELS[value]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Team" htmlFor="settings-team">
+              <Select
+                id="settings-team"
+                value={teamId}
+                disabled={teamsQuery.isLoading}
+                onChange={(event) => setTeamId(Number(event.target.value))}
+              >
+                <option value={0}>No team</option>
+                {orphanTeam && project.team_id !== null && (
+                  <option value={project.team_id}>Team {project.team_id}</option>
+                )}
+                {teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
                   </option>
                 ))}
               </Select>

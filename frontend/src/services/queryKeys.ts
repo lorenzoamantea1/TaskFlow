@@ -26,8 +26,6 @@ export const queryKeys = {
   teamsAll: ["teams"] as const,
   team: (teamId: number | string) => ["team", Number(teamId)] as const,
 
-  activity: (filters: Record<string, unknown> = {}) =>
-    ["activity", "list", filters] as const,
   projectActivity: (projectId: number | string) =>
     ["activity", "project", Number(projectId)] as const,
 

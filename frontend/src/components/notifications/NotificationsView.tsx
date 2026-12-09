@@ -79,6 +79,7 @@ export function NotificationsView() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Tabs
+          label="Notification filter"
           value={tab}
           onChange={(value) => {
             setTab(value);

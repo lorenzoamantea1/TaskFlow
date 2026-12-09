@@ -35,27 +35,6 @@ export function validateUsername(value: string): string | undefined {
   return undefined;
 }
 
-export function validateRequired(
-  value: string,
-  label = "This field",
-): string | undefined {
-  if (!value.trim()) return `${label} is required.`;
-  return undefined;
-}
-
-export function validateOptionalUrl(value: string): string | undefined {
-  if (!value.trim()) return undefined;
-  try {
-    const url = new URL(value.trim());
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      return "Avatar URL must start with http:// or https://";
-    }
-    return undefined;
-  } catch {
-    return "Enter a valid URL (https://…).";
-  }
-}
-
 export function validateOptionalDate(value: string): string | undefined {
   if (!value) return undefined;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Use the YYYY-MM-DD format.";

@@ -3,8 +3,7 @@ import {
   computeDropPosition,
   filterBoardTasks,
   groupTasksByStatus,
-  planTaskMove,
-  positionForNewTask,
+  planTaskMoveByIds,
 } from "@/utils/kanban";
 import type { Task } from "@/types/api";
 
@@ -60,14 +59,7 @@ describe("computeDropPosition", () => {
   });
 });
 
-describe("positionForNewTask", () => {
-  it("stacks by 1000 per existing card", () => {
-    expect(positionForNewTask([])).toBe(0);
-    expect(positionForNewTask([task(1, "todo", 0)])).toBe(1000);
-  });
-});
-
-describe("planTaskMove", () => {
+describe("planTaskMoveByIds", () => {
   const tasks = [
     task(1, "todo", 1000),
     task(2, "todo", 2000),
@@ -75,7 +67,13 @@ describe("planTaskMove", () => {
   ];
 
   it("computes a cross-column move with midpoint position", () => {
-    const plan = planTaskMove(tasks, { status: "todo", index: 1 }, { status: "in_progress", index: 0 });
+    // Move task 2 above in_progress/1000 (no neighbours visible).
+    const plan = planTaskMoveByIds(tasks, {
+      taskId: 2,
+      status: "in_progress",
+      beforeId: null,
+      afterId: 3,
+    });
     expect(plan).not.toBeNull();
     expect(plan!.taskId).toBe(2);
     expect(plan!.status).toBe("in_progress");
@@ -83,16 +81,71 @@ describe("planTaskMove", () => {
     expect(plan!.tasks.find((t) => t.id === 2)?.status).toBe("in_progress");
   });
 
-  it("reorders inside a single column", () => {
-    const plan = planTaskMove(tasks, { status: "todo", index: 0 }, { status: "todo", index: 1 });
+  it("reorders inside a single column between neighbours", () => {
+    // Move task 1 below task 2 (the only remaining todo card).
+    const plan = planTaskMoveByIds(tasks, {
+      taskId: 1,
+      status: "todo",
+      beforeId: 2,
+      afterId: null,
+    });
     expect(plan!.taskId).toBe(1);
     expect(plan!.position).toBe(2100); // below remaining todo card (2000 + 100)
     const todoOrder = plan!.tasks.filter((t) => t.status === "todo").map((t) => t.id);
     expect(todoOrder).toEqual([2, 1]);
   });
 
-  it("returns null when the source index is out of range", () => {
-    expect(planTaskMove(tasks, { status: "todo", index: 9 }, { status: "todo", index: 0 })).toBeNull();
+  it("returns null when the dragged task is unknown", () => {
+    const plan = planTaskMoveByIds(tasks, {
+      taskId: 99,
+      status: "todo",
+      beforeId: null,
+      afterId: null,
+    });
+    expect(plan).toBeNull();
+  });
+
+  it("REGRESSION: filtered-board drags move the grabbed card, not a hidden one", () => {
+    // Column [A(low), B(high), C(high)]; a priority=high filter renders [B, C].
+    // Dragging the first *visible* card (B) must move B — the old
+    // index-based plan resolved index 0 against the unfiltered list and
+    // would have PATCHed hidden task A instead.
+    const all = [
+      task(10, "todo", 1000, { priority: "low" }),
+      task(11, "todo", 2000, { priority: "high" }),
+      task(12, "todo", 3000, { priority: "high" }),
+    ];
+    const visible = filterBoardTasks(all, { priority: ["high"] });
+    expect(visible.map((t) => t.id)).toEqual([11, 12]);
+
+    // User drags visible card #1 (B=11) to the bottom of the filtered
+    // column: the drop sits below C=12 and above nothing.
+    const moved = visible[0];
+    const plan = planTaskMoveByIds(all, {
+      taskId: moved.id,
+      status: "todo",
+      beforeId: visible[1].id, // C sits above the drop point in the filtered view
+      afterId: null,
+    });
+    expect(plan!.taskId).toBe(11); // the grabbed card — not hidden task 10
+    expect(plan!.position).toBe(3100); // below C (3000 + 100)
+    const todoOrder = plan!.tasks
+      .filter((t) => t.status === "todo")
+      .sort((a, b) => a.position - b.position)
+      .map((t) => t.id);
+    expect(todoOrder).toEqual([10, 12, 11]);
+  });
+
+  it("pins to the top of a column that only looks empty under filters", () => {
+    // Destination column holds only hidden cards: no visible neighbours.
+    const all = [task(20, "in_progress", 500), task(21, "todo", 1000)];
+    const plan = planTaskMoveByIds(all, {
+      taskId: 21,
+      status: "in_progress",
+      beforeId: null,
+      afterId: null,
+    });
+    expect(plan!.position).toBe(400); // above the hidden 500
   });
 });
 

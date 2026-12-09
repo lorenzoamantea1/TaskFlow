@@ -6,7 +6,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { TagInput } from "@/components/ui/TagInput";
 import { useCreateTask } from "@/hooks/useTasks";
 import { useProjectTags } from "@/hooks/useProjects";
-import { PRIORITIES, TASK_STATUSES, type ProjectMember, type TaskStatus } from "@/types/api";
+import { PRIORITIES, TASK_STATUSES, type Priority, type ProjectMember, type TaskStatus } from "@/types/api";
 import { COLUMN_TITLES } from "@/utils/kanban";
 import { PRIORITY_LABELS } from "@/utils/labels";
 
@@ -29,7 +29,7 @@ export function TaskFormModal({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<TaskStatus>(defaultStatus);
-  const [priority, setPriority] = useState("medium");
+  const [priority, setPriority] = useState<Priority>("medium");
   const [dueDate, setDueDate] = useState("");
   const [assigneeId, setAssigneeId] = useState<number | 0>(0);
   const [tags, setTags] = useState<string[]>([]);
@@ -58,7 +58,7 @@ export function TaskFormModal({
         title: title.trim(),
         description: description.trim() || null,
         status,
-        priority: priority as never,
+        priority,
         due_date: dueDate || null,
         assigned_user_id: assigneeId || null,
         tags,
@@ -132,7 +132,7 @@ export function TaskFormModal({
             <Select
               id="task-priority"
               value={priority}
-              onChange={(event) => setPriority(event.target.value)}
+              onChange={(event) => setPriority(event.target.value as Priority)}
             >
               {PRIORITIES.map((value) => (
                 <option key={value} value={value}>

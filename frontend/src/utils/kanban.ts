@@ -22,21 +22,20 @@ export const COLUMN_TITLES: Record<TaskStatus, string> = {
 
 export type BoardColumns = Record<TaskStatus, Task[]>;
 
-export interface DragLocation {
-  /** Column the item is being dragged *from*. */
+export interface MoveTarget {
+  /** The task being dragged. */
+  taskId: number;
+  /** Destination column. */
   status: TaskStatus;
-  index: number;
+  /**
+   * Id of the card the moved card should sit *below* in the destination
+   * column (null = top), and *above* (null = bottom), as visible in the
+   * board's current (possibly filtered) view. Neighbour ids — not indices —
+   * are used so filters can never make a drop resolve to the wrong task.
+   */
+  beforeId: number | null;
+  afterId: number | null;
 }
-
-export type DropLocation = DragLocation;
-
-export const EMPTY_COLUMNS: BoardColumns = {
-  backlog: [],
-  todo: [],
-  in_progress: [],
-  in_review: [],
-  completed: [],
-};
 
 function emptyColumns(): BoardColumns {
   return {
@@ -75,11 +74,6 @@ export function computeDropPosition(
   return 1000;
 }
 
-/** Position for a brand new task appended to a column. */
-export function positionForNewTask(tasksInColumn: Task[]): number {
-  return 1000 * tasksInColumn.length;
-}
-
 export interface MovePlan {
   taskId: number;
   status: TaskStatus;
@@ -90,56 +84,81 @@ export interface MovePlan {
 
 /**
  * Compute the `{status, position}` payload for `PATCH /api/tasks/{id}/move`
- * plus the optimistic task list (`react-beautiful-dnd` drop semantics: the
- * dragged card is removed first, then inserted at `destination.index`).
+ * plus the optimistic task list.
+ *
+ * The drop is described by task **ids** (the dragged card plus its visible
+ * neighbours in the destination column), never by positional indices: with
+ * board filters active, a filtered column's indices do not line up with the
+ * unfiltered cache the plan resolves against, and index-based planning would
+ * PATCH the wrong (hidden) task. Neighbour ids resolve to the real tasks in
+ * every view, so filtered drags move exactly the card the user grabbed.
  */
-export function planTaskMove(
+export function planTaskMoveByIds(
   tasks: Task[],
-  source: DragLocation,
-  destination: DropLocation,
+  target: MoveTarget,
 ): MovePlan | null {
-  const columns = groupTasksByStatus(tasks);
-  const sourceColumn = columns[source.status] ?? [];
-  const moved = sourceColumn[source.index];
+  const moved = tasks.find((task) => task.id === target.taskId);
   if (!moved) return null;
 
-  const sameColumn = source.status === destination.status;
-  const targetColumn = sameColumn
-    ? sourceColumn.filter((task) => task.id !== moved.id)
-    : columns[destination.status];
+  const columns = groupTasksByStatus(tasks);
+  const targetColumn = (columns[target.status] ?? []).filter(
+    (task) => task.id !== moved.id,
+  );
 
-  const insertAt = Math.max(0, Math.min(destination.index, targetColumn.length));
-  const before = insertAt > 0 ? targetColumn[insertAt - 1] : null;
-  const after = insertAt < targetColumn.length ? targetColumn[insertAt] : null;
-  const position = computeDropPosition(before, after);
+  const before =
+    target.beforeId !== null
+      ? targetColumn.find((task) => task.id === target.beforeId) ?? null
+      : null;
+  const after =
+    target.afterId !== null
+      ? targetColumn.find((task) => task.id === target.afterId) ?? null
+      : null;
 
-  const updatedMoved: Task = { ...moved, status: destination.status, position };
-  const nextTarget = [
-    ...targetColumn.slice(0, insertAt),
-    updatedMoved,
-    ...targetColumn.slice(insertAt),
-  ];
+  let position: number;
+  if (before || after) {
+    position = computeDropPosition(before, after);
+  } else if (targetColumn.length > 0) {
+    // Dropped into a column that looks empty under the active filters but
+    // still holds hidden cards: pin to the top of the real column.
+    position = targetColumn[0].position - 100;
+  } else {
+    position = 1000;
+  }
+
+  // Optimistic list: re-insert between the resolved neighbours (falling back
+  // to a position-sorted insert when a neighbour id went stale).
+  const updatedMoved: Task = { ...moved, status: target.status, position };
+  let nextTarget: Task[];
+  if (before) {
+    const at = targetColumn.findIndex((task) => task.id === before.id) + 1;
+    nextTarget = [
+      ...targetColumn.slice(0, at),
+      updatedMoved,
+      ...targetColumn.slice(at),
+    ];
+  } else if (after) {
+    const at = targetColumn.findIndex((task) => task.id === after.id);
+    nextTarget = [
+      ...targetColumn.slice(0, at),
+      updatedMoved,
+      ...targetColumn.slice(at),
+    ];
+  } else {
+    nextTarget = [...targetColumn, updatedMoved].sort(
+      (a, b) => a.position - b.position,
+    );
+  }
 
   const result: Task[] = [];
   for (const status of KANBAN_COLUMNS) {
-    if (sameColumn) {
-      if (status === source.status) {
-        result.push(...nextTarget);
-      } else {
-        result.push(...columns[status]);
-      }
+    if (status === target.status) {
+      result.push(...nextTarget);
     } else {
-      if (status === source.status) {
-        result.push(...columns[status].filter((task) => task.id !== moved.id));
-      } else if (status === destination.status) {
-        result.push(...nextTarget);
-      } else {
-        result.push(...columns[status]);
-      }
+      result.push(...(columns[status] ?? []).filter((task) => task.id !== moved.id));
     }
   }
 
-  return { taskId: moved.id, status: destination.status, position, tasks: result };
+  return { taskId: moved.id, status: target.status, position, tasks: result };
 }
 
 export interface BoardFilters {

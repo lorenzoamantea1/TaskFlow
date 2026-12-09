@@ -44,6 +44,8 @@ export const canComment = (role: Role | null) => atLeast(role, "member");
 export const canUpload = (role: Role | null) => atLeast(role, "member");
 export const canEditProject = (role: Role | null) => atLeast(role, "admin");
 export const canManageMembers = (role: Role | null) => atLeast(role, "admin");
+/** Delete other people's comments/attachments (backend: author OR project admin+). */
+export const canManageContent = (role: Role | null) => atLeast(role, "admin");
 export const canDeleteProject = (role: Role | null) => role === "owner";
 export const canDeleteTeam = (role: Role | null) => role === "owner";
 export const canEditTeam = (role: Role | null) => atLeast(role, "admin");

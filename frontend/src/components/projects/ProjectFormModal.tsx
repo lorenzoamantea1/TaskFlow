@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { useCreateProject } from "@/hooks/useProjects";
+import { useTeams } from "@/hooks/useTeams";
 import { PRIORITIES, type Priority } from "@/types/api";
 import { PRIORITY_LABELS } from "@/utils/labels";
 
@@ -15,9 +16,11 @@ export function ProjectFormModal({
   onClose: () => void;
 }) {
   const create = useCreateProject();
+  const teamsQuery = useTeams({ page_size: 100 });
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<Priority>("medium");
+  const [teamId, setTeamId] = useState<number | 0>(0);
   const [startDate, setStartDate] = useState("");
   const [deadline, setDeadline] = useState("");
   const [errors, setErrors] = useState<{ name?: string; deadline?: string }>({});
@@ -26,6 +29,7 @@ export function ProjectFormModal({
     setName("");
     setDescription("");
     setPriority("medium");
+    setTeamId(0);
     setStartDate("");
     setDeadline("");
     setErrors({});
@@ -50,6 +54,7 @@ export function ProjectFormModal({
         name: name.trim(),
         description: description.trim() || null,
         priority,
+        team_id: teamId || null,
         start_date: startDate || null,
         deadline: deadline || null,
       },
@@ -104,7 +109,22 @@ export function ProjectFormModal({
             placeholder="What is this project about?"
           />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Team" htmlFor="project-team" hint="Optional — groups projects under a team.">
+            <Select
+              id="project-team"
+              value={teamId}
+              disabled={teamsQuery.isLoading}
+              onChange={(event) => setTeamId(Number(event.target.value))}
+            >
+              <option value={0}>No team</option>
+              {(teamsQuery.data?.items ?? []).map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <Field label="Priority" htmlFor="project-priority">
             <Select
               id="project-priority"

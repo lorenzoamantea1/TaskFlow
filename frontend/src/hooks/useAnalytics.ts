@@ -35,10 +35,3 @@ export function useAnalyticsTeam() {
     staleTime: STALE_TIME,
   });
 }
-
-export function useRecentActivity(params: { project_id?: number; limit?: number } = {}) {
-  return useQuery({
-    queryKey: queryKeys.activity(params),
-    queryFn: () => api.activity.list(params),
-  });
-}

@@ -430,11 +430,6 @@ export const api = {
       request<{ ok: boolean }>(`/api/attachments/${id}`, { method: "DELETE" }),
   },
 
-  activity: {
-    list: (params: { project_id?: number; limit?: number } = {}) =>
-      request<{ items: ActivityLog[] }>(`/api/activity${qs(params)}`),
-  },
-
   analytics: {
     overview: () => request<AnalyticsOverview>("/api/analytics/overview"),
     tasks: () => request<AnalyticsTasks>("/api/analytics/tasks"),
@@ -453,5 +448,7 @@ export async function downloadAttachmentFile(attachment: Attachment): Promise<vo
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  // Revoke on a later tick: Safari/Firefox read the blob asynchronously and
+  // can abort the download if the object URL dies synchronously.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }

@@ -11,11 +11,16 @@ const ICONS = {
   info: <Info className="h-5 w-5 text-sky-500" aria-hidden="true" />,
 };
 
-function ToastRow({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
+function ToastRow({ toast }: { toast: Toast }) {
+  // Look dismiss up from the store instead of receiving a fresh closure per
+  // render: the zustand action identity is stable, so the auto-dismiss timer
+  // below is NOT restarted when unrelated toasts appear or the tree re-renders.
+  const dismiss = useToastStore((state) => state.dismiss);
+
   useEffect(() => {
-    const timer = setTimeout(onDismiss, toast.variant === "error" ? 7000 : 4500);
+    const timer = setTimeout(() => dismiss(toast.id), toast.variant === "error" ? 7000 : 4500);
     return () => clearTimeout(timer);
-  }, [onDismiss, toast.variant]);
+  }, [dismiss, toast.id, toast.variant]);
 
   return (
     <div
@@ -40,7 +45,7 @@ function ToastRow({ toast, onDismiss }: { toast: Toast; onDismiss: () => void })
       </div>
       <button
         type="button"
-        onClick={onDismiss}
+        onClick={() => dismiss(toast.id)}
         aria-label="Dismiss notification"
         className="btn btn-ghost px-1.5 py-1"
       >
@@ -52,7 +57,6 @@ function ToastRow({ toast, onDismiss }: { toast: Toast; onDismiss: () => void })
 
 export function Toaster() {
   const toasts = useToastStore((state) => state.toasts);
-  const dismiss = useToastStore((state) => state.dismiss);
 
   return (
     <div
@@ -60,7 +64,7 @@ export function Toaster() {
       className="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-full flex-col items-end gap-2 p-4"
     >
       {toasts.map((item) => (
-        <ToastRow key={item.id} toast={item} onDismiss={() => dismiss(item.id)} />
+        <ToastRow key={item.id} toast={item} />
       ))}
     </div>
   );

@@ -68,13 +68,30 @@ export function BoardView() {
   const onDragEnd = (result: DropResult) => {
     const { source, destination } = result;
     if (!destination) return;
+    const sourceColumn = columns[source.droppableId as TaskStatus] ?? [];
+    const movedTask = sourceColumn[source.index];
+    if (!movedTask) return;
     if (source.droppableId === destination.droppableId && source.index === destination.index) {
       return;
     }
+
+    // Resolve the drop to task IDs, not indices: with filters active the
+    // rendered columns hide cards, so a raw destination index would point at
+    // the wrong slot in the unfiltered board (and PATCH the wrong task).
+    const destinationColumn = columns[destination.droppableId as TaskStatus] ?? [];
+    const visibleDestination =
+      source.droppableId === destination.droppableId
+        ? destinationColumn.filter((task) => task.id !== movedTask.id)
+        : destinationColumn;
+    const insertAt = Math.max(0, Math.min(destination.index, visibleDestination.length));
     move.mutate({
       projectId,
-      source: { status: source.droppableId as TaskStatus, index: source.index },
-      destination: { status: destination.droppableId as TaskStatus, index: destination.index },
+      target: {
+        taskId: movedTask.id,
+        status: destination.droppableId as TaskStatus,
+        beforeId: insertAt > 0 ? visibleDestination[insertAt - 1].id : null,
+        afterId: insertAt < visibleDestination.length ? visibleDestination[insertAt].id : null,
+      },
     });
   };
 
@@ -265,11 +282,15 @@ export function BoardView() {
                       {COLUMN_TITLES[status]}
                     </span>
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                      {columns[status].length}
+                      {tasksQuery.isLoading ? "·" : columns[status].length}
                     </span>
                   </div>
 
                   <div className="flex flex-col gap-2">
+                    {tasksQuery.isLoading &&
+                      Array.from({ length: 2 }).map((_, i) => (
+                        <div key={i} className="h-20 animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />
+                      ))}
                     {columns[status].map((task, index) => (
                       <Draggable
                         key={task.id}

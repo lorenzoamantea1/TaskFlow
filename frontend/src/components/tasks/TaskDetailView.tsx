@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Download, Paperclip, Trash2, Upload } from "lucide-react";
@@ -23,8 +23,15 @@ import {
   useUploadAttachment,
 } from "@/hooks/useTaskDetail";
 import { useAuthStore } from "@/stores/auth";
+import { toast } from "@/stores/toast";
 import { ApiError, downloadAttachmentFile } from "@/services/api";
-import { effectiveProjectRole, canComment, canEditTasks, canUpload } from "@/utils/rbac";
+import {
+  effectiveProjectRole,
+  canComment,
+  canEditTasks,
+  canManageContent,
+  canUpload,
+} from "@/utils/rbac";
 import { COLUMN_TITLES } from "@/utils/kanban";
 import { formatFileSize } from "@/utils/files";
 import { formatDateTime, formatRelative } from "@/utils/dates";
@@ -87,6 +94,32 @@ function TaskWorkspace({
   const [description, setDescription] = useState(task.description ?? "");
   const [tags, setTags] = useState<string[]>(task.tags);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Invariant: each form field mirrors the server copy until the user edits
+  // it. Realtime task updates (new object identity from the cache) resync
+  // ONLY fields whose local value still equals the last server value we saw —
+  // a dirty-ed field keeps the user's text, so a stale "Save" can never
+  // silently overwrite a teammate's change, and untouched fields never keep
+  // showing pre-update data.
+  const syncedRef = useRef({
+    title: task.title,
+    description: task.description ?? "",
+    tags: task.tags,
+  });
+  useEffect(() => {
+    const prev = syncedRef.current;
+    const next = {
+      title: task.title,
+      description: task.description ?? "",
+      tags: task.tags,
+    };
+    syncedRef.current = next;
+    setTitle((current) => (current === prev.title ? next.title : current));
+    setDescription((current) => (current === prev.description ? next.description : current));
+    setTags((current) =>
+      JSON.stringify(current) === JSON.stringify(prev.tags) ? next.tags : current,
+    );
+  }, [task]);
 
   const titleDirty = title !== task.title && title.trim().length >= 3;
   const descriptionDirty = (description || null) !== task.description;
@@ -201,14 +234,14 @@ function TaskWorkspace({
           <CommentsSection
             taskId={task.id}
             canComment={canComment(role)}
-            isAdminOrAbove={canEditTasks(role)}
+            isAdminOrAbove={canManageContent(role)}
             currentUserId={user?.id ?? null}
           />
 
           <AttachmentsSection
             taskId={task.id}
             canUpload={canUpload(role)}
-            isAdminOrAbove={canEditTasks(role)}
+            isAdminOrAbove={canManageContent(role)}
             currentUserId={user?.id ?? null}
           />
         </div>
@@ -438,8 +471,10 @@ function AttachmentsSection({
     try {
       await downloadAttachmentFile(attachment);
     } catch (error) {
-      // toast surfaced by query layer would be nicer; keep simple here.
-      window.alert(error instanceof ApiError ? error.message : "Download failed");
+      toast.error(
+        "Download failed",
+        error instanceof ApiError ? error.message : "Please try again.",
+      );
     } finally {
       setDownloading(null);
     }

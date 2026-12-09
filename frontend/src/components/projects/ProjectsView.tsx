@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
@@ -9,7 +9,7 @@ import { ProjectFormModal } from "@/components/projects/ProjectFormModal";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { EmptyState, ErrorState, SkeletonCard } from "@/components/ui/States";
 import { Select, Input } from "@/components/ui/Field";
-import { Tabs } from "@/components/ui/Tabs";
+import { Tabs, Pagination } from "@/components/ui/Tabs";
 import { useProjects } from "@/hooks/useProjects";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
@@ -20,6 +20,8 @@ import { effectiveProjectRole, canDeleteProject, canEditProject } from "@/utils/
 import { PRIORITIES, PROJECT_STATUSES, type Project } from "@/types/api";
 import { PRIORITY_LABELS, PROJECT_STATUS_LABELS } from "@/utils/labels";
 
+const PAGE_SIZE = 50;
+
 export function ProjectsView() {
   const user = useAuthStore((state) => state.user);
   const view = useSettingsStore((state) => state.projectsView);
@@ -29,24 +31,39 @@ export function ProjectsView() {
   const [priority, setPriority] = useState("");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
 
-  const searchTimer = useMemo(
-    () => ({
-      set: (value: string) => {
-        setSearch(value);
-        return value;
-      },
-    }),
-    [],
-  );
+  const searchTimerRef = useRef<number | null>(null);
+  const clearSearchTimer = () => {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+  };
+  // Cancel a pending debounce on unmount.
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+    };
+  }, []);
+
+  // Any filter change invalidates the current page position. Adjusted during
+  // render (not in an effect) per the React "state from props" pattern.
+  const filterKey = `${status}|${priority}|${debouncedSearch}`;
+  const [seenFilterKey, setSeenFilterKey] = useState(filterKey);
+  if (seenFilterKey !== filterKey) {
+    setSeenFilterKey(filterKey);
+    setPage(1);
+  }
 
   const projectsQuery = useProjects({
     status: (status || undefined) as import("@/types/api").ProjectStatus | undefined,
     priority: (priority || undefined) as import("@/types/api").Priority | undefined,
     q: debouncedSearch.trim() || undefined,
-    page_size: 50,
+    page,
+    page_size: PAGE_SIZE,
   });
 
   const queryClient = useQueryClient();
@@ -72,8 +89,9 @@ export function ProjectsView() {
   const roleFor = (project: Project) => effectiveProjectRole(project, user?.id);
 
   const applySearch = (value: string) => {
-    searchTimer.set(value);
-    window.setTimeout(() => setDebouncedSearch(value), 300);
+    setSearch(value);
+    clearSearchTimer();
+    searchTimerRef.current = window.setTimeout(() => setDebouncedSearch(value), 300);
   };
 
   return (
@@ -148,6 +166,7 @@ export function ProjectsView() {
             type="button"
             className="btn btn-ghost text-sm"
             onClick={() => {
+              clearSearchTimer();
               setStatus("");
               setPriority("");
               setSearch("");
@@ -218,9 +237,14 @@ export function ProjectsView() {
         </div>
       )}
 
-      <p className="mt-4 text-xs text-slate-400">
-        {projectsQuery.data ? `${projectsQuery.data.total} project(s)` : ""}
-      </p>
+      {projectsQuery.data && projectsQuery.data.total > PAGE_SIZE && (
+        <Pagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={projectsQuery.data.total}
+          onPageChange={setPage}
+        />
+      )}
 
       <ProjectFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
 

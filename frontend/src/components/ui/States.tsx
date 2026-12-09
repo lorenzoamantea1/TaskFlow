@@ -42,14 +42,21 @@ export function EmptyState({
   description,
   action,
   icon,
+  className,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
   icon?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
+    <div
+      className={cn(
+        "card flex flex-col items-center gap-3 px-6 py-12 text-center",
+        className,
+      )}
+    >
       <span className="rounded-xl bg-slate-100 p-3 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
         {icon ?? <Inbox className="h-6 w-6" aria-hidden="true" />}
       </span>
@@ -71,16 +78,21 @@ export function ErrorState({
   message,
   onRetry,
   retrying = false,
+  className,
 }: {
   title?: string;
   message?: string;
   onRetry?: () => void;
   retrying?: boolean;
+  className?: string;
 }) {
   return (
     <div
       role="alert"
-      className="card flex flex-col items-center gap-3 border-red-200 px-6 py-10 text-center dark:border-red-900"
+      className={cn(
+        "card flex flex-col items-center gap-3 border-red-200 px-6 py-10 text-center dark:border-red-900",
+        className,
+      )}
     >
       <span className="rounded-xl bg-red-50 p-3 text-red-600 dark:bg-red-950 dark:text-red-400">
         <AlertTriangle className="h-6 w-6" aria-hidden="true" />
