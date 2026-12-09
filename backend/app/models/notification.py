@@ -8,7 +8,19 @@ from app.models.base import Base, utcnow
 
 class Notification(Base):
     __tablename__ = "notifications"
-    __table_args__ = (Index("ix_notifications_user_read", "user_id", "is_read"),)
+    __table_args__ = (
+        Index("ix_notifications_user_read", "user_id", "is_read"),
+        # Matches migration 3d8b2f9a1c64: the scan's dedup key. Declared on
+        # the model so create_all (tests) and alembic (prod) agree — keeps a
+        # future migration-drift check clean.
+        Index(
+            "uq_notifications_user_type_link",
+            "user_id",
+            "type",
+            "link",
+            unique=True,
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(
