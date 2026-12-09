@@ -3,6 +3,49 @@
 All notable changes to TaskFlow. Built against the spec in `TASKFLOW.md` and
 the pinned wire format in `API_CONTRACT.md`.
 
+## [Unreleased]
+
+Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
+
+### Fixed
+
+- **Kanban moves reject non-finite positions** (1.1): `TaskMoveRequest.position`
+  now uses `Field(allow_inf_nan=False)`, the service guards with
+  `math.isfinite`, and the `RequestValidationError` handler keeps 422 bodies
+  JSON-serializable when the rejected input contains `NaN`/`Infinity` literals
+  (the old default echoed them back and crashed response rendering into a 500).
+- **Task detail reads the right URL param** (1.2): the route segment is `id`,
+  not `projectId`; breadcrumbs and the post-delete redirect now derive from
+  `task.project_id`. The generic `useParams<{projectId}>` hid the bug from
+  TypeScript; a render test now asserts the breadcrumb hrefs.
+- **Query cache no longer survives logout** (1.3): `clear()` wipes the
+  react-query cache through a Providers-registered bridge, so a second user
+  signing in on the same tab never sees the first user's data on first paint.
+- **`bootstrap()` no longer logs out on transient errors** (1.4): only 401/403
+  clear the persisted session; network failures (status 0) and 5xx keep it —
+  WS reconnect + `refetchOnReconnect` recover on their own.
+- **WS reconnect reconciles the cache** (1.5): a reconnect after a drop
+  invalidates every active scope (the server has no replay cursor, so missed
+  events would otherwise leave stale boards indefinitely).
+- **Global task list invalidated on task changes** (1.6): WS `task.*` events
+  and task mutations now invalidate `["tasks","list"]` (the `/search` page
+  key, `queryKeys.tasksListAll`); remotely deleted tasks no longer linger.
+- **In-flight token refresh can no longer resurrect a logged-out session**
+  (1.7): a session-epoch guard in `tryRefresh` drops rotated tokens when the
+  session was cleared/changed mid-flight; `clear()` resets the single-flight
+  slot.
+
+### Changed
+
+- **Sample env ships `DEBUG=false`** (1.8) with a warning comment; the deploy
+  checklist leads with it and the README quick start warns about the
+  account-takeover exposure of `DEBUG=true`.
+- **Doc drift corrected** (1.9): `comment.created` → `comment.new` in README
+  and API docs; `docs/DATABASE.md` regenerated against models + both
+  migrations (column names, `users.token_epoch`, `notifications.is_dismissed`,
+  `activity_logs.team_id`, index list), and the false "mentions parsed"
+  comment claim removed.
+
 ## [0.4.0] — 2026-12-09
 
 UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).

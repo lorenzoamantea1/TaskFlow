@@ -439,3 +439,26 @@ at-least-once matters, a persisted outbox table or monotonic seq ids for resync.
    cheap enough to fold into Batch 2 work.
 5. **Batch 5** as product/completion work; 5.5a (contrast) and 5.3 are the
    most user-visible.
+
+---
+
+## Execution log
+
+Running record of what has been implemented (commits + CHANGELOG carry the
+detail). Items are NOT struck out here; this log is the resume point.
+
+- **2026-12-09 — Batch 1 complete** (1.1–1.9): backend NaN/Infinity guard +
+  422-safe validation errors (1.1); task-detail param fix + render test
+  (1.2); query-cache clear on logout (1.3); bootstrap survives transient
+  errors (1.4); WS-reconnect invalidation (1.5); `tasksListAll` invalidation
+  in WS branches + task mutations (1.6); refresh session-epoch guard (1.7);
+  `DEBUG=false` sample env + deploy checklist (1.8); doc drift incl.
+  DATABASE.md regeneration (1.9). Gates: pytest 56/56, vitest 59/59, tsc,
+  eslint green.
+- **2026-12-09 — UI redesign Phases 1–4 complete** (see
+  `docs/UI_REDESIGN_PLAN.md`): closes §5.5a/b/c/d (contrast tokens, inert
+  drawer, drag focus + hint, table scopes + menu keys), §5.3 per-section
+  error/empty states, §5.4 confirmations on destructive paths, §5.7 dead
+  exports (`STATUS_BADGE`; `canViewProject` deferred to the §3.5 rbac test
+  work) and §4.7a dynamic chart imports. Remaining Batch-4/5 perf and product
+  items untouched.
