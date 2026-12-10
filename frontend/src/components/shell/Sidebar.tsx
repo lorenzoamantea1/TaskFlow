@@ -121,11 +121,15 @@ export function Sidebar({
         <div className="flex h-14 shrink-0 items-center justify-between px-4">
           <Link
             href="/dashboard"
-            className="flex items-center gap-2.5 text-ui font-semibold text-ink-1"
+            className="flex items-center gap-2 text-ui font-semibold text-ink-1"
           >
-            <span className="grid h-7 w-7 place-items-center rounded-md bg-ink-1 text-canvas">
-              <Icon icon={KanbanSquare} className="h-4 w-4" />
-            </span>
+            {/* Chunky brand mark: oversized + heavier stroke, no backing box
+                (deliberate deviation from the plan's ink-1 chip). */}
+            <Icon
+              icon={KanbanSquare}
+              className="h-6 w-6 text-ink-1"
+              strokeWidth={2.5}
+            />
             {APP_NAME}
           </Link>
           <button
