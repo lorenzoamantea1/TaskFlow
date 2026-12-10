@@ -232,7 +232,7 @@ export function ProjectsView() {
               className="btn btn-primary"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              New project
+              Create a project
             </button>
           }
         />
