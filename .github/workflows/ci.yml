@@ -69,6 +69,10 @@ jobs:
     name: Docker images build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # CI-only placeholders; compose requires them to exist (fail-fast).
+      SECRET_KEY: ci-only-secret-key-not-for-production-use
+      POSTGRES_PASSWORD: ci-only-password
     steps:
       - uses: actions/checkout@v4
       - name: Build backend + frontend images
