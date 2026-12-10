@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Download, Paperclip, Pencil, Trash2, Upload } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Copy, Download, Paperclip, Pencil, Trash2, Upload } from "lucide-react";
 import { SectionCard } from "@/components/shell/Blocks";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { ErrorState, Skeleton } from "@/components/ui/States";
@@ -13,8 +14,9 @@ import { Menu } from "@/components/ui/Menu";
 import { TagInput } from "@/components/ui/TagInput";
 import { RichText } from "@/components/ui/RichText";
 import { Avatar } from "@/components/ui/Avatar";
+import { SubtaskSection } from "@/components/tasks/SubtaskSection";
 import { useProject } from "@/hooks/useProjects";
-import { useDeleteTask, useTask, useUpdateTask } from "@/hooks/useTasks";
+import { useDeleteTask, useDuplicateTask, useTask, useUpdateTask } from "@/hooks/useTasks";
 import {
   useAddComment,
   useAttachments,
@@ -25,7 +27,8 @@ import {
 } from "@/hooks/useTaskDetail";
 import { useAuthStore } from "@/stores/auth";
 import { toast } from "@/stores/toast";
-import { ApiError, downloadAttachmentFile } from "@/services/api";
+import { ApiError, api, downloadAttachmentFile } from "@/services/api";
+import { queryKeys } from "@/services/queryKeys";
 import {
   effectiveProjectRole,
   canComment,
@@ -40,7 +43,9 @@ import {
   PRIORITIES,
   TASK_STATUSES,
   type Attachment,
+  type Comment,
   type Priority,
+  type ProjectMember,
   type TaskStatus,
 } from "@/types/api";
 import { PRIORITY_DOT, PRIORITY_LABELS, STATUS_DOT } from "@/utils/labels";
@@ -116,6 +121,7 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
 
   const update = useUpdateTask(task.id);
   const remove = useDeleteTask(task.project_id);
+  const duplicate = useDuplicateTask();
 
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
@@ -152,6 +158,9 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
   }, [task]);
 
   const titleDirty = title !== task.title && title.trim().length >= 3;
+  // Batch 6 §9: below the 3-char minimum the Save button would silently
+  // vanish (titleDirty stays false) — surface a hint instead.
+  const titleTooShort = title.trim().length < 3;
   const descriptionDirty = (description || null) !== task.description;
   const tagsDirty =
     JSON.stringify([...tags].sort()) !== JSON.stringify([...task.tags].sort());
@@ -179,8 +188,20 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
         {canEdit && (
           <Menu
             label="Task actions"
-            width="w-40"
+            width="w-44"
             items={[
+              {
+                key: "duplicate",
+                label: "Duplicate task",
+                icon: <Icon icon={Copy} className="h-4 w-4" />,
+                onSelect: () =>
+                  duplicate.mutate(task.id, {
+                    onSuccess: (copy) =>
+                      router.push(
+                        `/projects/${copy.project_id}/tasks/${copy.id}`,
+                      ),
+                  }),
+              },
               {
                 key: "delete",
                 label: "Delete task",
@@ -231,6 +252,11 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
                   >
                     Save title
                   </button>
+                )}
+                {titleTooShort && (
+                  <p className="text-caption text-danger-text" role="status">
+                    Titles need at least 3 characters.
+                  </p>
                 )}
                 <button
                   type="button"
@@ -310,6 +336,8 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
             </div>
           </section>
 
+          <SubtaskSection taskId={task.id} canEdit={canEdit} />
+
           <section>
             <header className="flex items-center gap-2">
               <h2 className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
@@ -375,6 +403,7 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
             canComment={canComment(role)}
             isAdminOrAbove={canManageContent(role)}
             currentUserId={user?.id ?? null}
+            members={project?.members ?? []}
           />
 
           <AttachmentsSection
@@ -577,29 +606,136 @@ function CommentBody({ content }: { content: string }) {
   );
 }
 
+/** How many mention suggestions to show at once. */
+const MENTION_LIMIT = 8;
+
+/** The "@query" token immediately before the caret, if any. */
+const MENTION_PATTERN = /(^|\s)@([A-Za-z0-9_.-]*)$/;
+
+interface MentionState {
+  /** Index of the "@" that opened the dropdown. */
+  at: number;
+  /** Text typed after the "@" (may be empty). */
+  query: string;
+}
+
 function CommentsSection({
   taskId,
   canComment: allowed,
   isAdminOrAbove,
   currentUserId,
+  members,
 }: {
   taskId: number;
   canComment: boolean;
   isAdminOrAbove: boolean;
   currentUserId: number | null;
+  members: ProjectMember[];
 }) {
   const commentsQuery = useComments(taskId);
   const addComment = useAddComment(taskId);
   const deleteComment = useDeleteComment(taskId);
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  // Batch 6 §2: @mention autocomplete over the project's members.
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const [mention, setMention] = useState<MentionState | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+
+  // Batch 6 §3: inline comment editing (own comment, or admin+ on any).
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const updateComment = useMutation({
+    mutationFn: (variables: { id: number; content: string }) =>
+      api.comments.update(variables.id, variables.content),
+    onSuccess: (comment) => {
+      queryClient.setQueryData<Comment[]>(queryKeys.comments(taskId), (current) =>
+        current
+          ? current.map((item) => (item.id === comment.id ? comment : item))
+          : current,
+      );
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.comments(taskId),
+        exact: true,
+      });
+      setEditingId(null);
+    },
+    onError: (error: ApiError) =>
+      toast.error("Could not save comment", error.message),
+  });
+
+  const mentionCandidates = useMemo(() => {
+    if (!mention) return [];
+    const needle = mention.query.toLowerCase();
+    return members
+      .filter((member) => member.username.toLowerCase().includes(needle))
+      .slice(0, MENTION_LIMIT);
+  }, [mention, members]);
+
+  // Click-away dismisses the dropdown (Escape is handled in the keydown flow).
+  useEffect(() => {
+    if (!mention) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (composerRef.current?.contains(target)) return;
+      if (document.getElementById("comment-mention-listbox")?.contains(target)) return;
+      setMention(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [mention]);
+
+  const syncMention = (value: string, caret: number) => {
+    const match = MENTION_PATTERN.exec(value.slice(0, caret));
+    if (match) {
+      setMention({ at: caret - match[2].length - 1, query: match[2] });
+      setMentionIndex(0);
+    } else {
+      setMention(null);
+    }
+  };
+
+  const insertMention = (username: string) => {
+    if (!mention) return;
+    const textarea = composerRef.current;
+    const caret = textarea?.selectionStart ?? draft.length;
+    const before = draft.slice(0, mention.at);
+    const after = draft.slice(caret);
+    const inserted = `@${username} `;
+    const next = `${before}${inserted}${after}`;
+    setDraft(next);
+    setMention(null);
+    // Restore focus and park the caret after the inserted token once React
+    // has re-rendered the controlled textarea (a timeout lands after the
+    // commit; setting the range earlier would be wiped by the value update).
+    window.setTimeout(() => {
+      const position = before.length + inserted.length;
+      textarea?.focus();
+      textarea?.setSelectionRange(position, position);
+    }, 0);
+  };
 
   const submitDraft = () => {
     const trimmed = draft.trim();
     if (!trimmed || addComment.isPending) return;
     addComment.mutate(trimmed, { onSuccess: () => setDraft("") });
   };
+
+  const startEditing = (comment: Comment) => {
+    setEditingId(comment.id);
+    setEditDraft(comment.content);
+  };
+
+  const saveEdit = (id: number) => {
+    const trimmed = editDraft.trim();
+    if (!trimmed || updateComment.isPending) return;
+    updateComment.mutate({ id, content: trimmed });
+  };
+
+  const mentionOpen = mention !== null && mentionCandidates.length > 0;
 
   return (
     <SectionCard title="Comments" description={`${commentsQuery.data?.length ?? 0} comment(s)`}>
@@ -610,7 +746,7 @@ function CommentsSection({
           {(commentsQuery.data ?? []).map((comment) => (
             <li
               key={comment.id}
-              className="flex min-h-10 items-start gap-3 border-b border-line py-2.5 last:border-b-0"
+              className="group/comment flex min-h-10 items-start gap-3 border-b border-line py-2.5 last:border-b-0"
             >
               <Avatar
                 name={comment.author.username}
@@ -624,22 +760,66 @@ function CommentsSection({
                   </p>
                   <p className="num ml-auto whitespace-nowrap text-micro text-ink-3">
                     {formatRelative(comment.created_at)}
+                    {comment.edited_at && (
+                      <span className="ml-1" title="This comment was edited">
+                        · edited
+                      </span>
+                    )}
                   </p>
                 </div>
                 <div className="mt-0.5">
-                  <CommentBody content={comment.content} />
+                  {editingId === comment.id ? (
+                    <div className="space-y-2">
+                      <textarea
+                        aria-label={`Edit comment ${comment.id}`}
+                        value={editDraft}
+                        onChange={(event) => setEditDraft(event.target.value)}
+                        className="min-h-16 w-full resize-y rounded-md border border-line-strong bg-surface-2 px-2.5 py-1.5 text-body text-ink-1 outline-none focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={!editDraft.trim() || updateComment.isPending}
+                          onClick={() => saveEdit(comment.id)}
+                        >
+                          {updateComment.isPending ? "Saving…" : "Save"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          onClick={() => setEditingId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <CommentBody content={comment.content} />
+                  )}
                 </div>
               </div>
-              {(comment.user_id === currentUserId || isAdminOrAbove) && (
-                <button
-                  type="button"
-                  className="btn btn-ghost h-7 w-7 shrink-0 p-0 text-ink-3 hover:text-danger-text"
-                  aria-label="Delete comment"
-                  onClick={() => setConfirmDeleteId(comment.id)}
-                >
-                  <Icon icon={Trash2} className="h-3.5 w-3.5" />
-                </button>
-              )}
+              {(comment.user_id === currentUserId || isAdminOrAbove) &&
+                editingId !== comment.id && (
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      className="btn btn-ghost h-7 w-7 p-0 text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/comment:opacity-100"
+                      aria-label="Edit comment"
+                      onClick={() => startEditing(comment)}
+                    >
+                      <Icon icon={Pencil} className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost h-7 w-7 shrink-0 p-0 text-ink-3 hover:text-danger-text"
+                      aria-label="Delete comment"
+                      onClick={() => setConfirmDeleteId(comment.id)}
+                    >
+                      <Icon icon={Trash2} className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
             </li>
           ))}
         </ul>
@@ -647,23 +827,93 @@ function CommentsSection({
 
       {allowed ? (
         <form
-          className="mt-4 rounded-md border border-line-strong bg-surface transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25"
+          className="relative mt-4 rounded-md border border-line-strong bg-surface transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25"
           onSubmit={(event) => {
             event.preventDefault();
+            if (mentionOpen) return;
             submitDraft();
           }}
         >
+          {mentionOpen && mention && (
+            <div
+              id="comment-mention-listbox"
+              role="listbox"
+              aria-label="Mention a member"
+              className="animate-menu-in absolute bottom-full left-2 z-30 mb-1.5 w-56 origin-bottom-left overflow-hidden rounded-lg border border-line bg-surface p-1 shadow-e2"
+            >
+              {mentionCandidates.map((member, index) => (
+                <button
+                  key={member.user_id}
+                  type="button"
+                  role="option"
+                  id={`comment-mention-option-${index}`}
+                  aria-selected={index === mentionIndex}
+                  className={cn(
+                    "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-ui transition-colors",
+                    index === mentionIndex
+                      ? "bg-surface-2 text-ink-1"
+                      : "text-ink-2 hover:bg-surface-2 hover:text-ink-1",
+                  )}
+                  onMouseEnter={() => setMentionIndex(index)}
+                  onMouseDown={(event) => {
+                    // mousedown (not click): beat the composer blur/dismiss.
+                    event.preventDefault();
+                    insertMention(member.username);
+                  }}
+                >
+                  <Avatar
+                    name={member.username}
+                    avatarUrl={member.avatar_url}
+                    size="xs"
+                  />
+                  <span className="truncate">@{member.username}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <textarea
+            ref={composerRef}
             aria-label="New comment"
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              syncMention(event.target.value, event.target.selectionStart ?? event.target.value.length);
+            }}
             onKeyDown={(event) => {
+              if (mentionOpen && mention) {
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setMentionIndex((current) => (current + 1) % mentionCandidates.length);
+                  return;
+                }
+                if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setMentionIndex(
+                    (current) =>
+                      (current - 1 + mentionCandidates.length) % mentionCandidates.length,
+                  );
+                  return;
+                }
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  insertMention(mentionCandidates[mentionIndex]?.username ?? "");
+                  return;
+                }
+                if (event.key === "Escape" || event.key === "Tab") {
+                  setMention(null);
+                  return;
+                }
+              }
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
                 submitDraft();
               }
             }}
-            placeholder="Write a comment…"
+            aria-controls={mentionOpen ? "comment-mention-listbox" : undefined}
+            aria-activedescendant={
+              mentionOpen ? `comment-mention-option-${mentionIndex}` : undefined
+            }
+            placeholder="Write a comment… (type @ to mention)"
             className="min-h-20 w-full resize-y rounded-md bg-transparent px-3 py-2 text-body text-ink-1 outline-none placeholder:text-ink-3"
           />
           <div className="flex items-center justify-between gap-2 px-2 pb-2">
@@ -736,20 +986,33 @@ function AttachmentsSection({
     }
   };
 
+  // Batch 6 §9: while the upload mutation is in flight the label becomes a
+  // disabled "Uploading…" indicator — a file picker mid-upload would queue a
+  // second mutation on top of the first.
   const uploadButton = allowed ? (
-    <label className="btn btn-secondary cursor-pointer">
-      <Icon icon={Upload} className="h-4 w-4" />
-      Upload
-      <input
-        type="file"
-        className="sr-only"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) upload.mutate(file);
-          event.target.value = "";
-        }}
-      />
-    </label>
+    upload.isPending ? (
+      <span
+        aria-busy="true"
+        className="btn btn-secondary cursor-wait opacity-70"
+      >
+        <Icon icon={Upload} className="h-4 w-4" />
+        Uploading…
+      </span>
+    ) : (
+      <label className="btn btn-secondary cursor-pointer">
+        <Icon icon={Upload} className="h-4 w-4" />
+        Upload
+        <input
+          type="file"
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) upload.mutate(file);
+            event.target.value = "";
+          }}
+        />
+      </label>
+    )
   ) : undefined;
 
   const attachments = attachmentsQuery.data ?? [];

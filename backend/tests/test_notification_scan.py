@@ -65,18 +65,21 @@ async def _setup(client):
         due_date=(today - timedelta(days=2)).isoformat(),
         assigned_user_id=mid, status="completed",
     )
-    # Not eligible: archived project.
+    # Not eligible: archived project. The task is created while the project
+    # is still active — Batch 6 blocks task writes into archived projects
+    # (409) — and what the scan must skip is the task's archived project at
+    # scan time, regardless of when the task was created.
     archived = await make_project(client, owner["headers"], name="Archive")
-    resp = await client.post(
-        f"/api/projects/{archived['id']}/archive",
-        json={"archived": True}, headers=owner["headers"],
-    )
-    assert resp.status_code == 200, resp.text
     await add_member(client, owner["headers"], archived["id"], "scan-member@example.test")
     await make_task(
         client, owner["headers"], archived["id"], title="Archived overdue",
         due_date=(today - timedelta(days=1)).isoformat(), assigned_user_id=mid,
     )
+    resp = await client.post(
+        f"/api/projects/{archived['id']}/archive",
+        json={"archived": True}, headers=owner["headers"],
+    )
+    assert resp.status_code == 200, resp.text
     return owner, member, project, overdue_task, deadline_task
 
 

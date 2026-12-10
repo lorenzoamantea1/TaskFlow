@@ -2,7 +2,7 @@
 
 Four complementary layers, all runnable from a clean checkout.
 
-## 1 · Backend — pytest (56 tests)
+## 1 · Backend — pytest (216 tests)
 
 ```bash
 cd backend && .venv/bin/python -m pytest tests/ -q
@@ -34,7 +34,7 @@ idiom).
   password limit, null-on-update 422s, LIKE wildcard escaping, reset
   session revocation, and activity-feed visibility gating.
 
-## 2 · Frontend — vitest (59 tests)
+## 2 · Frontend — vitest (336 tests)
 
 ```bash
 cd frontend && npm run test          # single run
@@ -51,11 +51,13 @@ npx vitest run --maxWorkers=2
   the filtered-board drag regression, filters, grouping), percent formatting
   scale, API client (envelopes, `ApiError`, bearer header, qs serialization),
   WebSocket cache patching (`applyWsEvent`), TaskCard render incl. overdue
-  semantics, auth store login/error/logout, form validation rules.
+  semantics, auth store login/error/logout, form validation rules, and the
+  `/mcp` setup page (all 22 tools documented, instance URL pre-filled into
+  the configs, copy-to-clipboard success + blocked-clipboard toast).
 - Static quality: `npm run lint` (eslint, react-hooks rules enforced) and
   `npm run build` (full type-check via Turbopack).
 
-## 3 · End-to-end scenario (36 checks)
+## 3 · End-to-end scenario (37 checks)
 
 Implements the TASKFLOW.md §14 walkthrough against a **running** API with
 `DEBUG=true`:
@@ -74,13 +76,13 @@ negative checks → password recovery → ordering persistence.
 
 ### 3.1 · End-to-end (Playwright — real browser)
 
-Browser golden paths (IMPROVEMENT_PLAN 3.4). Where §3 talks to the API over
-HTTP/WS directly, this layer drives the **actual UI** in headless Chromium
-against the running compose stack: auth forms, project/task creation, kanban
-drag-and-drop, delete redirects, two-browser-context realtime updates over
-WebSocket, 401/refresh session handling, and auth redirects. Routes and RBAC
-gating are exercised exactly as shipped (UI_REDESIGN_PLAN §11 — nothing about
-the app is changed to make these pass).
+Browser golden paths. Where §3 talks to the API over HTTP/WS directly, this
+layer drives the **actual UI** in headless Chromium against the running
+compose stack: auth forms, project/task creation, kanban drag-and-drop,
+delete redirects, two-browser-context realtime updates over WebSocket,
+401/refresh session handling, and auth redirects. Routes and RBAC gating are
+exercised exactly as shipped — nothing about the app is changed to make these
+pass.
 
 **Specs** (`frontend/e2e/`, 7 tests):
 
@@ -88,7 +90,7 @@ the app is changed to make these pass).
 | --- | --- |
 | `golden-path.spec.ts` | register → sign out → login → create project → create task → **mouse-drag** a card To Do → In Progress, then reload to prove the move persisted server-side |
 | `auth-redirect.spec.ts` | unauthenticated visits to `/dashboard` and a project board land on `/login` with the login form rendered |
-| `task-delete.spec.ts` | deleting a task from its detail page (kebab → confirm dialog) redirects to the **project page** — heading visible, no "Project unavailable" error screen, task gone from the list (the IMPROVEMENT_PLAN 1.2 dead end) |
+| `task-delete.spec.ts` | deleting a task from its detail page (kebab → confirm dialog) redirects to the **project page** — heading visible, no "Project unavailable" error screen, task gone from the list (the former dead-end after delete) |
 | `realtime.spec.ts` | two browser contexts: A drags a task while B watches the same board — B sees the card move columns **without reloading** (WS event → cache patch), with B's socket confirmed connected first |
 | `session-401.spec.ts` | (1) expired access token + valid refresh token → silent `POST /api/auth/refresh` → retry → session survives, tokens rotated in storage; (2) both tokens dead → navigation redirects to `/login`, no crash, no stale user data on the page |
 
@@ -129,81 +131,34 @@ under `frontend/` that isn't in its ignore list:
   retry backstop. Full suite ≈ 1–2 minutes, most of it rate-limit waiting.
 - Kanban drags use the **mouse** path (press on the card → stepped trusted
   moves → release over the target column), which works headless; the helpers
-  also ship the keyboard path (focus handle, Space, arrow keys, Space) that
-  `ui-review/kbd-dnd.mjs` proved, as a documented fallback.
+  also ship a keyboard path (focus handle, Space, arrow keys, Space) as a
+  documented fallback.
 - Failure artifacts land in `frontend/test-results/` (screenshots + trace:
   `npx playwright show-trace <zip>`); both artifact dirs are gitignored.
 
-**CI job steps** (for the lead to add to `.github/workflows/ci.yml` — the
-workflow is intentionally not touched here; mirrors the scenario-smoke job's
-env placeholders and health-wait):
-
-```yaml
-  e2e:
-    name: Browser E2E (Playwright)
-    runs-on: ubuntu-latest
-    env:
-      # CI-only placeholders; compose requires them to exist (fail-fast).
-      SECRET_KEY: ci-only-secret-key-not-for-production-use
-      POSTGRES_PASSWORD: ci-only-password
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install frontend dependencies
-        run: npm ci --no-audit --no-fund
-        working-directory: frontend
-      - name: Install Playwright chromium
-        run: npx playwright install --with-deps chromium
-        working-directory: frontend
-      - name: Start stack (waits on healthchecks)
-        run: docker compose up -d --wait
-      - name: Wait for API health
-        run: |
-          for _ in $(seq 1 30); do
-            if curl -fsS http://localhost:8000/api/health; then
-              echo
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "::error::backend never became healthy"
-          docker compose logs backend
-          exit 1
-      - name: Run E2E suite
-        run: npm run test:e2e
-        working-directory: frontend
-      - name: Tear down stack
-        if: always()
-        run: docker compose down -v
-```
-
 ## 4 · CI — `.github/workflows/ci.yml`
 
-Four jobs mirror the commands above plus the documented Docker stack:
+Six jobs mirror the commands above plus the documented Docker stack:
 **backend** (ruff + mypy + pytest with coverage), **frontend** (eslint +
 `tsc --noEmit` + vitest), **docker-build** (`docker compose build` for both
-images), and **scenario-smoke** (boots the compose stack with `DEBUG=true`,
-waits on `/api/health`, then runs `scripts/scenario.py` — the §14 acceptance
-scenario; `DEBUG=true` is deliberate there because the debug-token flows are
-otherwise unreachable without an SMTP server). No extra secrets or services:
-every step is a command that runs locally. A fifth job — browser E2E via
-Playwright (§3.1) — is fully specified there and ready to be wired in.
+images), **migration-drift** (§4.1), **e2e** (Playwright §3.1 against a
+booted compose stack) and **scenario-smoke** (boots the compose stack with
+`DEBUG=true`, waits on `/api/health`, then runs `scripts/scenario.py` — the
+§14 acceptance scenario; `DEBUG=true` is deliberate there because the
+debug-token flows are otherwise unreachable without an SMTP server). No extra
+secrets or services: every step is a command that runs locally.
 
 ### 4.1 · Migration drift check — `scripts/check_migrations.sh`
 
 The pytest suite builds its schema with `Base.metadata.create_all` and never
 exercises `migrations/`, so a divergent migration would pass every other gate
-and only fail in production (IMPROVEMENT_PLAN 3.3). This script closes that
-gap: it starts a scratch `postgres:16-alpine` container (plain `docker run`,
-random loopback port, no compose/volumes/credentials, removed on exit via
-trap), runs `alembic upgrade head` against it, then asserts that an
-autogenerate comparison of the migrated schema vs. the app's model metadata
-produces an **empty** diff (`alembic check` on alembic ≥ 1.9 — the pinned
-version — with a `compare_metadata` fallback for older releases).
+and only fail in production. This script closes that gap: it starts a scratch
+`postgres:16-alpine` container (plain `docker run`, random loopback port, no
+compose/volumes/credentials, removed on exit via trap), runs
+`alembic upgrade head` against it, then asserts that an autogenerate
+comparison of the migrated schema vs. the app's model metadata produces an
+**empty** diff (`alembic check` on alembic ≥ 1.9 — the pinned version — with
+a `compare_metadata` fallback for older releases).
 
 ```bash
 ./scripts/check_migrations.sh   # exit 0 = no drift; non-zero prints the drift
@@ -213,10 +168,19 @@ Requirements: a reachable Docker daemon and `backend/.venv` (or an `alembic`
 on PATH with the backend deps). Takes ~30 s. In CI, run it as its own step on
 a Docker-capable runner: `./scripts/check_migrations.sh` from the repo root.
 
+## 5 · MCP server — separate repository
+
+The MCP server does not live in this repository: it is published as
+[`taskflow-mcp`](https://github.com/lorenzoamantea1/taskflow-mcp) so it can
+version independently of the app. Its 20-test suite (fully mocked HTTP — no
+TaskFlow stack needed) and CI live there; see that repo's README.
+
 ## Known intentional behaviours asserted by tests
 
 - Archived projects remain reachable by explicit `project_id` queries
-  (history/audit), hidden from default project lists via `status` filter.
+  (history/audit), hidden from default project lists via `status` filter —
+  and are **read-only**: task/comment/attachment writes return 409 until the
+  project is unarchived.
 - Default task status on create is `todo` (board column add passes explicit
   statuses).
 - Team analytics roll-up covers members of projects the caller can see.

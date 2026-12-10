@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import commit_and_outbox, get_db
 from app.core.deps import get_current_user
 from app.models import User
-from app.schemas.comment import CommentCreate
+from app.schemas.comment import CommentCreate, CommentUpdate
 from app.schemas.common import envelope, paginate_params
 from app.services import comment_service
 
@@ -32,6 +32,18 @@ async def create_comment(
     user: User = Depends(get_current_user),
 ):
     out = await comment_service.create_comment(db, task_id, user, body.content)
+    await commit_and_outbox(db)
+    return out
+
+
+@router.put("/comments/{comment_id}")
+async def edit_comment(
+    comment_id: int,
+    body: CommentUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    out = await comment_service.edit_comment(db, comment_id, user, body.content)
     await commit_and_outbox(db)
     return out
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Migration drift check (IMPROVEMENT_PLAN 3.3).
+# Migration drift check.
 #
 # The test suite builds its schema with Base.metadata.create_all and never
 # touches migrations/, so a divergent migration would pass every other gate

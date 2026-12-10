@@ -49,6 +49,7 @@ async def list_activity(
     limit: int,
     team_ids: set[int] | None = None,
     viewer_id: int | None = None,
+    task_id: int | None = None,
 ) -> list[ActivityLog]:
     """Audit feed for the global endpoint.
 
@@ -59,6 +60,10 @@ async def list_activity(
         which must survive the FK cascade) — visible to their actor only.
     Without this, deliberately project-less audit rows were invisible from
     every endpoint.
+
+    ``task_id`` is an additional narrowing filter (served by
+    ix_activity_task): the project/team scoping above still applies, so a
+    caller only ever sees rows for that task from projects they can access.
     """
     stmt = select(ActivityLog).order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
     if project_id is not None:
@@ -78,6 +83,8 @@ async def list_activity(
                 )
             )
         stmt = stmt.where(or_(*conditions) if conditions else false())
+    if task_id is not None:
+        stmt = stmt.where(ActivityLog.task_id == task_id)
     rows = await db.execute(stmt.limit(limit))
     return list(rows.scalars().all())
 

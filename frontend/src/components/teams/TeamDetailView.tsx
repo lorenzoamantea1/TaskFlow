@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronRight, Trash2 } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/shell/Blocks";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { ErrorState, InlineEmpty, InlineError, SkeletonRows } from "@/components/ui/States";
-import { Field, Input } from "@/components/ui/Field";
+import { Field, Input, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { MemberTable, type MemberTableRow } from "@/components/ui/MemberTable";
 import {
@@ -18,9 +19,11 @@ import {
 } from "@/hooks/useTeams";
 import { useProjects } from "@/hooks/useProjects";
 import { useAuthStore } from "@/stores/auth";
-import { ApiError } from "@/services/api";
+import { api, ApiError } from "@/services/api";
+import { queryKeys } from "@/services/queryKeys";
+import { toast } from "@/stores/toast";
 import { effectiveTeamRole, canDeleteTeam, canEditTeam } from "@/utils/rbac";
-import type { Role } from "@/types/api";
+import type { Role, TeamUpdateInput } from "@/types/api";
 
 export function TeamDetailView() {
   const params = useParams<{ id: string }>();
@@ -65,16 +68,25 @@ export function TeamDetailView() {
     );
   }
 
-  return <TeamWorkspace teamId={team.id} role={role} onDelete={() => router.push("/teams")} />;
+  return (
+    <TeamWorkspace
+      teamId={team.id}
+      role={role}
+      currentUserId={user?.id}
+      onDelete={() => router.push("/teams")}
+    />
+  );
 }
 
 function TeamWorkspace({
   teamId,
   role,
+  currentUserId,
   onDelete,
 }: {
   teamId: number;
   role: Role | null;
+  currentUserId: number | null | undefined;
   onDelete: () => void;
 }) {
   const teamQuery = useTeam(teamId);
@@ -83,18 +95,39 @@ function TeamWorkspace({
   const updateTeam = useUpdateTeam(teamId);
   const deleteTeam = useDeleteTeam();
   const projectsQuery = useProjects({ team_id: teamId, page_size: 50 });
+  const queryClient = useQueryClient();
 
   const [name, setName] = useState(team?.name ?? "");
+  const [description, setDescription] = useState(team?.description ?? "");
   // Per-row pending flags so one in-flight mutation never freezes the table
   // (IMPROVEMENT_PLAN §5.4).
   const [roleBusyId, setRoleBusyId] = useState<number | null>(null);
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [pendingRemove, setPendingRemove] = useState<MemberTableRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState(false);
+
+  // Self-leave (Batch 6 §6): DELETE /api/teams/{id}/members/{me} — the same
+  // endpoint shape as removeMember, addressed at ourselves. The owner never
+  // sees the action (MemberTable gates on role + currentUserId).
+  const leaveTeam = useMutation({
+    mutationFn: () => api.teams.removeMember(teamId, currentUserId as number),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.team(teamId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.teamsAll });
+      toast.success("You left the team");
+      onDelete();
+    },
+    onError: (error: ApiError) =>
+      toast.error("Could not leave team", error.message),
+  });
 
   if (!team) return null;
 
-  const dirty = name.trim() !== team.name && name.trim().length >= 2;
+  const nameDirty = name.trim() !== team.name;
+  const nameValid = name.trim().length >= 2;
+  const descDirty = description !== (team.description ?? "");
+  const dirty = (nameDirty && nameValid) || descDirty;
   const projects = projectsQuery.data?.items ?? [];
 
   return (
@@ -133,6 +166,11 @@ function TeamWorkspace({
               );
             }}
             onRequestRemove={(member) => setPendingRemove(member)}
+            leave={{
+              currentUserId,
+              onRequestLeave: () => setPendingLeave(true),
+              busy: leaveTeam.isPending,
+            }}
           />
 
           <ConfirmDialog
@@ -154,34 +192,71 @@ function TeamWorkspace({
               });
             }}
           />
+
+          <ConfirmDialog
+            open={pendingLeave}
+            title="Leave this team?"
+            description="You lose access immediately. Projects that use this team keep working."
+            confirmLabel="Leave team"
+            busy={leaveTeam.isPending}
+            onCancel={() => setPendingLeave(false)}
+            onConfirm={() =>
+              leaveTeam.mutate(undefined, {
+                onSettled: () => setPendingLeave(false),
+              })
+            }
+          />
         </SectionCard>
 
         <div className="space-y-4">
           {canEditTeam(role) && (
             <SectionCard title="Team settings">
               <form
-                className="flex items-end gap-3"
+                className="space-y-3"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  updateTeam.mutate(name.trim());
+                  // Partial update: send only what changed. A null
+                  // description clears the stored value server-side.
+                  const payload: TeamUpdateInput = {};
+                  if (nameDirty && nameValid) payload.name = name.trim();
+                  if (descDirty) payload.description = description.trim() || null;
+                  if (Object.keys(payload).length > 0) updateTeam.mutate(payload);
                 }}
               >
-                <Field label="Team name" htmlFor="team-rename" className="min-w-40 flex-1">
-                  <Input
-                    id="team-rename"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    maxLength={80}
+                <div className="flex items-end gap-3">
+                  <Field label="Team name" htmlFor="team-rename" className="min-w-40 flex-1">
+                    <Input
+                      id="team-rename"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      maxLength={80}
+                    />
+                  </Field>
+                  <button
+                    type="submit"
+                    className="btn btn-secondary"
+                    disabled={!dirty || updateTeam.isPending}
+                  >
+                    {updateTeam.isPending ? "Saving…" : "Save"}
+                  </button>
+                </div>
+                <Field label="Description" htmlFor="team-description">
+                  <Textarea
+                    id="team-description"
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    rows={3}
+                    placeholder="What does this team own? Shown on team cards."
                   />
                 </Field>
-                <button
-                  type="submit"
-                  className="btn btn-secondary"
-                  disabled={!dirty || updateTeam.isPending}
-                >
-                  {updateTeam.isPending ? "Saving…" : "Rename"}
-                </button>
               </form>
+              {/* The save button ignores short names; say why instead of
+                  failing silently (Batch 6 §6). */}
+              {name.trim().length < 2 && (
+                <p className="mt-2 text-caption text-ink-3">
+                  Team name must be at least 2 characters.
+                </p>
+              )}
             </SectionCard>
           )}
 

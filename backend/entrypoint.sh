@@ -7,7 +7,7 @@ alembic upgrade head
 # request (method, path, status, duration — never the query string), and
 # ws.py logs connect/disconnect/expiry by user id, so nothing is lost.
 #
-# --proxy-headers (IMPROVEMENT_PLAN 2.6): behind Caddy/nginx/Traefik every
+# --proxy-headers: behind Caddy/nginx/Traefik every
 # request otherwise appears to come from the proxy, making the 10/min auth
 # bucket global and losing real client IPs. uvicorn's ProxyHeadersMiddleware
 # rewrites scope["client"] from X-Forwarded-For only for trusted peers.
@@ -15,7 +15,7 @@ alembic upgrade head
 # otherwise uvicorn keeps its safe default (trust loopback only) and ignores
 # forwarded headers from anyone else.
 #
-# --workers 1 (IMPROVEMENT_PLAN 5.8) — DO NOT raise this without a relay.
+# --workers 1 — DO NOT raise this without a Redis pub/sub relay for the outbox.
 # WebSocket fan-out is per-process: ws_manager keeps its socket dict and the
 # outbox dispatches only within one process. With multiple uvicorn workers a
 # socket connected to worker A silently never receives events produced by

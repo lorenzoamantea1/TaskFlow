@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Playwright config for the TaskFlow browser E2E suite (IMPROVEMENT_PLAN 3.4).
+ * Playwright config for the TaskFlow browser E2E suite.
  *
  * The webServer block is intentionally NOT managed here: the specs run against
  * the docker compose stack (API on :8000, frontend on :3000), which is brought

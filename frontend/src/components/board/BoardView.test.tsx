@@ -13,7 +13,7 @@ interface DragEndLike {
 }
 
 // Fixtures must exist before the vi.mock factories run (hoisting), hence hoisted.
-const { projectFixture, taskFixtures, taskFactory, boardTasks, mutateMock, dndCapture } =
+const { projectFixture, taskFixtures, taskFactory, boardTasks, mutateMock, dndCapture, searchParamsState, routerReplaceMock, routerPushMock, duplicateMutateMock } =
   vi.hoisted(() => {
   const projectFixture: Project = {
     id: 1,
@@ -85,11 +85,26 @@ const { projectFixture, taskFixtures, taskFactory, boardTasks, mutateMock, dndCa
       onDragEnd: null as null | ((result: DragEndLike) => void),
       withPlaceholder: false,
     },
+    // Batch 6 §8: the board URL is a mutable seam — tests seed filters by
+    // swapping `.current` before render. The replace mock behaves like a real
+    // router: it rewrites the simulated search params, so the board's URL-sync
+    // effect sees its own writes (and a Clear actually produces a diff).
+    searchParamsState: { current: new URLSearchParams() },
+    routerReplaceMock: vi.fn((href: string) => {
+      const queryIndex = href.indexOf("?");
+      searchParamsState.current = new URLSearchParams(
+        queryIndex >= 0 ? href.slice(queryIndex + 1) : "",
+      );
+    }),
+    routerPushMock: vi.fn(),
+    duplicateMutateMock: vi.fn(),
   };
 });
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "1" }),
+  useSearchParams: () => searchParamsState.current,
+  useRouter: () => ({ replace: routerReplaceMock, push: routerPushMock }),
 }));
 vi.mock("@/hooks/useProjects", () => ({
   useProject: () => ({
@@ -121,6 +136,7 @@ vi.mock("@/hooks/useTasks", () => ({
     isFetching: false,
   }),
   useMoveTask: () => ({ mutate: mutateMock, isPending: false }),
+  useDuplicateTask: () => ({ mutate: duplicateMutateMock, isPending: false }),
 }));
 
 /**
@@ -136,6 +152,15 @@ vi.mock("@/stores/auth", () => ({
   useAuthStore: (selector: (state: { user: { id: number } }) => unknown) =>
     selector({ user: { id: 9 } }),
 }));
+
+// The URL seam is module-global state: every test starts from a clean, empty
+// board URL (the stateful replace mock would otherwise leak filters between
+// tests through the shared searchParams instance).
+beforeEach(() => {
+  searchParamsState.current = new URLSearchParams();
+  routerReplaceMock.mockClear();
+  routerPushMock.mockClear();
+});
 
 describe("BoardView keyboard drag", () => {
   beforeEach(() => {
@@ -624,5 +649,71 @@ describe("BoardView drop handler (mocked-dnd seam)", () => {
       expect(slot).toHaveClass("drop-slot");
     }
     rtl.cleanup();
+  });
+});
+describe("BoardView URL filter persistence (Batch 6 §8)", () => {
+  beforeEach(() => {
+    mutateMock.mockClear();
+    duplicateMutateMock.mockClear();
+    routerReplaceMock.mockClear();
+    routerPushMock.mockClear();
+    sessionStorage.clear();
+    boardTasks.current = taskFixtures;
+    searchParamsState.current = new URLSearchParams();
+  });
+
+  it("initializes filters from the board URL", async () => {
+    searchParamsState.current = new URLSearchParams(
+      "q=api&priority=high&assignee=8&tag=docs&overdue=1",
+    );
+    render(<BoardView />);
+    await screen.findByTestId("task-card-12");
+
+    // Every filter seeds from the URL: only the overdue high-priority
+    // "Ship API docs" card owned by alice tagged #docs survives.
+    expect(screen.getByLabelText("Search tasks")).toHaveValue("api");
+    expect(screen.getByLabelText("Filter by priority")).toHaveValue("high");
+    expect(screen.getByLabelText("Filter by assignee")).toHaveValue("8");
+    expect(screen.getByLabelText("Filter by tag")).toHaveValue("docs");
+    expect(screen.getByRole("button", { name: "Overdue only" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await settleBoardSearch();
+    expect(screen.getByTestId("task-card-12")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-card-10")).toBeNull();
+    expect(screen.queryByTestId("task-card-11")).toBeNull();
+    expect(screen.queryByTestId("task-card-13")).toBeNull();
+  });
+
+  it("writes the applied (debounced) filters back via router.replace", async () => {
+    const user = userEvent.setup();
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+
+    await user.type(screen.getByLabelText("Search tasks"), "api");
+    await settleBoardSearch();
+
+    expect(routerReplaceMock).toHaveBeenCalledWith("/projects/1/board?q=api", {
+      scroll: false,
+    });
+  });
+
+  it("clearing the filters removes the query string", async () => {
+    const user = userEvent.setup();
+    render(<BoardView />);
+    await screen.findByTestId("task-card-10");
+
+    const search = screen.getByLabelText("Search tasks");
+    await user.type(search, "api");
+    await settleBoardSearch();
+    routerReplaceMock.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await settleBoardSearch();
+
+    expect(routerReplaceMock).toHaveBeenLastCalledWith("/projects/1/board", {
+      scroll: false,
+    });
   });
 });

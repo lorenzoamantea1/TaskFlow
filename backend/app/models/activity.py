@@ -11,6 +11,9 @@ class ActivityLog(Base):
     __table_args__ = (
         Index("ix_activity_project_created", "project_id", "created_at"),
         Index("ix_activity_team", "team_id"),
+        # Per-task activity history (task detail page) + ?task_id= feed filter
+        # (migration d6f8a1c37e92).
+        Index("ix_activity_task", "task_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

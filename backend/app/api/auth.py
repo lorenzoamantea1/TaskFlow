@@ -8,6 +8,7 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     LoginRequest,
     LogoutRequest,
+    ProfileUpdate,
     RefreshRequest,
     RegisterRequest,
     ResetPasswordRequest,
@@ -74,3 +75,23 @@ async def verify_email(token: str, db: AsyncSession = Depends(get_db)):
 @router.get("/me")
 async def me(user: User = Depends(get_current_user)):
     return user_out(user)
+
+
+@router.patch("/me")
+async def update_me(
+    body: ProfileUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    updated = await auth_service.update_profile(db, user, body)
+    await commit_and_outbox(db)
+    return user_out(updated)
+
+
+@router.post("/resend-verification")
+async def resend_verification(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    # Always {"ok": true} — no user enumeration (see auth_service).
+    return await auth_service.resend_verification(db, user.id)

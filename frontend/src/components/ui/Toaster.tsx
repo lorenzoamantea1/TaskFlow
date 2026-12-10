@@ -18,9 +18,13 @@ function ToastRow({ toast }: { toast: Toast }) {
   const dismiss = useToastStore((state) => state.dismiss);
 
   useEffect(() => {
-    const timer = setTimeout(() => dismiss(toast.id), toast.variant === "error" ? 7000 : 4500);
+    // Toasts with an action (e.g. kanban move Undo, Batch 6 §5) linger longer:
+    // the user needs a beat to notice and click the button.
+    const lifetime =
+      toast.variant === "error" ? 7000 : toast.action ? 7000 : 4500;
+    const timer = setTimeout(() => dismiss(toast.id), lifetime);
     return () => clearTimeout(timer);
-  }, [dismiss, toast.id, toast.variant]);
+  }, [dismiss, toast.id, toast.variant, toast.action]);
 
   return (
     <div
@@ -41,6 +45,18 @@ function ToastRow({ toast }: { toast: Toast }) {
           <p className="mt-0.5 text-caption text-ink-3">
             {toast.description}
           </p>
+        )}
+        {toast.action && (
+          <button
+            type="button"
+            onClick={() => {
+              toast.action?.onClick();
+              dismiss(toast.id);
+            }}
+            className="mt-1.5 text-caption font-medium text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {toast.action.label}
+          </button>
         )}
       </div>
       <button

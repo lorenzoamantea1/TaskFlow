@@ -47,7 +47,11 @@ async def websocket_endpoint(
             claims = decode_token(token, ACCESS)
             expires_at = float(claims.get("exp", 0))
             user = await db.get(User, int(claims["sub"]))
-        except TokenError:
+        except (TokenError, ValueError, TypeError):
+            # TokenError: bad/expired/wrong-type JWT. ValueError/TypeError:
+            # a well-signed token whose "sub"/"exp" claims are not usable
+            # numbers — previously this escaped the handler and surfaced as
+            # a handshake failure instead of the intended 4401 close.
             user = None
     if user is None or expires_at <= time.time():
         # Accept first so the 4401 close code is actually delivered.

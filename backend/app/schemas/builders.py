@@ -95,6 +95,7 @@ def team_out(t: Team, members: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "id": t.id,
         "name": t.name,
+        "description": t.description,
         "owner_id": t.owner_id,
         "created_at": iso_utc(t.created_at),
         "members": members,
@@ -123,6 +124,7 @@ def comment_out(c: Comment, author: User | None) -> dict[str, Any]:
         or {"id": c.user_id, "username": "deleted", "avatar_url": None},
         "content": c.content,
         "created_at": iso_utc(c.created_at),
+        "edited_at": iso_utc(c.edited_at),
     }
 
 

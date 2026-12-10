@@ -1,27 +1,45 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Plus, Trash2, Users } from "lucide-react";
+import { CalendarDays, KanbanSquare, Plus, Trash2, Users } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { AvatarGroup } from "@/components/ui/Avatar";
+import { PillBadge } from "@/components/ui/Badge";
 import { EmptyState, ErrorState, SkeletonCard } from "@/components/ui/States";
-import { Field, Input } from "@/components/ui/Field";
+import { Field, Input, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
 import { Modal, ConfirmDialog } from "@/components/ui/Modal";
 import { useCreateTeam, useDeleteTeam, useTeams } from "@/hooks/useTeams";
+import { useProjects } from "@/hooks/useProjects";
 import { useAuthStore } from "@/stores/auth";
 import { canDeleteTeam, effectiveTeamRole } from "@/utils/rbac";
-import type { Team } from "@/types/api";
+import { ROLE_BADGE, ROLE_LABELS } from "@/utils/labels";
+import { formatDate } from "@/utils/dates";
+import { cn } from "@/utils/cn";
+import type { Role, Team } from "@/types/api";
 
 export function TeamsView() {
   const user = useAuthStore((state) => state.user);
   const teamsQuery = useTeams({ page_size: 100 });
+  // Projects power the per-card "N projects" meta; teams exist to group
+  // projects, so the count is the most meaningful signal on the card.
+  const projectsQuery = useProjects({ page_size: 100 });
+  const projectCounts = useMemo(() => {
+    if (!projectsQuery.data) return null;
+    const counts = new Map<number, number>();
+    for (const project of projectsQuery.data.items) {
+      if (project.team_id === null) continue;
+      counts.set(project.team_id, (counts.get(project.team_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [projectsQuery.data]);
   const createTeam = useCreateTeam();
   const deleteTeam = useDeleteTeam();
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Team | null>(null);
 
@@ -31,11 +49,12 @@ export function TeamsView() {
       return;
     }
     createTeam.mutate(
-      { name: name.trim() },
+      { name: name.trim(), description: description.trim() || null },
       {
         onSuccess: () => {
           setCreateOpen(false);
           setName("");
+          setDescription("");
           setError(null);
         },
       },
@@ -95,11 +114,14 @@ export function TeamsView() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         {(teamsQuery.data?.items ?? []).map((team) => {
-          const canDelete = canDeleteTeam(effectiveTeamRole(team, user?.id));
+          const yourRole = effectiveTeamRole(team, user?.id);
+          const canDelete = canDeleteTeam(yourRole);
           return (
             <TeamCard
               key={team.id}
               team={team}
+              yourRole={yourRole}
+              projectCount={projectCounts?.get(team.id) ?? null}
               canDelete={canDelete}
               onDelete={() => setPendingDelete(team)}
             />
@@ -148,6 +170,15 @@ export function TeamsView() {
             invalid={Boolean(error)}
           />
         </Field>
+        <Field label="Description" htmlFor="team-description" className="mt-3">
+          <Textarea
+            id="team-description"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            rows={3}
+            placeholder="What does this team own? (optional)"
+          />
+        </Field>
       </Modal>
 
       <ConfirmDialog
@@ -167,28 +198,31 @@ export function TeamsView() {
 }
 
 /**
- * Team list card (plan §4.8): same anatomy as the project card minus the
- * progress bar — name, mono member count, 20px avatar stack, kebab. The whole
- * card is a link; the kebab (owner-gated Delete) sits above it.
+ * Team list card: same anatomy as the project card — name + quiet chip in
+ * the header, avatar stack, and a meta footer (members · projects · created).
+ * The chip is your role in the team; the project count comes from the shared
+ * projects query (hidden until it loads, so it never flashes a fake 0). The
+ * whole card is a link; the kebab (owner-gated Delete) sits above it and is
+ * revealed with pure CSS (group-hover), like ProjectCard.
  */
 function TeamCard({
   team,
+  yourRole,
+  projectCount,
   canDelete,
   onDelete,
 }: {
   team: Team;
+  yourRole: Role | null;
+  projectCount: number | null;
   canDelete: boolean;
   onDelete: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [hovered, setHovered] = useState(false);
+  const memberCount = team.members.length;
 
   return (
-    <article
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      className="card card-hover group relative p-5"
-    >
+    <article className="card card-hover group relative flex flex-col gap-3 p-5">
       <Link
         href={`/teams/${team.id}`}
         aria-hidden="true"
@@ -202,17 +236,19 @@ function TeamCard({
           </Link>
         </h2>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="num text-caption text-ink-3">
-            {team.members.length} member{team.members.length === 1 ? "" : "s"}
-          </span>
+          {yourRole && (
+            <PillBadge className={ROLE_BADGE[yourRole]}>{ROLE_LABELS[yourRole]}</PillBadge>
+          )}
           {canDelete && (
             <div
-              className={
-                "relative z-10 transition-opacity group-focus-within:opacity-100 " +
-                (hovered || menuOpen
-                  ? "opacity-100"
-                  : "opacity-0 pointer-coarse:opacity-100")
-              }
+              className={cn(
+                // z-10 lifts the kebab above the stretched card link; hover
+                // reveal is pure CSS (group-hover) — same pattern as
+                // ProjectCard (Batch 6 §7).
+                "relative z-10 opacity-0 transition-opacity",
+                "group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100",
+                menuOpen && "opacity-100",
+              )}
             >
               <Menu
                 label={`Actions for ${team.name}`}
@@ -232,14 +268,34 @@ function TeamCard({
           )}
         </div>
       </div>
-      <div className="mt-4">
-        <AvatarGroup
-          size="xs"
-          people={team.members.map((m) => ({
-            name: m.username,
-            avatarUrl: m.avatar_url,
-          }))}
-        />
+
+      {team.description && (
+        <p className="line-clamp-2 text-caption text-ink-3">{team.description}</p>
+      )}
+
+      <AvatarGroup
+        size="xs"
+        people={team.members.map((m) => ({
+          name: m.username,
+          avatarUrl: m.avatar_url,
+        }))}
+      />
+
+      <div className="flex min-w-0 items-center gap-3 text-micro text-ink-3">
+        <span className="inline-flex items-center gap-1">
+          <Icon icon={Users} className="h-3.5 w-3.5" />
+          {memberCount} member{memberCount === 1 ? "" : "s"}
+        </span>
+        {projectCount !== null && (
+          <span className="inline-flex items-center gap-1">
+            <Icon icon={KanbanSquare} className="h-3.5 w-3.5" />
+            {projectCount} project{projectCount === 1 ? "" : "s"}
+          </span>
+        )}
+        <span className="inline-flex items-center gap-1">
+          <Icon icon={CalendarDays} className="h-3.5 w-3.5" />
+          Created {formatDate(team.created_at)}
+        </span>
       </div>
     </article>
   );

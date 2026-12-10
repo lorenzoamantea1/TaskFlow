@@ -160,6 +160,29 @@ export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
       });
       return;
     }
+    case "comment.updated": {
+      if (!isRecord(payload)) return;
+      const comment = payload as unknown as Comment;
+      // Batch 6 §3: same cache treatment as comment.new, except the row is
+      // REPLACED in place when already cached (edited content/edited_at), and
+      // appended only when the edit arrived for a comment this client never
+      // saw. The invalidation still reconciles against the server.
+      queryClient.setQueryData<Comment[]>(queryKeys.comments(comment.task_id), (current) => {
+        if (!current) return current;
+        return current.some((item) => item.id === comment.id)
+          ? current.map((item) => (item.id === comment.id ? comment : item))
+          : [...current, comment];
+      });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.comments(comment.task_id),
+        exact: true,
+      });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.projectTasks(comment.project_id ?? projectId ?? 0),
+        exact: true,
+      });
+      return;
+    }
     case "notification.new": {
       if (!isRecord(payload)) return;
       const notification = payload as unknown as AppNotification;

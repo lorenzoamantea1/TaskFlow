@@ -94,14 +94,13 @@ observable JSON shape unless noted.
     Stateless JWTs carry the user's `token_epoch` at issuance and
     `get_current_user` rejects tokens minted before the current epoch, so a
     logout (or reset) kills outstanding access tokens immediately instead of
-    leaving a 30-minute window (IMPROVEMENT_PLAN 2.2). Trade-off: the epoch
+    leaving a 30-minute window. Trade-off: the epoch
     is per user, so signing out on one device signs out every device; a
     per-device not-before would need a session store this app does not have.
 
 15. **CORS runs without `allow_credentials`.** Auth is Bearer-header only —
     no cookies — so cross-origin requests never carry credentials; keeping
-    the flag off removes the credentialed-CORS attack surface entirely
-    (IMPROVEMENT_PLAN 2.8). The default origin regex is unchanged.
+    the flag off removes the credentialed-CORS attack surface entirely. The default origin regex is unchanged.
 
 16. **The WS access token rides in the query string.** `GET /ws?token=…` is
     kept because browsers cannot set headers on WebSocket handshakes; app
@@ -114,13 +113,13 @@ observable JSON shape unless noted.
     `POST /api/auth/register` returns one unified 409 for email/username
     collisions. Member-add errors keep per-reason messages: only project/team
     admins can call them and the member roster is already visible to them, so
-    no anonymous signal leaks (IMPROVEMENT_PLAN 2.8, assessed per endpoint).
+    no anonymous signal leaks (assessed per endpoint).
 
 18. **Kanban move positions are server-recomputed, not client-persisted.**
     The spec's Kanban rule has the client compute the midpoint float and the
     server persist it verbatim. Repeated midpoint insertion under concurrency
     collapses floats toward equality and races (`1000 * count` create
-    positions collide), so since IMPROVEMENT_PLAN 4.4 the server treats the
+    positions collide), so the server treats the
     client float as a slot hint only: under a per-`(project, status)`
     transaction-scoped advisory lock it recomputes the position between the
     destination column's real neighbours and renormalizes the column when the
@@ -138,8 +137,36 @@ observable JSON shape unless noted.
     `team_service` return 404 for an email with no account, and the caller
     sends an `invitation` notification once the person is a member. A real
     pending-invitation flow (single-use hashed token emailed to the invitee,
-    accepted at registration) was assessed and deliberately left out of scope
-    (IMPROVEMENT_PLAN 5.1): it needs outbound email plumbing beyond the
+    accepted at registration) was assessed and deliberately left out of scope:
+    it needs outbound email plumbing beyond the
     existing SMTP passthrough, token expiry/revocation UX, and registration
     flows that accept an invite token. The limitation is documented in
     README §Key behaviours and API_CONTRACT §projects/§teams instead.
+
+20. **Archived projects are read-only (Batch 6).** DEVIATIONS #6 keeps
+    archived-project content *readable* for history/audit; Batch 6 closes the
+    other half of the intent: every write to an archived project's tasks
+    (create/update/status/assign/move/delete), comments (create/edit/delete)
+    and attachments (upload/delete) fails with **409** ("This project is
+    archived — unarchive it to make changes.") until the project is
+    unarchived. The check runs after RBAC so non-members still get 403 (no
+    archived-state leak). The contract's RBAC summary is silent on archive
+    writes; this is the deliberate product decision.
+
+21. **Logout kills access tokens even with a stale refresh token (Batch 6).**
+    Item 14's epoch bump used to be skipped when the supplied refresh token
+    was invalid/expired/already-revoked (early return), which left access
+    tokens alive for up to their 30-minute TTL. The caller is already
+    authenticated, so the epoch now bumps unconditionally and every outstanding
+    session dies; a *valid foreign* refresh token still 403s. Response shape
+    unchanged (`{"ok": true}`).
+
+22. **Subtasks are a REST-only resource (Batch 6).** Checklist items live
+    under `/api/tasks/{id}/subtasks` (list/create/patch/delete, `member`+ to
+    write) and emit **no** WebSocket events — the task detail page owns the
+    surface and refetches on mutation. The task object is unchanged (no
+    rollup fields) to keep every existing payload byte-identical. Positions
+    use the same float-gap style as tasks (max + 1000). `POST
+    /api/tasks/{id}/duplicate` copies the task fields but never
+    comments/attachments/subtasks, and drops the assignee when that user is no
+    longer a project member.

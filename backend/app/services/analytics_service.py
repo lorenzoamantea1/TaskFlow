@@ -90,7 +90,22 @@ async def overview(db: AsyncSession, user: User) -> dict[str, Any]:
         for row in upcoming_rows
     ]
 
-    logs = await activity_repo.list_activity(db, set(pids), None, 10)
+    # Mirror the team scoping of GET /api/activity (api/activity.py): rows
+    # tagged with a team the viewer belongs to, plus the viewer's own
+    # project-less audit rows. Without team_ids/viewer_id the dashboard's
+    # recent_activity silently dropped every team.* row that the global
+    # feed shows. (Project scoping stays pids — archived projects are
+    # excluded from analytics, DEVIATIONS.md #8.)
+    team_ids = set(
+        (
+            await db.execute(
+                select(TeamMember.team_id).where(TeamMember.user_id == user.id)
+            )
+        ).scalars().all()
+    )
+    logs = await activity_repo.list_activity(
+        db, set(pids), None, 10, team_ids=team_ids, viewer_id=user.id
+    )
     actors = await activity_repo.actors_for(db, logs)
 
     total = counts["total"]

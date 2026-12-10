@@ -1,7 +1,9 @@
 import { memo } from "react";
 import Link from "next/link";
-import { Paperclip, MessageSquare, CalendarDays } from "lucide-react";
+import { Copy, MessageSquare, CalendarDays, Paperclip } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { Icon } from "@/components/ui/Icon";
+import { Menu } from "@/components/ui/Menu";
 import type { Task } from "@/types/api";
 import { PRIORITY_DOT, PRIORITY_LABELS } from "@/utils/labels";
 import { cn } from "@/utils/cn";
@@ -19,17 +21,25 @@ import { isTaskOverdue } from "@/utils/kanban";
  * filter, drag and query-cache churn. All call sites (BoardView,
  * ProjectDetailView, SearchView) pass the cache-stable `task` object plus
  * primitive `href`/`draggable` props — no inline callbacks or fresh objects —
- * so the default shallow compare skips untouched cards entirely.
+ * so the default shallow compare skips untouched cards entirely. The optional
+ * kebab (Batch 6 §4) follows the same rule: callers must pass a STABLE
+ * `onDuplicate` (useCallback) or the memo is defeated.
  */
 function TaskCardBase({
   task,
   href,
   draggable = false,
+  canDuplicate = false,
+  onDuplicate,
 }: {
   task: Task;
   href?: string;
   /** Hover elevation only makes sense on cards the user can actually drag. */
   draggable?: boolean;
+  /** Batch 6 §4: show the kebab with a Duplicate action (hidden for viewers). */
+  canDuplicate?: boolean;
+  /** Stable callback (useCallback at the call site) — see memo note above. */
+  onDuplicate?: (task: Task) => void;
 }) {
   const overdue = isTaskOverdue(task);
   const visibleTags = task.tags.slice(0, 2);
@@ -40,7 +50,10 @@ function TaskCardBase({
       data-testid={`task-card-${task.id}`}
       data-overdue={overdue ? "true" : "false"}
       className={cn(
-        "relative w-full overflow-hidden rounded-md border border-line bg-surface p-3",
+        // NOTE: no overflow-hidden — the kebab's dropdown (Batch 6 §4) must
+        // escape the card bounds; the overdue rail and line clamps do not
+        // rely on clipping.
+        "group/card relative w-full rounded-md border border-line bg-surface p-3",
         draggable && "card-hover",
       )}
     >
@@ -48,7 +61,24 @@ function TaskCardBase({
         <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-danger" />
       )}
 
-      <h3 className="line-clamp-2 text-ui font-medium text-ink-1">
+      {canDuplicate && onDuplicate && (
+        <div className="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity focus-within:opacity-100 group-hover/card:opacity-100">
+          <Menu
+            label={`Actions for ${task.title}`}
+            width="w-40"
+            items={[
+              {
+                key: "duplicate",
+                label: "Duplicate",
+                icon: <Icon icon={Copy} className="h-4 w-4" />,
+                onSelect: () => onDuplicate(task),
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      <h3 className="line-clamp-2 pr-6 text-ui font-medium text-ink-1">
         {href ? (
           <Link href={href} className="transition-colors hover:text-accent-strong">
             {task.title}

@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { KanbanSquare, Loader2 } from "lucide-react";
+import { CommandPalette } from "@/components/CommandPalette";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { Topbar } from "@/components/shell/Topbar";
 import { Skeleton } from "@/components/ui/States";
@@ -49,6 +50,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+
+      {/* Batch 6 §7: global Cmd/Ctrl+K palette, mounted once per shell. */}
+      <CommandPalette />
     </div>
   );
 }

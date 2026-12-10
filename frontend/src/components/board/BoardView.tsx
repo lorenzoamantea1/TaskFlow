@@ -2,6 +2,7 @@
 
 import {
   cloneElement,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -9,7 +10,7 @@ import {
   type ReactElement,
 } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   DragDropContext,
   Draggable,
@@ -24,7 +25,7 @@ import { CountChip } from "@/components/ui/Badge";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { Input, Select } from "@/components/ui/Field";
 import { useProject, useProjectTags } from "@/hooks/useProjects";
-import { useMoveTask, useProjectTasks } from "@/hooks/useTasks";
+import { useDuplicateTask, useMoveTask, useProjectTasks } from "@/hooks/useTasks";
 import { useAuthStore } from "@/stores/auth";
 import { ApiError } from "@/services/api";
 import { effectiveProjectRole, canEditTasks } from "@/utils/rbac";
@@ -34,7 +35,7 @@ import {
   filterBoardTasks,
   groupTasksByStatus,
 } from "@/utils/kanban";
-import { PRIORITIES, type Priority, type TaskStatus } from "@/types/api";
+import { PRIORITIES, type Priority, type Task, type TaskStatus } from "@/types/api";
 import { PRIORITY_LABELS, STATUS_DOT } from "@/utils/labels";
 import { cn } from "@/utils/cn";
 
@@ -57,24 +58,45 @@ export function BoardView() {
   const params = useParams<{ id: string }>();
   const projectId = Number(params.id);
   const safeProjectId = Number.isFinite(projectId) ? projectId : null;
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const user = useAuthStore((state) => state.user);
 
   const projectQuery = useProject(safeProjectId);
   const tasksQuery = useProjectTasks(safeProjectId);
   const tagsQuery = useProjectTags(safeProjectId);
   const move = useMoveTask();
+  const duplicate = useDuplicateTask();
 
   const project = projectQuery.data;
   const role = effectiveProjectRole(project, user?.id);
   const canDrag = canEditTasks(role);
 
-  const [q, setQ] = useState("");
-  // The debounced twin of `q` — the ONLY value filtering reads (4.7b).
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [priority, setPriority] = useState<"" | Priority>("");
-  const [assigneeId, setAssigneeId] = useState<"all" | "none" | number>("all");
-  const [tag, setTag] = useState("");
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  // Batch 6 §8: filters initialize from the board URL so refresh/share
+  // preserves them; an effect below writes every applied change back with
+  // router.replace (no history spam, no scroll jump).
+  const [q, setQ] = useState(() => searchParams.get("q") ?? "");
+  // The debounced twin of `q` — the ONLY value filtering reads (4.7b). It
+  // also seeds from the URL so a shared link filters on first paint.
+  const [debouncedQ, setDebouncedQ] = useState(() => searchParams.get("q") ?? "");
+  const [priority, setPriority] = useState<"" | Priority>(() => {
+    const value = searchParams.get("priority");
+    return value !== null && (PRIORITIES as readonly string[]).includes(value)
+      ? (value as Priority)
+      : "";
+  });
+  const [assigneeId, setAssigneeId] = useState<"all" | "none" | number>(() => {
+    const value = searchParams.get("assignee");
+    if (value === "none") return "none";
+    if (value !== null && value !== "" && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return "all";
+  });
+  const [tag, setTag] = useState(() => searchParams.get("tag") ?? "");
+  const [overdueOnly, setOverdueOnly] = useState(
+    () => searchParams.get("overdue") === "1",
+  );
   const [addIn, setAddIn] = useState<TaskStatus | null>(null);
   const [showHint, setShowHint] = useState(false);
   // Per-column "Show all" expansion for the huge-board render cap (4.8).
@@ -106,6 +128,47 @@ export function BoardView() {
       BOARD_SEARCH_DEBOUNCE_MS,
     );
   };
+
+  // Batch 6 §8: applied filters are mirrored into the URL (replace, not push —
+  // filter churn must not flood the history stack, and `scroll: false` keeps
+  // the viewport put). The DEBOUNCED q is what lands in the URL, matching the
+  // value filtering actually reads.
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (debouncedQ) next.set("q", debouncedQ);
+    if (priority) next.set("priority", priority);
+    if (assigneeId !== "all") next.set("assignee", String(assigneeId));
+    if (tag) next.set("tag", tag);
+    if (overdueOnly) next.set("overdue", "1");
+    const nextQuery = next.toString();
+    if (nextQuery === searchParams.toString()) return;
+    const base = `/projects/${params.id}/board`;
+    router.replace(nextQuery ? `${base}?${nextQuery}` : base, { scroll: false });
+  }, [
+    debouncedQ,
+    priority,
+    assigneeId,
+    tag,
+    overdueOnly,
+    router,
+    params.id,
+    searchParams,
+  ]);
+
+  // Batch 6 §4: kebab Duplicate on board cards. `mutate` is referentially
+  // stable across renders (react-query memoizes it on the observer), so this
+  // callback keeps its identity and the memoized TaskCard skips untouched
+  // cards (4.7b).
+  const { mutate: mutateDuplicate } = duplicate;
+  const handleDuplicate = useCallback(
+    (task: Task) => {
+      mutateDuplicate(task.id, {
+        onSuccess: (copy) =>
+          router.push(`/projects/${copy.project_id}/tasks/${copy.id}`),
+      });
+    },
+    [mutateDuplicate, router],
+  );
 
   // Deferred one tick: the hint must not exist in the server render or the
   // first client paint (hydration safety), and react-hooks forbids a
@@ -436,6 +499,8 @@ export function BoardView() {
                                 task={task}
                                 href={`/projects/${project.id}/tasks/${task.id}`}
                                 draggable={canDrag}
+                                canDuplicate={canDrag}
+                                onDuplicate={handleDuplicate}
                               />
                             </div>
                           )}

@@ -23,6 +23,7 @@ from app.api import (
     comments,
     notifications,
     projects,
+    tags,
     tasks,
     teams,
     ws,
@@ -100,6 +101,7 @@ app.include_router(notifications.router, prefix="/api")
 app.include_router(attachments.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
 app.include_router(activity.router, prefix="/api")
+app.include_router(tags.router, prefix="/api")
 app.include_router(ws.router)
 
 

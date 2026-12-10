@@ -20,6 +20,8 @@ tokens rotate on every `POST /auth/refresh` and are revoked on logout.
 | POST | `/reset-password` | `{token, password}`; single-use tokens |
 | GET | `/verify-email?token=` | marks verified; single-use; 400 if used/expired |
 | GET | `/me` | current user |
+| PATCH | `/me` | `{username?, avatar_url?}` (Batch 6); 409 username clash |
+| POST | `/resend-verification` | always 200; re-issues the verification email when unverified |
 
 ## Projects `/api/projects`
 
@@ -34,6 +36,7 @@ tokens rotate on every `POST /auth/refresh` and are revoked on logout.
 | DELETE | `/{id}/members/{user_id}` | remove member |
 | GET | `/{id}/tasks` | full board, sorted by `position` (no paging) |
 | GET | `/{id}/tags` | tags used in the project |
+| GET | `/api/tags` | all tags used across accessible projects (Batch 6); optional `?project_id=` |
 | GET | `/{id}/activity` | paged activity log |
 
 ## Tasks `/api/tasks`
@@ -46,22 +49,32 @@ tokens rotate on every `POST /auth/refresh` and are revoked on logout.
 | PATCH | `/{id}/status` | `{status}`; sets/clears `completed_at` |
 | PATCH | `/{id}/assign` | `{user_id|null}`; assignee must be a project member |
 | PATCH | `/{id}/move` | `{status, position}` — Kanban drop (§ below) |
+| POST | `/{id}/duplicate` | 201 copy (Batch 6): same column end, assignee kept only if still a member |
+| GET/POST | `/{id}/subtasks` | checklist items (Batch 6); POST `{title}` → 201 |
+| PATCH/DELETE | `/{id}/subtasks/{subtask_id}` | `{title?, done?}` / remove (Batch 6) |
 
 Statuses: `backlog · todo · in_progress · in_review · completed`.
 Priorities: `low · medium · high · urgent`.
+
+Writes to tasks of an **archived** project return 409 until it is unarchived
+(Batch 6; same for comments and attachments below).
 
 ## Comments `/api/tasks/{id}/comments` · `/api/comments/{id}`
 
 Create → 201; `@username` in `content` produces `mention` notifications;
 participants get `comment` notifications (authors never notify themselves).
+`PUT /api/comments/{id}` edits a comment (author or project admin+; Batch 6):
+sets `edited_at`, re-parses mentions, broadcasts `comment.updated`.
 
 ## Notifications `/api/notifications`
 
-List (paged, `unread_only`, plus `unread_count` in the envelope),
+List (paged, `unread_only`, `type` csv filter — Batch 6, plus `unread_count`
+in the envelope),
 `PATCH /{id}/read`, `PATCH /read-all`, `DELETE /{id}`. Types: `assignment`,
 `deadline`, `overdue`, `comment`, `invitation`, `status_change`, `mention`.
-Deadline/overdue notifications are generated lazily on list (see
-[DEVIATIONS](../backend/DEVIATIONS.md)).
+Deadline/overdue notifications are materialized by an hourly in-process
+scheduler sweep and idempotently re-scanned (lazily) on list — see
+[DEVIATIONS](../backend/DEVIATIONS.md) #1.
 
 ## Attachments `/api/tasks/{id}/attachments` · `/api/attachments/{id}`
 
@@ -71,9 +84,11 @@ streams the original bytes.
 
 ## Teams `/api/teams`
 
-Create `{name, members?: [{email, role}]}`; list is scoped to membership;
-member add/patch/remove for admins+; delete owner-only. Team membership
-grants `member` access to projects linked via `project.team_id`.
+Create `{name, description?, members?: [{email, role}]}`; list is scoped to
+membership; `PUT /api/teams/{id}` is a partial update — `{name?, description?}`,
+at least one field required, `description: null` clears the blurb; member
+add/patch/remove for admins+; delete owner-only. Team membership grants
+`member` access to projects linked via `project.team_id`.
 
 ## Analytics `/api/analytics`
 
@@ -83,17 +98,25 @@ caller can access. Team roll-up covers every member of those projects.
 ## Activity `/api/activity` and `/api/projects/{id}/activity`
 
 Append-only audit of mutations: `user_id`, `actor`, `project_id`, `task_id`,
-`action` (e.g. `task.created`), `metadata`, `created_at`.
+`action` (e.g. `task.created`), `metadata`, `created_at`. The global feed
+accepts `project_id` and `task_id` filters (Batch 6) plus `limit`.
 
 ## WebSocket `ws://localhost:8000/ws?token=<access_token>`
 
 Server pushes `{type, project_id?, payload}` events: `task.created`,
 `task.updated`, `task.moved`, `task.deleted`, `project.updated`,
-`comment.new`, `notification.new` (directed via internal `_user_id`).
+`comment.new`, `comment.updated`, `notification.new`,
+`notification.updated`, `notification.deleted` (directed events via internal
+`_user_id`).
 Client sends `{"type":"ping"}`; server replies `pong`. Socket scopes are the
 project ids visible at connect time.
 
 ## Kanban ordering rule
 
-`position` is a float. Drop between neighbours → midpoint; below last →
-`last + 100`; above first → `first − 100`; empty column → `1000`.
+`position` is a float. The client sends its computed midpoint as a **slot
+hint**; the server recomputes the persisted position from the destination
+column's real neighbours under a per-`(project, status)` advisory lock
+(midpoint; `first − 1000` / `last + 1000` at edges) and renormalizes the
+column when gaps collapse — so the response's `position` can differ from the
+hint while the ordering matches the drop intent. Full rule in
+[`API_CONTRACT.md`](../API_CONTRACT.md) §Kanban ordering rule.

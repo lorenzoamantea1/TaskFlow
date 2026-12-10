@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Activity,
   BarChart3,
   Bell,
+  Bot,
   LayoutDashboard,
   Settings,
   Users,
@@ -28,9 +30,11 @@ const NAV: NavItem[] = [
   { href: "/projects", label: "Projects", icon: FolderKanban, group: "workspace" },
   { href: "/teams", label: "Teams", icon: Users, group: "workspace" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, group: "workspace" },
+  { href: "/activity", label: "Activity", icon: Activity, group: "workspace" },
   { href: "/notifications", label: "Notifications", icon: Bell, group: "you" },
   { href: "/profile", label: "Profile", icon: UserCircle, group: "you" },
   { href: "/settings", label: "Settings", icon: Settings, group: "you" },
+  { href: "/mcp", label: "MCP", icon: Bot, group: "you" },
 ];
 
 const GROUP_LABELS: Record<NavItem["group"], string> = {

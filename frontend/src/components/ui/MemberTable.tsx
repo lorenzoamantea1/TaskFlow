@@ -7,7 +7,20 @@ import { isOwnerRow } from "@/utils/rbac";
 import { Avatar } from "@/components/ui/Avatar";
 import { PillBadge } from "@/components/ui/Badge";
 import { Field, Input, Select } from "@/components/ui/Field";
-import { Menu } from "@/components/ui/Menu";
+import { Menu, type MenuItem } from "@/components/ui/Menu";
+
+/**
+ * Self-leave configuration (Batch 6 §6): when provided, the current user's
+ * own non-owner row gets a "Leave team" action (owners can never leave —
+ * the backend rejects it too). Optional so project member tables, which have
+ * no leave concept, keep rendering unchanged.
+ */
+export interface MemberTableLeave {
+  currentUserId: number | null | undefined;
+  onRequestLeave: (member: MemberTableRow) => void;
+  busy?: boolean;
+  label?: string;
+}
 
 /** Member row shape shared by projects and teams (both carry these fields). */
 export interface MemberTableRow {
@@ -37,6 +50,7 @@ export function MemberTable({
   removeBusyId = null,
   onChangeRole,
   onRequestRemove,
+  leave,
   idPrefix = "member",
   className,
 }: {
@@ -48,9 +62,14 @@ export function MemberTable({
   removeBusyId?: number | null;
   onChangeRole: (userId: number, role: Role) => void;
   onRequestRemove: (member: MemberTableRow) => void;
+  /** Self-leave config (teams only); owners never see the action. */
+  leave?: MemberTableLeave;
   idPrefix?: string;
   className?: string;
 }) {
+  // The actions column exists when managers can remove people OR when the
+  // viewer might leave (a non-manager member has no other column).
+  const showActions = canManage || leave?.currentUserId != null;
   return (
     <div className={className}>
       {canManage && onInvite && (
@@ -73,7 +92,7 @@ export function MemberTable({
               >
                 Role
               </th>
-              {canManage && (
+              {showActions && (
                 <th
                   scope="col"
                   className="px-2 py-2 text-right text-micro font-medium uppercase tracking-[0.04em] text-ink-3"
@@ -131,23 +150,42 @@ export function MemberTable({
                     </PillBadge>
                   )}
                 </td>
-                {canManage && (
+                {showActions && (
                   <td className="px-2 py-2.5 text-right align-middle">
-                    {!isOwnerRow(member.role) && (
-                      <Menu
-                        label={`Actions for ${member.username}`}
-                        width="w-40"
-                        items={[
-                          {
-                            key: "remove",
-                            label: "Remove",
-                            danger: true,
-                            disabled: removeBusyId === member.user_id,
-                            onSelect: () => onRequestRemove(member),
-                          },
-                        ]}
-                      />
-                    )}
+                    {(() => {
+                      const items: MenuItem[] = [];
+                      if (canManage && !isOwnerRow(member.role)) {
+                        items.push({
+                          key: "remove",
+                          label: "Remove",
+                          danger: true,
+                          disabled: removeBusyId === member.user_id,
+                          onSelect: () => onRequestRemove(member),
+                        });
+                      }
+                      // Self-leave: only the current user's own row, and
+                      // never for an owner (backend rejects it as well).
+                      if (
+                        leave &&
+                        leave.currentUserId === member.user_id &&
+                        !isOwnerRow(member.role)
+                      ) {
+                        items.push({
+                          key: "leave",
+                          label: leave.label ?? "Leave team",
+                          disabled: leave.busy,
+                          onSelect: () => leave.onRequestLeave(member),
+                        });
+                      }
+                      if (items.length === 0) return null;
+                      return (
+                        <Menu
+                          label={`Actions for ${member.username}`}
+                          width="w-44"
+                          items={items}
+                        />
+                      );
+                    })()}
                   </td>
                 )}
               </tr>

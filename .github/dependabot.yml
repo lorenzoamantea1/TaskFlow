@@ -1,4 +1,4 @@
-# Dependabot — supply-chain hygiene (IMPROVEMENT_PLAN 5.6).
+# Dependabot — supply-chain hygiene.
 # Weekly cadence for all four ecosystems; minor/patch updates are grouped so
 # a routine week produces at most one PR per ecosystem (majors stay separate
 # because they usually need manual attention).

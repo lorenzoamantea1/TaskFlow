@@ -1,25 +1,14 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { StateStorage } from "zustand/middleware";
-import { NOTIFICATION_TYPES, type NotificationType } from "@/types/api";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ProjectsView = "grid" | "list";
 
-const allEnabled = (): Record<NotificationType, boolean> =>
-  NOTIFICATION_TYPES.reduce(
-    (acc, type) => ({ ...acc, [type]: true }),
-    {} as Record<NotificationType, boolean>,
-  );
-
 interface SettingsState {
   theme: ThemePreference;
-  /** Client-side display filter for notifications (preferences are local). */
-  notificationFilters: Record<NotificationType, boolean>;
   projectsView: ProjectsView;
   setTheme: (theme: ThemePreference) => void;
-  toggleNotificationFilter: (type: NotificationType) => void;
-  setAllNotificationFilters: (enabled: boolean) => void;
   setProjectsView: (view: ProjectsView) => void;
   reset: () => void;
 }
@@ -34,37 +23,27 @@ export const SETTINGS_STORAGE_KEY = "taskflow:settings";
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       theme: "system",
-      notificationFilters: allEnabled(),
       projectsView: "grid",
       setTheme: (theme) => set({ theme }),
-      toggleNotificationFilter: (type) =>
-        set({
-          notificationFilters: {
-            ...get().notificationFilters,
-            [type]: !get().notificationFilters[type],
-          },
-        }),
-      setAllNotificationFilters: (enabled) => {
-        const next = {} as Record<NotificationType, boolean>;
-        for (const type of NOTIFICATION_TYPES) next[type] = enabled;
-        set({ notificationFilters: next });
-      },
       setProjectsView: (projectsView) => set({ projectsView }),
-      reset: () =>
-        set({
-          theme: "system",
-          notificationFilters: allEnabled(),
-          projectsView: "grid",
-        }),
+      reset: () => set({ theme: "system", projectsView: "grid" }),
     }),
     {
       name: SETTINGS_STORAGE_KEY,
       storage: createJSONStorage(() =>
         typeof window === "undefined" ? memoryStorage : window.localStorage,
       ),
-      version: 1,
+      // v2 (Batch 6): dropped the client-side notification display filters —
+      // the notifications page filters by type server-side now.
+      version: 2,
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as Partial<SettingsState> &
+          Record<string, unknown>;
+        delete state.notificationFilters;
+        return state as SettingsState;
+      },
     },
   ),
 );

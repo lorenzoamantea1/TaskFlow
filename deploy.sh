@@ -112,7 +112,7 @@ deploy() {
     scripts/backup.sh || die "backup failed — refusing to deploy over unbacked-up data"
   fi
 
-  # Pull base images. Fail loudly on registry errors (IMPROVEMENT_PLAN 3.7):
+  # Pull base images. Fail loudly on registry errors:
   # a stale/broken pull must not silently ship the previous images.
   log "Pulling base images"
   $COMPOSE pull postgres redis || die "image pull failed — fix registry access or run with local images"

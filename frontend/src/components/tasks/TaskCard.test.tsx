@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import type { Task } from "@/types/api";
 
@@ -92,5 +93,28 @@ describe("TaskCard memoization (IMPROVEMENT_PLAN 4.7b)", () => {
     rerender(<Harness task={{ ...task, title: "Changed title" }} nonce={2} />);
     expect(avatarRenders.count).toBeGreaterThan(rendersBefore);
     expect(screen.getByText("Changed title")).toBeInTheDocument();
+  });
+});
+
+describe("TaskCard kebab (Batch 6 §4)", () => {
+  it("hides the kebab unless canDuplicate is set", () => {
+    render(<TaskCard task={taskFixture()} />);
+    expect(
+      screen.queryByRole("button", { name: /^Actions for/ }),
+    ).toBeNull();
+  });
+
+  it("shows Duplicate and calls onDuplicate with the task", async () => {
+    const user = userEvent.setup();
+    const onDuplicate = vi.fn();
+    const task = taskFixture();
+    render(<TaskCard task={task} canDuplicate onDuplicate={onDuplicate} />);
+
+    await user.click(
+      screen.getByRole("button", { name: `Actions for ${task.title}` }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: /Duplicate/ }));
+    expect(onDuplicate).toHaveBeenCalledTimes(1);
+    expect(onDuplicate).toHaveBeenCalledWith(task);
   });
 });

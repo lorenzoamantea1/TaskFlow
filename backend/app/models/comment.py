@@ -24,6 +24,8 @@ class Comment(Base):
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    # NULL means "never edited" (migration d6f8a1c37e92). Set on every edit.
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     task: Mapped["Task"] = relationship(back_populates="comments")
     user: Mapped["User"] = relationship("User")

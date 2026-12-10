@@ -22,11 +22,10 @@ import { PillBadge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
 import { ConfirmDialog } from "@/components/ui/Modal";
-import { useNotifications, useMarkAllNotificationsRead } from "@/hooks/useNotifications";
-import { useDeleteNotification, useMarkNotificationRead } from "@/hooks/useNotifications";
-import { useSettingsStore } from "@/stores/settings";
+import { useDeleteNotification, useMarkNotificationRead, useMarkAllNotificationsRead, useNotifications } from "@/hooks/useNotifications";
 import {
   NOTIFICATION_TYPES,
+  type AppNotification,
   type NotificationType,
 } from "@/types/api";
 import { NOTIFICATION_TYPE_LABELS } from "@/utils/labels";
@@ -68,48 +67,52 @@ const TYPE_SQUIRCLE: Record<NotificationType, string> = {
   overdue: "bg-danger-tint text-danger-text",
 };
 
+/** Chip styling shared by the "All" and per-type filter chips. */
+function chipClass(active: boolean): string {
+  return cn(
+    "inline-flex h-6 items-center gap-1.5 rounded-sm border px-2.5 text-caption font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+    active
+      ? "border-accent-soft-2 bg-accent-soft text-accent-strong"
+      : "border-line bg-surface text-ink-2 hover:bg-surface-2",
+  );
+}
+
 export function NotificationsView() {
   const router = useRouter();
   const [tab, setTab] = useState<"unread" | "all">("unread");
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  // Server-side type filter (Batch 6): the API now accepts `type=csv`, so
+  // filtering happens BEFORE pagination and the list can never silently
+  // hide part of a page. `null` = All. The query key includes the filters,
+  // so each chip combination caches independently.
+  const [typeFilter, setTypeFilter] = useState<NotificationType | null>(null);
 
   const notificationsQuery = useNotifications({
     unread_only: tab === "unread" || undefined,
+    type: typeFilter ? [typeFilter] : undefined,
     page,
     page_size: pageSize,
   });
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
   const remove = useDeleteNotification();
-  const notificationFilters = useSettingsStore((state) => state.notificationFilters);
-  const toggleFilter = useSettingsStore((state) => state.toggleNotificationFilter);
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const envelope = notificationsQuery.data;
-  const pageItems = envelope?.items ?? [];
-  const items = pageItems.filter((item) => notificationFilters[item.type]);
+  const items = envelope?.items ?? [];
 
   /*
-   * Filter honesty (IMPROVEMENT_PLAN §5.7): GET /api/notifications only
-   * supports `unread_only`/`page`/`page_size` (API_CONTRACT §notifications),
-   * so type filters necessarily run client-side AFTER server pagination —
-   * a page can hold fewer matches than its size suggests, or look empty.
-   * Least-invasive honest option: keep server pagination and name what is
-   * hidden — a count note above the list when the filter hides part of a
-   * page, and an explicit empty state when it hides all of it. (Passing the
-   * types to the server would need a backend `type` param; fetching a larger
-   * client window would fight the pagination envelope.)
+   * Opening a notification always marks it read first (row click AND the
+   * explicit "Open" button share this handler) — previously only the row
+   * click did, so "Open" on an unread item navigated away while the badge
+   * still counted it.
    */
-  const hiddenTypes = NOTIFICATION_TYPES.filter((type) => !notificationFilters[type]);
-  const hiddenCount = pageItems.length - items.length;
-  const filteredEmpty =
-    envelope !== undefined && pageItems.length > 0 && items.length === 0;
-  const hiddenLabel =
-    hiddenTypes.length === 1
-      ? NOTIFICATION_TYPE_LABELS[hiddenTypes[0]]
-      : hiddenTypes.map((type) => NOTIFICATION_TYPE_LABELS[type]).join(", ");
+  const openNotification = (item: AppNotification) => {
+    if (!item.is_read) markRead.mutate(item.id);
+    if (item.link) router.push(item.link);
+  };
 
   return (
     <>
@@ -144,27 +147,38 @@ export function NotificationsView() {
         />
       </div>
 
-      {/* Filter bar (plan §4.9): toggle chips per type, replacing the old
-          uppercase "DISPLAY FILTERS" disclosure. */}
+      {/* Type filter chips (Batch 6 §3): All + one chip per NOTIFICATION_TYPES
+          value. Selecting a type re-queries the server with `type=csv`;
+          clicking the active chip (or "All") clears the filter. Works
+          alongside the unread/all tabs. */}
       <div
         role="group"
-        aria-label="Display filters"
+        aria-label="Filter by type"
         className="mb-4 flex flex-wrap gap-1.5"
       >
+        <button
+          type="button"
+          aria-pressed={typeFilter === null}
+          onClick={() => {
+            setTypeFilter(null);
+            setPage(1);
+          }}
+          className={chipClass(typeFilter === null)}
+        >
+          All
+        </button>
         {NOTIFICATION_TYPES.map((type) => {
-          const on = notificationFilters[type];
+          const on = typeFilter === type;
           return (
             <button
               key={type}
               type="button"
               aria-pressed={on}
-              onClick={() => toggleFilter(type)}
-              className={cn(
-                "inline-flex h-6 items-center gap-1.5 rounded-sm border px-2.5 text-caption font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                on
-                  ? "border-accent-soft-2 bg-accent-soft text-accent-strong"
-                  : "border-line bg-surface text-ink-2 hover:bg-surface-2",
-              )}
+              onClick={() => {
+                setTypeFilter(on ? null : type);
+                setPage(1);
+              }}
+              className={chipClass(on)}
             >
               {NOTIFICATION_TYPE_LABELS[type]}
             </button>
@@ -182,7 +196,7 @@ export function NotificationsView() {
         />
       )}
 
-      {envelope && items.length === 0 && !filteredEmpty && (
+      {envelope && items.length === 0 && (
         <EmptyState
           icon={
             tab === "unread" ? (
@@ -192,25 +206,12 @@ export function NotificationsView() {
             )
           }
           title={tab === "unread" ? "You're all caught up" : "No notifications yet"}
-          description="Activity on your tasks and projects will show up here."
+          description={
+            typeFilter
+              ? `Nothing here of type “${NOTIFICATION_TYPE_LABELS[typeFilter]}” yet.`
+              : "Activity on your tasks and projects will show up here."
+          }
         />
-      )}
-
-      {filteredEmpty && (
-        <EmptyState
-          icon={<Inbox className="h-6 w-6" aria-hidden="true" />}
-          title="Everything on this page is filtered out"
-          description={`All ${pageItems.length} notification(s) here are of hidden types (${hiddenLabel}). Turn the display filters back on to see them.`}
-        />
-      )}
-
-      {hiddenCount > 0 && items.length > 0 && (
-        // Partial-hide honesty (§5.7): the list below is only part of this
-        // server page — say so instead of letting the count drift silently.
-        <p className="mb-2 text-caption text-ink-3">
-          {hiddenCount} notification(s) on this page are hidden by your display
-          filters ({hiddenLabel}).
-        </p>
       )}
 
       {items.length > 0 && (
@@ -241,10 +242,7 @@ export function NotificationsView() {
                   <button
                     type="button"
                     className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    onClick={() => {
-                      if (!item.is_read) markRead.mutate(item.id);
-                      if (item.link) router.push(item.link);
-                    }}
+                    onClick={() => openNotification(item)}
                     disabled={!clickable && item.is_read}
                   >
                     <p className="flex items-center gap-2">
@@ -285,7 +283,7 @@ export function NotificationsView() {
                       <button
                         type="button"
                         className="btn btn-ghost h-7 px-2 text-caption"
-                        onClick={() => router.push(item.link as string)}
+                        onClick={() => openNotification(item)}
                       >
                         Open
                       </button>

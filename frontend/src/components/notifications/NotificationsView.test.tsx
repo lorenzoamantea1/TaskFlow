@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NotificationsView } from "@/components/notifications/NotificationsView";
-import { useSettingsStore } from "@/stores/settings";
-import { mockFetch } from "@/test/fetchMock";
+import { fetchCalls, mockFetch } from "@/test/fetchMock";
 import type { AppNotification } from "@/types/api";
 
+const { routerPushMock } = vi.hoisted(() => ({ routerPushMock: vi.fn() }));
+
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ push: routerPushMock, replace: vi.fn(), back: vi.fn() }),
 }));
 
 function notification(
@@ -33,79 +34,80 @@ function renderView() {
   );
 }
 
+/** GET calls to /api/notifications, decoded. */
+function notificationGetUrls(): string[] {
+  return fetchCalls
+    .filter((entry) => entry.method === "GET" && entry.url.includes("/api/notifications"))
+    .map((entry) => decodeURIComponent(entry.url));
+}
+
 beforeEach(() => {
-  // The settings store is module-level: filters toggled by one test must not
-  // leak into the next (localStorage is cleared globally by vitest.setup).
-  useSettingsStore.getState().reset();
+  routerPushMock.mockClear();
 });
 
-describe("NotificationsView type-filter honesty (§5.7)", () => {
-  it("names how many items on the page the display filters hide", async () => {
+describe("NotificationsView open/marks-read consistency (Batch 6 §3)", () => {
+  it("the Open button marks the notification read before navigating", async () => {
     mockFetch("GET", /\/api\/notifications/, {
       json: {
         items: [
-          notification({ id: 1, type: "assignment", title: "Assigned: Fix login" }),
-          notification({ id: 2, type: "comment", title: "New comment on #1" }),
-          notification({ id: 3, type: "mention", title: "Mentioned in deploy notes" }),
+          notification({
+            id: 1,
+            type: "assignment",
+            title: "Assigned: Fix login",
+            is_read: false,
+            link: "/projects/1/tasks/2",
+          }),
         ],
-        total: 3,
-        unread_count: 0,
+        total: 1,
+        unread_count: 1,
       },
     });
-    useSettingsStore.getState().toggleNotificationFilter("comment");
+    mockFetch("PATCH", /\/api\/notifications\/1\/read/, {
+      json: notification({
+        id: 1,
+        type: "assignment",
+        title: "Assigned: Fix login",
+        is_read: true,
+        link: "/projects/1/tasks/2",
+      }),
+    });
 
     renderView();
 
-    // The two visible types still render…
     await waitFor(() =>
       expect(screen.getByText("Assigned: Fix login")).toBeInTheDocument(),
     );
-    expect(screen.getByText("Mentioned in deploy notes")).toBeInTheDocument();
-    // …the filtered one does not…
-    expect(screen.queryByText("New comment on #1")).not.toBeInTheDocument();
-    // …and the view says so instead of pretending the page is short.
-    expect(
-      screen.getByText(/1 notification\(s\) on this page are hidden by your display filters \(Comment\)\./i),
-    ).toBeInTheDocument();
-  });
-
-  it("shows an explicit empty state when the filters hide the whole page", async () => {
-    mockFetch("GET", /\/api\/notifications/, {
-      json: {
-        items: [
-          notification({ id: 1, type: "comment", title: "New comment on #1" }),
-          notification({ id: 2, type: "comment", title: "New comment on #2" }),
-        ],
-        total: 2,
-        unread_count: 0,
-      },
-    });
-    useSettingsStore.getState().toggleNotificationFilter("comment");
-
-    renderView();
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() =>
       expect(
-        screen.getByText(/Everything on this page is filtered out/i),
-      ).toBeInTheDocument(),
+        fetchCalls.some(
+          (entry) =>
+            entry.method === "PATCH" && /\/api\/notifications\/1\/read/.test(entry.url),
+        ),
+      ).toBe(true),
     );
-    expect(screen.queryByText("New comment on #1")).not.toBeInTheDocument();
-    // The honest copy names the hidden type and the page size.
-    expect(
-      screen.getByText(/All 2 notification\(s\) here are of hidden types \(Comment\)/i),
-    ).toBeInTheDocument();
+    expect(routerPushMock).toHaveBeenCalledWith("/projects/1/tasks/2");
   });
 
-  it("renders everything when no type filter is off", async () => {
+  it("the row click also marks read and navigates (same handler)", async () => {
     mockFetch("GET", /\/api\/notifications/, {
       json: {
         items: [
-          notification({ id: 1, type: "assignment", title: "Assigned: Fix login" }),
-          notification({ id: 2, type: "comment", title: "New comment on #1" }),
+          notification({
+            id: 7,
+            type: "comment",
+            title: "New comment on #1",
+            is_read: false,
+            link: "/projects/1/tasks/1",
+          }),
         ],
-        total: 2,
-        unread_count: 0,
+        total: 1,
+        unread_count: 1,
       },
+    });
+    mockFetch("PATCH", /\/api\/notifications\/7\/read/, {
+      json: notification({ id: 7, type: "comment", title: "New comment on #1", is_read: true }),
     });
 
     renderView();
@@ -113,9 +115,124 @@ describe("NotificationsView type-filter honesty (§5.7)", () => {
     await waitFor(() =>
       expect(screen.getByText("New comment on #1")).toBeInTheDocument(),
     );
-    expect(screen.getByText("Assigned: Fix login")).toBeInTheDocument();
-    expect(
-      screen.queryByText(/hidden by your display filters/i),
-    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("New comment on #1"));
+
+    await waitFor(() =>
+      expect(
+        fetchCalls.some(
+          (entry) =>
+            entry.method === "PATCH" && /\/api\/notifications\/7\/read/.test(entry.url),
+        ),
+      ).toBe(true),
+    );
+    expect(routerPushMock).toHaveBeenCalledWith("/projects/1/tasks/1");
+  });
+
+  it("Mark read works without navigating", async () => {
+    mockFetch("GET", /\/api\/notifications/, {
+      json: {
+        items: [notification({ id: 3, type: "mention", title: "Mentioned you", is_read: false })],
+        total: 1,
+        unread_count: 1,
+      },
+    });
+    mockFetch("PATCH", /\/api\/notifications\/3\/read/, {
+      json: notification({ id: 3, type: "mention", title: "Mentioned you", is_read: true }),
+    });
+
+    renderView();
+
+    await waitFor(() => expect(screen.getByText("Mentioned you")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+
+    await waitFor(() =>
+      expect(
+        fetchCalls.some(
+          (entry) =>
+            entry.method === "PATCH" && /\/api\/notifications\/3\/read/.test(entry.url),
+        ),
+      ).toBe(true),
+    );
+    expect(routerPushMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("NotificationsView server-side type filter (Batch 6 §3)", () => {
+  it("sends the selected type to the server (csv param) alongside unread_only", async () => {
+    mockFetch("GET", /\/api\/notifications/, {
+      json: {
+        items: [
+          notification({ id: 1, type: "comment", title: "New comment on #1" }),
+          notification({ id: 2, type: "assignment", title: "Assigned: Fix login" }),
+        ],
+        total: 2,
+        unread_count: 0,
+      },
+    });
+
+    renderView();
+
+    await waitFor(() => expect(notificationGetUrls().length).toBeGreaterThan(0));
+    // Default tab is "unread": the first call carries unread_only=true.
+    expect(notificationGetUrls()[0]).toContain("unread_only=true");
+    expect(notificationGetUrls()[0]).not.toContain("type=");
+
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+
+    await waitFor(() => {
+      const urls = notificationGetUrls();
+      expect(urls.some((url) => url.includes("type=comment") && url.includes("unread_only=true"))).toBe(true);
+    });
+  });
+
+  it("the All chip clears the type filter", async () => {
+    mockFetch("GET", /\/api\/notifications/, {
+      json: {
+        items: [notification({ id: 1, type: "comment", title: "New comment on #1" })],
+        total: 1,
+        unread_count: 0,
+      },
+    });
+
+    renderView();
+
+    await waitFor(() => expect(notificationGetUrls().length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() =>
+      expect(notificationGetUrls().some((url) => url.includes("type=comment"))).toBe(true),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    await waitFor(() => {
+      const urls = notificationGetUrls();
+      const last = urls[urls.length - 1];
+      expect(last).not.toContain("type=");
+    });
+  });
+
+  it("queries the server per selected type (csv param)", async () => {
+    mockFetch("GET", /\/api\/notifications/, {
+      json: {
+        items: [notification({ id: 1, type: "comment", title: "New comment on #1" })],
+        total: 1,
+        unread_count: 0,
+      },
+    });
+
+    renderView();
+
+    await waitFor(() => expect(notificationGetUrls().length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole("button", { name: "Deadline" }));
+
+    await waitFor(() =>
+      expect(notificationGetUrls().some((url) => url.includes("type=deadline"))).toBe(true),
+    );
+
+    // Clicking the active chip toggles back to All (no type param).
+    fireEvent.click(screen.getByRole("button", { name: "Deadline" }));
+    await waitFor(() => {
+      const urls = notificationGetUrls();
+      expect(urls[urls.length - 1]).not.toContain("type=");
+    });
   });
 });

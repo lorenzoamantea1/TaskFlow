@@ -39,7 +39,7 @@ async def create_team(
     user: User = Depends(get_current_user),
 ):
     invites = [m.model_dump() for m in (body.members or [])]
-    out = await team_service.create_team(db, user, body.name, invites)
+    out = await team_service.create_team(db, user, body.name, invites, body.description)
     await commit_and_outbox(db)
     return out
 
@@ -62,7 +62,7 @@ async def update_team(
     user: User = Depends(get_current_user),
 ):
     team = await team_service.get_team_or_404(db, team_id)
-    out = await team_service.update_team(db, team, user, body.name)
+    out = await team_service.update_team(db, team, user, body.model_dump(exclude_unset=True))
     await commit_and_outbox(db)
     return out
 

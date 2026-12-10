@@ -116,6 +116,7 @@ export interface TeamMember {
 export interface Team {
   id: number;
   name: string;
+  description: string | null;
   owner_id: number;
   created_at: string;
   members: TeamMember[];
@@ -128,8 +129,20 @@ export interface Comment {
   author: UserRef;
   content: string;
   created_at: string;
+  /** ISO-8601 UTC once edited; null when the comment was never modified. */
+  edited_at: string | null;
   /** Not present in the API payload; carried for cache routing when known. */
   project_id?: number;
+}
+
+/** Per-task checklist item (Batch 6). Ordered by `position` ascending. */
+export interface Subtask {
+  id: number;
+  task_id: number;
+  title: string;
+  done: boolean;
+  position: number;
+  created_at: string;
 }
 
 export interface AppNotification {
@@ -167,6 +180,7 @@ export type ActivityAction =
   | "task.assigned"
   | "task.unassigned"
   | "comment.added"
+  | "comment.updated"
   | "comment.deleted"
   | "attachment.uploaded"
   | "attachment.deleted"
@@ -364,13 +378,43 @@ export interface ProjectListFilters {
 
 export interface NotificationListFilters {
   unread_only?: boolean;
+  /** Restrict to these notification types (csv on the wire). */
+  type?: NotificationType[];
   page?: number;
   page_size?: number;
 }
 
+export interface ProfileUpdateInput {
+  username?: string;
+  avatar_url?: string | null;
+}
+
+export interface SubtaskCreateInput {
+  title: string;
+}
+
+export interface SubtaskUpdateInput {
+  title?: string;
+  done?: boolean;
+}
+
+export interface ActivityListFilters {
+  project_id?: number;
+  task_id?: number;
+  limit?: number;
+}
+
 export interface TeamCreateInput {
   name: string;
+  description?: string | null;
   members?: { email: string; role: Role }[];
+}
+
+/** PUT /api/teams/{id} — partial update; the server applies only present
+ *  fields and rejects an empty body (422). `description: null` clears it. */
+export interface TeamUpdateInput {
+  name?: string;
+  description?: string | null;
 }
 
 /* ------------------------------ websocket ------------------------------ */
@@ -382,6 +426,7 @@ export type WsEventType =
   | "task.deleted"
   | "project.updated"
   | "comment.new"
+  | "comment.updated"
   | "notification.new"
   | "notification.updated"
   | "notification.deleted"

@@ -8,10 +8,11 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Bell, LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, UserCircle } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, UserCircle } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
+import { NotificationsPopover } from "@/components/shell/NotificationsPopover";
 import { useUnreadNotificationCount } from "@/hooks/useNotifications";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore, type ThemePreference } from "@/stores/settings";
@@ -32,6 +33,7 @@ export function Topbar({
   wsReconnecting: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const theme = useSettingsStore((state) => state.theme);
@@ -76,6 +78,19 @@ export function Topbar({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  // Batch 6 §9: navigating away dismisses the mobile search overlay — without
+  // this it keeps covering the new page until closed by hand (mirrors the
+  // Sidebar drawer's pathname effect). The close function is reached through
+  // a ref so the pathname effect performs no direct setState (same idiom as
+  // Sidebar's onCloseRef).
+  const closeMobileSearchRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    closeMobileSearchRef.current = () => setMobileSearchOpen(false);
+  });
+  useEffect(() => {
+    closeMobileSearchRef.current();
+  }, [pathname]);
 
   // Track the OS scheme so the "system" preference can be resolved to the
   // theme that is actually on screen.
@@ -220,18 +235,7 @@ export function Topbar({
           <Icon icon={effectiveDark ? Sun : Moon} className="h-4 w-4" />
         </button>
 
-        <Link
-          href="/notifications"
-          aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-          className="btn btn-ghost relative h-10 w-10 p-0 sm:h-8 sm:w-8"
-        >
-          <Icon icon={Bell} className="h-4 w-4" />
-          {unread > 0 && (
-            <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 font-mono text-[10px] font-medium leading-none text-on-accent">
-              {unread > 99 ? "99+" : unread}
-            </span>
-          )}
-        </Link>
+        <NotificationsPopover unread={unread} />
 
         <div className="relative" ref={menuRef} onKeyDown={onMenuKeyDown}>
           <button

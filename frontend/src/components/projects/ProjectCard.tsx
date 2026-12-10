@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import {
   Archive,
   ArchiveRestore,
@@ -46,16 +45,12 @@ export function ProjectCard({
 }) {
   const deadlineOverdue =
     project.status !== "completed" && isOverdueDate(project.deadline);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [hovered, setHovered] = useState(false);
 
   const completed = project.progress >= 1;
 
   return (
     <article
       data-testid={`project-card-${project.id}`}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
       className="card card-hover group relative flex flex-col gap-2 p-4"
     >
       {/* Whole card is the link; the kebab sits above it (z-10). */}
@@ -85,14 +80,18 @@ export function ProjectCard({
               className={cn(
                 // z-10 lifts the kebab above the stretched card link (the
                 // opacity wrapper would otherwise stack beneath it).
-                "relative z-10 transition-opacity group-focus-within:opacity-100",
-                hovered || menuOpen ? "opacity-100" : "opacity-0 pointer-coarse:opacity-100",
+                // Batch 6 §7: hover reveal is pure CSS now (group-hover) —
+                // the old React hover state re-rendered the whole card on
+                // every pointer move in/out. group-focus-within keeps the
+                // trigger visible while the menu has focus, and
+                // pointer-coarse always shows it (no hover on touch).
+                "relative z-10 opacity-0 transition-opacity",
+                "group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100",
               )}
             >
               <Menu
                 label={`Actions for ${project.name}`}
                 width="w-44"
-                onOpenChange={setMenuOpen}
                 items={[
                   {
                     key: "open",

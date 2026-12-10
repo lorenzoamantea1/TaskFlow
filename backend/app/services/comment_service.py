@@ -1,4 +1,5 @@
-"""Task comments: creation with fan-out notifications, listing, deletion."""
+"""Task comments: creation with fan-out notifications, editing, listing,
+deletion."""
 from __future__ import annotations
 
 import re
@@ -8,13 +9,25 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Comment, ProjectMember, User
+from app.core.security import utcnow
+from app.models import Comment, Project, ProjectMember, User
 from app.repositories import activity_repo, task_repo
 from app.schemas.builders import comment_out
 from app.services import notification_service
 from app.services.outbox import enqueue
 from app.services.permissions import get_project_role, has_role
 from app.services.task_service import task_access
+
+# Archived projects are read-only (Batch 6): every comment write fails with
+# 409 so history can be preserved but not extended. Duplicated verbatim in
+# attachment_service.py — kept independent rather than cross-importing.
+ARCHIVED_DETAIL = "This project is archived — unarchive it to make changes."
+
+
+def _ensure_not_archived(project: Project) -> None:
+    if project.status == "archived":
+        raise HTTPException(status_code=409, detail=ARCHIVED_DETAIL)
+
 
 # `@username` tokens. Usernames are `^[a-zA-Z0-9_.-]+$` (register schema),
 # so the token charset matches that; trailing sentence punctuation is
@@ -86,6 +99,7 @@ async def create_comment(db: AsyncSession, task_id: int, user: User, content: st
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     project = await task_access(db, task, user, "member")
+    _ensure_not_archived(project)
 
     comment = Comment(task_id=task.id, user_id=user.id, content=content)
     db.add(comment)
@@ -137,6 +151,65 @@ async def create_comment(db: AsyncSession, task_id: int, user: User, content: st
     return comment_out(comment, user)
 
 
+async def edit_comment(db: AsyncSession, comment_id: int, user: User, content: str) -> dict[str, Any]:
+    """Edit a comment's content.
+
+    Authorization mirrors delete (author OR project admin+). Content
+    validation is identical to create (shared ``CommentContent`` schema).
+    Sets ``edited_at``, re-runs the @mention fan-out exactly like create
+    (the editor is excluded), logs a ``comment.updated`` activity row and
+    broadcasts the updated comment over the WS outbox.
+    """
+    comment = await db.get(Comment, comment_id)
+    if comment is None:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    task = await task_repo.get_task(db, comment.task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    project = await task_access(db, task, user, "viewer")
+    _ensure_not_archived(project)
+    if comment.user_id != user.id and not has_role(
+        await get_project_role(db, project, user.id), "admin"
+    ):
+        raise HTTPException(status_code=403, detail="Only the author or a project admin can edit this comment")
+
+    comment.content = content
+    comment.edited_at = utcnow()
+    await db.flush()
+
+    # The WS payload must show the comment's AUTHOR, not the editor (an
+    # admin may edit someone else's comment).
+    author = await db.get(User, comment.user_id)
+
+    # Mention fan-out mirrors create_comment: every member mentioned in the
+    # new content is notified (the editor is excluded by
+    # ``_mentioned_member_ids``); non-members are silently ignored.
+    link = f"/projects/{project.id}/tasks/{task.id}"
+    for uid in sorted(await _mentioned_member_ids(db, project.id, content, user.id)):
+        await notification_service.create(
+            db,
+            uid,
+            "mention",
+            "New mention",
+            f"{user.username} mentioned you in a comment on '{task.title}'",
+            link=link,
+        )
+
+    await activity_repo.log(
+        db, user.id, project.id, task.id, "comment.updated",
+        {"comment_id": comment.id, "task_id": task.id},
+    )
+    enqueue(
+        db,
+        {
+            "type": "comment.updated",
+            "project_id": project.id,
+            "payload": comment_out(comment, author),
+        },
+    )
+    return comment_out(comment, author)
+
+
 async def delete_comment(db: AsyncSession, comment_id: int, user: User) -> None:
     comment = await db.get(Comment, comment_id)
     if comment is None:
@@ -145,6 +218,7 @@ async def delete_comment(db: AsyncSession, comment_id: int, user: User) -> None:
     if task is None:
         raise HTTPException(status_code=404, detail="Comment not found")
     project = await task_access(db, task, user, "viewer")
+    _ensure_not_archived(project)
     if comment.user_id != user.id and not has_role(
         await get_project_role(db, project, user.id), "admin"
     ):

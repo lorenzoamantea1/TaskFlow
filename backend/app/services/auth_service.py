@@ -28,6 +28,7 @@ from app.core.security import (
 )
 from app.models import Token, User
 from app.repositories import user_repo
+from app.schemas.auth import ProfileUpdate
 from app.schemas.builders import user_out
 from app.services import email_service
 
@@ -127,14 +128,20 @@ async def logout(db: AsyncSession, refresh_token: str, user_id: int) -> None:
     try:
         claims = decode_token(refresh_token, REFRESH)
     except TokenError:
-        return  # already invalid; logout is idempotent
-    if int(claims["sub"]) != user_id:
-        # Never revoke (or bump) another user's session (IMPROVEMENT_PLAN 2.8).
-        raise HTTPException(status_code=403, detail="Not your refresh token")
-    await revoke_refresh_token(claims["jti"], float(claims["exp"]))
-    # Bump the epoch so outstanding ACCESS tokens die immediately as well
-    # (IMPROVEMENT_PLAN 2.2). Trade-off (documented in DEVIATIONS.md): this
-    # signs the user out on every device, not just this one.
+        claims = None
+    if claims is not None:
+        if int(claims["sub"]) != user_id:
+            # Never revoke (or bump) another user's session (IMPROVEMENT_PLAN 2.8).
+            raise HTTPException(status_code=403, detail="Not your refresh token")
+        await revoke_refresh_token(claims["jti"], float(claims["exp"]))
+    # Bump the epoch UNCONDITIONALLY: the caller is already authenticated, so
+    # even a stale/garbage/already-revoked refresh token must kill every
+    # outstanding ACCESS token immediately. The old code returned early here
+    # when the refresh token failed to decode, leaving access tokens working
+    # for up to the 30-minute access TTL. (Trade-off, documented in
+    # DEVIATIONS.md: this signs the user out on every device, not just this
+    # one.) An undecodable token carries no jti to revoke server-side — the
+    # epoch bump is what actually revokes the session in that case.
     user = await db.get(User, user_id)
     if user is not None:
         user.token_epoch = (user.token_epoch or 0) + 1
@@ -195,3 +202,61 @@ async def verify_email(db: AsyncSession, token: str) -> dict:
     tok.used_at = utcnow().replace(microsecond=0)
     await db.flush()
     return {"ok": True, "email": user.email}
+
+
+async def resend_verification(db: AsyncSession, user_id: int) -> dict:
+    """Re-send the verification email for an authenticated user.
+
+    Always ``{"ok": true}`` — the response never reveals whether the account
+    exists or is already verified (no user enumeration). Already-verified
+    users are a no-op (a consumed verification token implies verification
+    completed, since verify_email sets both in one transaction). Everyone
+    else gets a fresh single-use hashed verification token with the same
+    expiry as registration, emailed through the same path as register.
+    Note: unverified users whose old tokens were burned (e.g. by a password
+    reset, which consumes sibling verification tokens) still get a fresh
+    token — otherwise they could never complete verification. The auth rate
+    limit (POST /api/auth/*) applies at the middleware layer.
+    """
+    result: dict = {"ok": True}
+    user = await db.get(User, user_id)
+    if user is None or user.is_verified:
+        return result
+    raw_verify = await _create_email_token(db, user, TOKEN_TYPE_VERIFICATION)
+    # SMTP I/O must not block the event loop (smtplib is synchronous).
+    await asyncio.to_thread(
+        email_service.send_email,
+        user.email,
+        "Verify your TaskFlow email",
+        f"Welcome {user.username}! Verify your email: /api/auth/verify-email?token={raw_verify}",
+    )
+    if settings.DEBUG:
+        # Mirror of register's debug_verification_token (DEVIATIONS.md):
+        # tokens are stored hashed, so this response is the only way to
+        # complete verification without SMTP.
+        result["debug_verification_token"] = raw_verify
+    return result
+
+
+async def update_profile(db: AsyncSession, user: User, updates: ProfileUpdate) -> User:
+    """PATCH /api/auth/me: update username and/or avatar_url.
+
+    Username follows the registration rules (shared ``Username`` schema:
+    3–60 chars, ``[a-zA-Z0-9_.-]``, stored lowercased like register) and a
+    collision with ANOTHER account is a 409 with a clear detail (the caller
+    is authenticated and already sees their own username, so there is no
+    enumeration concern here). Presence — including an explicit null for
+    avatar_url — is driven by ``model_fields_set``, so fields omitted from
+    the body are left untouched.
+    """
+    fields = updates.model_fields_set
+    if "username" in fields and updates.username is not None:
+        new_username = updates.username.strip().lower()
+        existing = await user_repo.get_by_username(db, new_username)
+        if existing is not None and existing.id != user.id:
+            raise HTTPException(status_code=409, detail="Username already in use")
+        user.username = new_username
+    if "avatar_url" in fields:
+        user.avatar_url = updates.avatar_url
+    await db.flush()
+    return user

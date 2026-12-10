@@ -10,6 +10,7 @@ from app.models import User
 from app.repositories import project_repo, task_repo
 from app.schemas.builders import task_out
 from app.schemas.common import PRIORITIES, TASK_STATUSES, envelope, paginate_params
+from app.schemas.subtask import SubtaskCreate, SubtaskUpdate
 from app.schemas.task import (
     TaskAssignRequest,
     TaskCreate,
@@ -196,3 +197,67 @@ async def move_task(
     out = await task_service.move(db, task, user, body.status, body.position)
     await commit_and_outbox(db)
     return out
+
+
+@router.post("/tasks/{task_id}/duplicate", status_code=201)
+async def duplicate_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    task = await task_service.get_task_or_404(db, task_id)
+    out = await task_service.duplicate_task(db, task, user)
+    await commit_and_outbox(db)
+    return out
+
+
+# --- Subtasks (Batch 6) -------------------------------------------------------
+
+
+@router.get("/tasks/{task_id}/subtasks")
+async def list_subtasks(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    items = await task_service.list_subtasks(db, task_id, user)
+    return {"items": items}
+
+
+@router.post("/tasks/{task_id}/subtasks", status_code=201)
+async def create_subtask(
+    task_id: int,
+    body: SubtaskCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    out = await task_service.create_subtask(db, task_id, user, body.model_dump())
+    await commit_and_outbox(db)
+    return out
+
+
+@router.patch("/tasks/{task_id}/subtasks/{subtask_id}")
+async def update_subtask(
+    task_id: int,
+    subtask_id: int,
+    body: SubtaskUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    out = await task_service.update_subtask(
+        db, task_id, subtask_id, user, body.model_dump(exclude_unset=True)
+    )
+    await commit_and_outbox(db)
+    return out
+
+
+@router.delete("/tasks/{task_id}/subtasks/{subtask_id}")
+async def delete_subtask(
+    task_id: int,
+    subtask_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    await task_service.delete_subtask(db, task_id, subtask_id, user)
+    await commit_and_outbox(db)
+    return {"ok": True}

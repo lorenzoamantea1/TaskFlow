@@ -18,7 +18,16 @@ If either side needs a deviation, it is recorded in that side's `DEVIATIONS.md` 
 - Project status: `active`, `completed`, `archived`
 - Roles (teams and projects): `owner`, `admin`, `member`, `viewer`
 - Notification type: `assignment`, `deadline`, `overdue`, `comment`, `invitation`, `status_change`, `mention`
-- ActivityLog action strings: `project.created|updated|deleted|archived|unarchived`, `task.created|updated|deleted|status_changed|moved|assigned|unassigned`, `comment.added|deleted`, `attachment.uploaded|deleted`, `member.invited|removed|role_changed`, `team.created|updated|deleted`
+- ActivityLog action strings: `project.created|updated|deleted|archived|unarchived`, `task.created|updated|deleted|status_changed|moved|assigned|unassigned`, `comment.added|updated|deleted`, `attachment.uploaded|deleted`, `member.invited|removed|role_changed`, `team.created|updated|deleted`
+
+## Archived projects are read-only (Batch 6)
+
+A project with `status='archived'` accepts reads but rejects every write to
+its tasks (create/update/status/assign/move/delete), comments (create/edit/
+delete) and attachments (upload/delete) with **409** — detail: `"This
+project is archived — unarchive it to make changes."` The check runs after
+RBAC, so non-members still get 403 (no archived-state leak). Unarchiving
+restores writes immediately.
 
 ## User object
 ```json
@@ -35,6 +44,8 @@ If either side needs a deviation, it is recorded in that side's `DEVIATIONS.md` 
 - `POST /api/auth/reset-password` `{token, password}` → `{"ok": true}`; bad/expired token → 400.
 - `GET /api/auth/verify-email?token=<t>` → `{"ok": true, "email": ...}`; sets `is_verified=true`.
 - `GET /api/auth/me` (auth) → user.
+- `PATCH /api/auth/me` (auth, Batch 6) `{username?, avatar_url?}` → user. Username follows the registration rules (3–30 chars, lowercased); clash with another account → 409. `avatar_url: null` clears; >500 chars → 422. Both fields missing → 422.
+- `POST /api/auth/resend-verification` (auth, Batch 6) → `{"ok": true}` always (no user enumeration). Verified users are a no-op; unverified users get a fresh single-use hashed token + email (same 24 h expiry as registration). The auth rate limit applies.
 
 Token emails: verification and reset tokens are single-use, 24 h expiry, stored hashed.
 
@@ -79,33 +90,45 @@ Task object:
 - `PATCH /api/tasks/{id}/status` `{status}` → task.
 - `PATCH /api/tasks/{id}/assign` `{user_id: <int|null>}` → task (null = unassign). Assignee must be a project member.
 - `PATCH /api/tasks/{id}/move` `{status, position}` → task. Kanban drag/drop: client sends new column + float `position` (midpoint between neighbors; see Kanban). Persists and broadcasts over WS.
+- `POST /api/tasks/{id}/duplicate` (auth, Batch 6) → 201 task. `member`+. Copies title (append `" (copy)"`, truncated to fit 255), description, priority, due_date, tags, status; the assignee is kept only if still a project member. The copy lands at the end of the same column (existing advisory-lock machinery). Comments/attachments/subtasks are NOT copied. Logs `task.created` with `duplicated_from` in metadata.
+- Subtasks (Batch 6) — per-task checklist items:
+```json
+{"id": 1, "task_id": 5, "title": "Write migration", "done": false, "position": 1000.0, "created_at": "..."}
+```
+  - `GET /api/tasks/{id}/subtasks` → `{"items": [subtask, ...]}` ordered by `position` asc, then `id`. Read access to the project.
+  - `POST /api/tasks/{id}/subtasks` `{title}` → 201 subtask. `member`+; title 1–255 (stripped); `position` = max+1000 in the task's subtask set (1000 if none).
+  - `PATCH /api/tasks/{id}/subtasks/{subtask_id}` `{title?, done?}` → subtask. `member`+; 404 if the subtask belongs to another task.
+  - `DELETE /api/tasks/{id}/subtasks/{subtask_id}` → `{"ok": true}`. `member`+.
+  - Archived-project rule applies (writes → 409). No WS events for subtasks.
 
 ## Tags
 - `GET /api/projects/{id}/tags` → `{"items": [{"id": 1, "name": "design"}, ...]}`
+- `GET /api/tags` (auth, Batch 6) → `{"items": [tag, ...]}` of every tag used in tasks of projects the caller can access, deduped by name. Optional `?project_id=` narrows to one project (403 if not accessible, 404 if unknown).
 
 ## Teams
 Team object:
 ```json
-{"id": 1, "name": "...", "owner_id": 1, "created_at": "...",
+{"id": 1, "name": "...", "description": null, "owner_id": 1, "created_at": "...",
  "members": [{"user_id": 1, "username": "alice", "email": "a@x.com", "avatar_url": null,
               "role": "owner", "joined_at": "..."}]}
 ```
 - `GET /api/teams` (auth) → paginated teams the caller belongs to.
-- `POST /api/teams` `{name, members?: [{"email": "...", "role": "member"}]}` → 201 team. Creator becomes `owner`. Initial members must already have accounts (404 on unknown emails; no pending-invitation flow — DEVIATIONS #19). Notification sent per added member.
-- `GET /api/teams/{id}` → team. `PUT /api/teams/{id}` `{name}` (admin+). `DELETE /api/teams/{id}` (owner).
+- `POST /api/teams` `{name, description?, members?: [{"email": "...", "role": "member"}]}` → 201 team. Creator becomes `owner`. Initial members must already have accounts (404 on unknown emails; no pending-invitation flow — DEVIATIONS #19). Notification sent per added member.
+- `GET /api/teams/{id}` → team. `PUT /api/teams/{id}` `{name?, description?}` — partial update, at least one field required (422 on empty body), `description: null` clears the blurb (admin+). `DELETE /api/teams/{id}` (owner).
 - `POST /api/teams/{id}/members` `{email, role}` → team (admin+; sends `invitation` notification; 409 if already member; 404 if email unknown).
 - `PATCH /api/teams/{id}/members/{user_id}` `{role}` → team (admin+; cannot change owner's role).
 - `DELETE /api/teams/{id}/members/{user_id}` → `{"ok": true}` (admin+ or self-leave; owner cannot leave).
 
 ## Comments
-Comment object: `{"id": 1, "task_id": 5, "user_id": 2, "author": {"id": 2, "username": "bob", "avatar_url": null}, "content": "...", "created_at": "..."}`
+Comment object: `{"id": 1, "task_id": 5, "user_id": 2, "author": {"id": 2, "username": "bob", "avatar_url": null}, "content": "...", "created_at": "...", "edited_at": null}` — `edited_at` is ISO-8601 UTC once the comment has been edited, `null` otherwise (Batch 6).
 - `GET /api/tasks/{id}/comments` → paginated (asc by created_at).
 - `POST /api/tasks/{id}/comments` `{content}` → 201 comment (member+ on project). Notifies task assignee + other commenters (not self).
+- `PUT /api/comments/{id}` `{content}` (auth, Batch 6) → updated comment. Same ladder as delete: author OR project admin+. Validation identical to create. Sets `edited_at`, re-parses `@mentions` (notifies newly mentioned users, excluding the editor), logs `comment.updated`, and broadcasts `comment.updated` over WS.
 - `DELETE /api/comments/{id}` → `{"ok": true}` (author or project admin+).
 
 ## Notifications
 Notification object: `{"id": 1, "title": "Task assigned", "message": "Bob assigned 'Fix login' to you", "type": "assignment", "link": "/projects/1/tasks/5", "is_read": false, "created_at": "..."}`
-- `GET /api/notifications` — filters: `unread_only` (bool), `page`, `page_size`. Response is the pagination envelope **plus** `"unread_count": <int>`.
+- `GET /api/notifications` — filters: `unread_only` (bool), `type` (csv of notification types, e.g. `?type=comment,mention`; unknown/empty values → 422 — Batch 6), `page`, `page_size`. Response is the pagination envelope **plus** `"unread_count": <int>` (unfiltered by `type`/`unread_only`).
 - `PATCH /api/notifications/{id}/read` → notification. `PATCH /api/notifications/read-all` → `{"ok": true, "updated": <int>}`. `DELETE /api/notifications/{id}` → `{"ok": true}`.
 
 ## Attachments
@@ -116,7 +139,7 @@ Attachment object: `{"id": 1, "task_id": 5, "uploaded_by": 2, "uploader": {"id":
 - `DELETE /api/attachments/{id}` → `{"ok": true}` (uploader or admin+).
 
 ## Activity
-- `GET /api/activity` (auth) — filters `project_id?`, `limit` (default 20). Returns `{"items": [activity_log, ...]}` newest first.
+- `GET /api/activity` (auth) — filters `project_id?`, `task_id?` (Batch 6; missing/inaccessible task → 404), `limit` (default 20). Returns `{"items": [activity_log, ...]}` newest first.
 ActivityLog object: `{"id": 1, "user_id": 2, "actor": {"id": 2, "username": "bob"}, "project_id": 1, "task_id": 5, "action": "task.status_changed", "metadata": {"from": "todo", "to": "in_progress"}, "created_at": "..."}`
 
 ## Analytics (scoped to projects the caller can access)
@@ -165,11 +188,12 @@ ActivityLog object: `{"id": 1, "user_id": 2, "actor": {"id": 2, "username": "bob
 {"type": "task.deleted",   "project_id": 1, "payload": {"task_id": 5}, "timestamp": "..."}
 {"type": "project.updated","project_id": 1, "payload": <project>, "timestamp": "..."}
 {"type": "comment.new",    "project_id": 1, "payload": <comment>, "timestamp": "..."}
+{"type": "comment.updated","project_id": 1, "payload": <comment with edited_at set>, "timestamp": "..."}  // Batch 6
 {"type": "notification.new","project_id": null, "payload": <notification>, "timestamp": "..."}
 {"type": "notification.updated","project_id": null, "payload": <notification with is_read: true>, "timestamp": "..."}
 {"type": "notification.deleted","project_id": null, "payload": {"notification_id": 5}, "timestamp": "..."}
 ```
-Directed events (`project_id: null`) are delivered only to the target user's sockets. `notification.updated` fires on mark-read/mark-all-read (one per affected row, full notification object); `notification.deleted` fires on hard delete and soft-dismiss alike (the row leaves the list endpoint either way). Shutdown drains pending outbox dispatches for up to 5 s before cancelling the remainder (IMPROVEMENT_PLAN 5.2/5.9).
+Directed events (`project_id: null`) are delivered only to the target user's sockets. `notification.updated` fires on mark-read/mark-all-read (one per affected row, full notification object); `notification.deleted` fires on hard delete and soft-dismiss alike (the row leaves the list endpoint either way). Shutdown drains pending outbox dispatches for up to 5 s before cancelling the remainder.
 - Delivery scope: project events go to every connected user who can access that project; `notification.new` only to its target user.
 
 ## RBAC (enforced on EVERY backend route and WS scope)
@@ -184,7 +208,7 @@ Directed events (`project_id: null`) are delivered only to the target user's soc
 
 ## Kanban ordering rule
 `position` is a float, ascending inside each column. On drop the client computes
-`position = (before.position + after.position) / 2` (or `first - 100` / `last + 100` at edges) and calls `PATCH /api/tasks/{id}/move {status, position}`. The server treats the client float as a **slot hint**: under a per-`(project, status)` advisory lock it recomputes the persisted position from the destination column's real neighbours (midpoint; `first - 1000` / `last + 1000` at edges) and renormalizes the column when gaps collapse below 1e-6, so the response's `position` can differ from the hint while ordering matches the drop intent (IMPROVEMENT_PLAN 4.4). Initial tasks get `position = max(position) + 1000` in the target column, assigned under the same lock.
+`position = (before.position + after.position) / 2` (or `first - 100` / `last + 100` at edges) and calls `PATCH /api/tasks/{id}/move {status, position}`. The server treats the client float as a **slot hint**: under a per-`(project, status)` advisory lock it recomputes the persisted position from the destination column's real neighbours (midpoint; `first - 1000` / `last + 1000` at edges) and renormalizes the column when gaps collapse below 1e-6, so the response's `position` can differ from the hint while ordering matches the drop intent. Initial tasks get `position = max(position) + 1000` in the target column, assigned under the same lock.
 
 ## Database extras (beyond the spec's table list — allowed)
 `project_members(project_id, user_id, role, added_at)`, `tags(id, name, created_at)` + `task_tags(task_id, tag_id)`, `tokens(id, user_id, token_hash, type[verification|password_reset], expires_at, used_at)`, plus `tasks.position REAL NOT NULL DEFAULT 0`, `tasks.completed_at`, `projects.team_id FK`, `notifications.type`, `notifications.link`, `attachments.mime_type`, `users.is_verified`.

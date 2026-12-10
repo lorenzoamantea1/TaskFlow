@@ -88,8 +88,8 @@ async def build_team_outs(db: AsyncSession, teams: list[Team]) -> list[dict[str,
     ]
 
 
-async def create_team(db: AsyncSession, user: User, name: str, invites: list[dict[str, Any]] | None) -> dict[str, Any]:
-    team = Team(name=name, owner_id=user.id)
+async def create_team(db: AsyncSession, user: User, name: str, invites: list[dict[str, Any]] | None, description: str | None = None) -> dict[str, Any]:
+    team = Team(name=name, description=description, owner_id=user.id)
     db.add(team)
     await db.flush()
     db.add(TeamMember(team_id=team.id, user_id=user.id, role="owner"))
@@ -125,11 +125,20 @@ async def get_team(db: AsyncSession, team: Team, user: User) -> dict[str, Any]:
     return await build_team_out(db, team)
 
 
-async def update_team(db: AsyncSession, team: Team, user: User, name: str) -> dict[str, Any]:
+async def update_team(db: AsyncSession, team: Team, user: User, data: dict[str, Any]) -> dict[str, Any]:
     await require_team_role(db, team, user.id, "admin")
-    team.name = name
+    # Partial update (the PUT body carries at least one field — schema
+    # validated): only the provided fields are applied; description=null
+    # clears the stored value.
+    changes: dict[str, Any] = {"team_id": team.id}
+    if "name" in data:
+        team.name = data["name"]
+        changes["name"] = data["name"]
+    if "description" in data:
+        team.description = data["description"]
+        changes["description"] = data["description"]
     await db.flush()
-    await activity_repo.log(db, user.id, None, None, "team.updated", {"team_id": team.id, "name": name}, team_id=team.id)
+    await activity_repo.log(db, user.id, None, None, "team.updated", changes, team_id=team.id)
     return await build_team_out(db, team)
 
 

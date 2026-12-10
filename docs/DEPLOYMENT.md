@@ -61,8 +61,7 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
    receives events produced by worker B; there is no error, no log, just
    stale boards. The backend image therefore pins `--workers 1` explicitly in
    its entrypoint; do not override it. Multi-worker is only possible after
-   adding a Redis pub/sub relay for the outbox (not implemented — see
-   IMPROVEMENT_PLAN 5.8). Redis is still mandatory even for one worker: it
+   adding a Redis pub/sub relay for the outbox (not implemented). Redis is still mandatory even for one worker: it
    holds refresh-token revocation and rate-limit state.
 9. **Backups**: run `scripts/backup.sh` on a schedule (see
    [Backups & restore](#backups--restore) below); `./deploy.sh --backup`
@@ -81,7 +80,7 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
 ## Compose hardening & supply chain
 
 The compose stack applies a hardening baseline to every service
-(`docker-compose.yml`, IMPROVEMENT_PLAN 5.6):
+(`docker-compose.yml`):
 
 - **Resource limits** (`deploy.resources.limits`, honoured by Docker Compose
   v2+ outside swarm): postgres 1 cpu / 1 G, backend 1 cpu / 1 G, frontend
@@ -245,11 +244,13 @@ drill fails, the backup strategy is not done.
 
 ## Roll-back
 
-Images are immutable tags per build; roll back by redeploying the previous tag.
-Migrations are forward-only; keep a backup (`scripts/backup.sh`, or
-`./deploy.sh --backup` which does it automatically before every deploy)
-before applying releases that alter schema, and restore with
-`scripts/restore.sh` if a release has to be walked back (see
+`deploy.sh` builds the compose images untagged (`:latest` for this compose
+project), so there is no image-tag rollback path: to roll back, check out the
+previous commit and redeploy (`./deploy.sh --build`), or run two compose
+projects side by side if you need instant revert. Keep a backup
+(`scripts/backup.sh`, or `./deploy.sh --backup` which does it automatically
+before every deploy) before applying releases that alter schema, and restore
+with `scripts/restore.sh` if a release has to be walked back (see
 [Backups & restore](#backups--restore)). After a deploy, `./deploy.sh`
 always smoke-checks `/api/health`; add `--smoke` to also run the full
 end-to-end scenario against the deployed stack.

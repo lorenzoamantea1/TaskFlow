@@ -48,6 +48,7 @@ function commentFixture(overrides: Partial<Comment> = {}): Comment {
     author: { id: 7, username: "carol", avatar_url: null },
     content: "Looks good to me",
     created_at: "2026-01-01T00:00:00Z",
+    edited_at: null,
     ...overrides,
   };
 }
@@ -196,6 +197,51 @@ describe("applyWsEvent", () => {
     expect(queryClient.getQueryState(queryKeys.comments(42))).toBeUndefined();
     // The board key is still invalidated (comment counts change there).
     expect(queryClient.getQueryState(queryKeys.projectTasks(3))?.isInvalidated).toBe(true);
+  });
+
+  it("replaces a cached comment in place on comment.updated (Batch 6 §3)", () => {
+    const queryClient = new QueryClient();
+    const commentsKey = queryKeys.comments(42);
+    queryClient.setQueryData(commentsKey, [
+      commentFixture({ id: 1 }),
+      commentFixture({ id: 2 }),
+    ]);
+
+    applyWsEvent(queryClient, {
+      type: "comment.updated",
+      payload: commentFixture({
+        id: 1,
+        task_id: 42,
+        project_id: 3,
+        content: "edited content",
+        edited_at: "2026-01-02T00:00:00Z",
+      }),
+      project_id: 3,
+    } as WsEvent);
+
+    const data = queryClient.getQueryData<Comment[]>(commentsKey);
+    // Same ids, same order — the row itself is replaced, not appended.
+    expect(data?.map((comment) => comment.id)).toEqual([1, 2]);
+    expect(data?.find((comment) => comment.id === 1)?.content).toBe("edited content");
+    expect(data?.find((comment) => comment.id === 1)?.edited_at).toBe(
+      "2026-01-02T00:00:00Z",
+    );
+    // …and the list is marked stale for reconciliation.
+    expect(queryClient.getQueryState(commentsKey)?.isInvalidated).toBe(true);
+  });
+
+  it("appends an unknown comment on comment.updated", () => {
+    const queryClient = new QueryClient();
+    const commentsKey = queryKeys.comments(42);
+    queryClient.setQueryData(commentsKey, [commentFixture({ id: 1 })]);
+
+    applyWsEvent(queryClient, {
+      type: "comment.updated",
+      payload: commentFixture({ id: 2, task_id: 42, project_id: 3 }),
+      project_id: 3,
+    } as WsEvent);
+
+    expect(queryClient.getQueryData<Comment[]>(commentsKey)?.map((c) => c.id)).toEqual([1, 2]);
   });
 
   it("prepends notification.new into cached envelopes and bumps the unread count", () => {

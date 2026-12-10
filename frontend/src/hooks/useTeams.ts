@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
 import { toast } from "@/stores/toast";
-import type { Role, TeamCreateInput } from "@/types/api";
+import type { Role, TeamCreateInput, TeamUpdateInput } from "@/types/api";
 
 export function useTeams(params: { page?: number; page_size?: number } = {}) {
   return useQuery({
@@ -34,13 +34,13 @@ export function useCreateTeam() {
 export function useUpdateTeam(teamId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => api.teams.update(teamId, { name }),
+    mutationFn: (input: TeamUpdateInput) => api.teams.update(teamId, input),
     onSuccess: (team) => {
       queryClient.setQueryData(queryKeys.team(teamId), team);
       queryClient.invalidateQueries({ queryKey: queryKeys.teamsAll });
-      toast.success("Team renamed");
+      toast.success("Team updated");
     },
-    onError: (error: ApiError) => toast.error("Could not rename team", error.message),
+    onError: (error: ApiError) => toast.error("Could not update team", error.message),
   });
 }
 

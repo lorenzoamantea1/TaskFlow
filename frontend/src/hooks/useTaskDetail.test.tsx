@@ -16,6 +16,7 @@ function commentFixture(id: number): Comment {
     author: { id: 7, username: "carol", avatar_url: null },
     content: `Comment ${id}`,
     created_at: "2026-01-01T00:00:00Z",
+    edited_at: null,
   };
 }
 

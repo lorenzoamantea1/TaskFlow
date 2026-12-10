@@ -7,7 +7,7 @@ from typing import Any, cast
 from sqlalchemy import TextClause, case, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Attachment, Comment, Tag, Task, TaskTag, User
+from app.models import Attachment, Comment, Subtask, Tag, Task, TaskTag, User
 from app.repositories._search import (
     LIKE_ESCAPE,
     fts_match,
@@ -299,6 +299,40 @@ async def attach_info_for(db: AsyncSession, tasks: list[Task]) -> tuple[dict[int
         tag_map.setdefault(int(tid), []).append(str(name))
 
     return assignees, comment_counts, attach_counts, tag_map
+
+
+# --- Subtasks (Batch 6) ------------------------------------------------------
+#
+# Checklist items of a single task, ordered by position then id (same float
+# gap style as board columns: new items append at max + POSITION_GAP).
+
+
+async def list_subtasks(db: AsyncSession, task_id: int) -> list[Subtask]:
+    rows = await db.execute(
+        select(Subtask)
+        .where(Subtask.task_id == task_id)
+        .order_by(Subtask.position.asc(), Subtask.id.asc())
+    )
+    return list(rows.scalars().all())
+
+
+async def get_subtask(db: AsyncSession, task_id: int, subtask_id: int) -> Subtask | None:
+    """The subtask only when it belongs to ``task_id`` (404 otherwise)."""
+    return (
+        await db.execute(
+            select(Subtask).where(Subtask.id == subtask_id, Subtask.task_id == task_id)
+        )
+    ).scalar_one_or_none()
+
+
+async def next_subtask_position(db: AsyncSession, task_id: int) -> float:
+    """Position for a new subtask appended to the task: max + gap (1000 if none)."""
+    top = (
+        await db.execute(
+            select(func.max(Subtask.position)).where(Subtask.task_id == task_id)
+        )
+    ).scalar_one()
+    return float(top) + POSITION_GAP if top is not None else POSITION_GAP
 
 
 async def comments_for_task(db: AsyncSession, task_id: int) -> list[tuple[int, int]]:

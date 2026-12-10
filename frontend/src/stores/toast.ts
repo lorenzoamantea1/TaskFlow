@@ -3,11 +3,18 @@ import { create } from "zustand";
 
 export type ToastVariant = "success" | "error" | "info";
 
+/** Optional trailing action rendered as a button inside the toast (Batch 6 §5). */
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface Toast {
   id: string;
   title: string;
   description?: string;
   variant: ToastVariant;
+  action?: ToastAction;
 }
 
 interface ToastState {
@@ -35,10 +42,10 @@ export const useToastStore = create<ToastState>((set, get) => ({
 }));
 
 export const toast = {
-  success: (title: string, description?: string) =>
-    useToastStore.getState().push({ title, description, variant: "success" }),
-  error: (title: string, description?: string) =>
-    useToastStore.getState().push({ title, description, variant: "error" }),
-  info: (title: string, description?: string) =>
-    useToastStore.getState().push({ title, description, variant: "info" }),
+  success: (title: string, description?: string, action?: ToastAction) =>
+    useToastStore.getState().push({ title, description, variant: "success", action }),
+  error: (title: string, description?: string, action?: ToastAction) =>
+    useToastStore.getState().push({ title, description, variant: "error", action }),
+  info: (title: string, description?: string, action?: ToastAction) =>
+    useToastStore.getState().push({ title, description, variant: "info", action }),
 };

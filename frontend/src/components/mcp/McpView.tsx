@@ -1,0 +1,284 @@
+"use client";
+
+import { PageHeader, SectionCard } from "@/components/shell/Blocks";
+import { CodeBlock } from "@/components/mcp/CodeBlock";
+import { API_URL } from "@/services/api";
+
+/** The 22 tools the MCP server exposes, grouped the way docs/MCP.md does.
+ *  Kept as data so the table below and the count in the intro never drift
+ *  from each other. */
+const TOOL_GROUPS: { title: string; tools: { name: string; params?: string; desc: string }[] }[] = [
+  {
+    title: "Orientation",
+    tools: [
+      {
+        name: "taskflow_whoami",
+        desc: "The signed-in account plus team/project/task counts — the recommended first call.",
+      },
+      {
+        name: "get_overview",
+        desc: "Analytics snapshot: throughput and workload counters across everything the account can see.",
+      },
+      {
+        name: "list_activity",
+        desc: "Recent audit-log entries, optionally filtered by project or task.",
+      },
+    ],
+  },
+  {
+    title: "Projects",
+    tools: [
+      { name: "list_projects", params: "query · status · page", desc: "Search and filter projects, paginated." },
+      { name: "get_project", params: "project_id", desc: "One project, members included." },
+      {
+        name: "create_project",
+        params: "name · description · priority · dates · team_id",
+        desc: "Create a project, optionally attaching it to a team.",
+      },
+      {
+        name: "update_project",
+        params: "any field · unlink_team",
+        desc: "Partial update; unlink_team detaches the project from its team.",
+      },
+      { name: "archive_project", params: "project_id · archived", desc: "Archive or unarchive a project." },
+    ],
+  },
+  {
+    title: "Tasks & Kanban",
+    tools: [
+      {
+        name: "list_tasks",
+        params: "project · status · priority · assignee · tag · overdue · sort",
+        desc: "The full task query surface, same filters as the web app.",
+      },
+      { name: "get_task", params: "task_id", desc: "One task with its subtasks." },
+      {
+        name: "create_task",
+        params: "project_id · title · status · priority · due_date · assignee · tags",
+        desc: "Create a task on the board.",
+      },
+      { name: "update_task", params: "any field", desc: "Partial update; sending nothing is rejected." },
+      {
+        name: "move_task",
+        params: "task_id · status · before_task_id · after_task_id",
+        desc: "Move a card between columns — or place it next to another card; the server computes the float position.",
+      },
+      { name: "delete_task", params: "task_id", desc: "Delete a task permanently." },
+      { name: "duplicate_task", params: "task_id", desc: "Copy a task within the same project." },
+    ],
+  },
+  {
+    title: "Comments & subtasks",
+    tools: [
+      { name: "list_comments", params: "task_id", desc: "Comments on a task, oldest first." },
+      { name: "add_comment", params: "task_id · content", desc: "Post a comment; @username mentions notify people." },
+      { name: "list_subtasks", params: "task_id", desc: "Checklist items of a task." },
+      { name: "add_subtask", params: "task_id · title", desc: "Add a checklist item." },
+      { name: "update_subtask", params: "subtask_id · title · done", desc: "Rename or check off a checklist item." },
+    ],
+  },
+  {
+    title: "Teams",
+    tools: [
+      { name: "list_teams", desc: "The teams the account belongs to." },
+      {
+        name: "create_team",
+        params: "name · description · members",
+        desc: "Create a team; members are existing users added by email.",
+      },
+    ],
+  },
+];
+
+const TOTAL_TOOLS = TOOL_GROUPS.reduce((sum, group) => sum + group.tools.length, 0);
+
+const MCP_REPO = "https://github.com/lorenzoamantea1/taskflow-mcp";
+const MCP_BIN = "/path/to/taskflow-mcp/.venv/bin/taskflow-mcp";
+
+const INSTALL_SCRIPT = `git clone ${MCP_REPO}
+cd taskflow-mcp
+uv venv .venv
+VIRTUAL_ENV=.venv uv pip install -e .
+
+export TASKFLOW_URL=${API_URL}
+export TASKFLOW_EMAIL=you@example.com
+export TASKFLOW_PASSWORD='your-password'
+
+.venv/bin/taskflow-mcp   # serves MCP over stdio — a client spawns it`;
+
+const DESKTOP_CONFIG = JSON.stringify(
+  {
+    mcpServers: {
+      taskflow: {
+        command: MCP_BIN,
+        env: {
+          TASKFLOW_URL: API_URL,
+          TASKFLOW_EMAIL: "you@example.com",
+          TASKFLOW_PASSWORD: "your-password",
+        },
+      },
+    },
+  },
+  null,
+  2,
+);
+
+const CLAUDE_CODE_CLI = `claude mcp add taskflow \\
+  -e TASKFLOW_URL=${API_URL} \\
+  -e TASKFLOW_EMAIL=you@example.com \\
+  -e TASKFLOW_PASSWORD='your-password' \\
+  -- ${MCP_BIN}`;
+
+const ENV_VARS: { name: string; mode: string; desc: string }[] = [
+  {
+    name: "TASKFLOW_URL",
+    mode: "optional",
+    desc: `Base URL of the TaskFlow API (default http://localhost:8000). This instance: ${API_URL}`,
+  },
+  {
+    name: "TASKFLOW_EMAIL + TASKFLOW_PASSWORD",
+    mode: "preferred",
+    desc: "The server logs in lazily on the first tool call and re-authenticates automatically when the 30-minute access token expires.",
+  },
+  {
+    name: "TASKFLOW_TOKEN",
+    mode: "alternative",
+    desc: "Bring your own access token instead of credentials.",
+  },
+  {
+    name: "TASKFLOW_REFRESH_TOKEN",
+    mode: "optional",
+    desc: "With TASKFLOW_TOKEN, enables rotating the session on expiry instead of failing.",
+  },
+];
+
+/**
+ * /mcp — setup guide for the TaskFlow MCP server (mcp/ in the repo): what
+ * it is, how to install it, how to point Claude Desktop / Claude Code (or
+ * any MCP client) at *this* instance, and the full tool reference. Static
+ * content — nothing here fetches; the instance URL comes from the same
+ * API_URL the app itself uses.
+ */
+export function McpView() {
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="MCP server"
+        description={`Let AI agents read and change this TaskFlow instance through the Model Context Protocol — ${TOTAL_TOOLS} tools over the same REST API the web app uses.`}
+      />
+
+      <SectionCard
+        title="How it works"
+        description="A small stdio server in its own repository (taskflow-mcp). It never touches the database directly — every tool call is an authenticated REST request, so RBAC, validation, rate limits and the audit log all apply exactly as in the UI."
+      >
+        <div className="flex flex-wrap items-center gap-2 text-ui text-ink-2">
+          <span>This instance&apos;s API:</span>
+          <code className="rounded border border-line bg-surface-2 px-2 py-0.5 font-mono text-caption text-ink-1">
+            {API_URL}
+          </code>
+          <span className="text-caption text-ink-3">
+            — the value to put in TASKFLOW_URL.
+          </span>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="1 · Install & run" description="From a checkout of the TaskFlow repository:">
+        <CodeBlock code={INSTALL_SCRIPT} label="shell" />
+      </SectionCard>
+
+      <SectionCard
+        title="2 · Connect your client"
+        description="The server waits on stdio like every MCP server — you never type into it; your AI client spawns it."
+      >
+        <div className="space-y-4">
+          <CodeBlock code={DESKTOP_CONFIG} label="Claude Desktop — claude_desktop_config.json" />
+          <CodeBlock code={CLAUDE_CODE_CLI} label="Claude Code" />
+        </div>
+      </SectionCard>
+
+      <SectionCard title="3 · Environment variables">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-line">
+                <th scope="col" className="px-2 py-2 text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                  Variable
+                </th>
+                <th scope="col" className="px-2 py-2 text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                  Mode
+                </th>
+                <th scope="col" className="px-2 py-2 text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                  What it does
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {ENV_VARS.map((variable) => (
+                <tr key={variable.name} className="border-b border-line last:border-0">
+                  <td className="px-2 py-2.5 align-top font-mono text-caption text-ink-1">
+                    {variable.name}
+                  </td>
+                  <td className="px-2 py-2.5 align-top text-caption text-ink-3">{variable.mode}</td>
+                  <td className="px-2 py-2.5 align-top text-ui text-ink-2">{variable.desc}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-caption text-ink-3">
+          Email/password wins when both modes are set. Credentials live only in
+          the client process environment — the server never writes them to disk.
+        </p>
+      </SectionCard>
+
+      <SectionCard
+        title={`4 · Tool reference (${TOTAL_TOOLS} tools)`}
+        description="Every tool returns the same JSON shapes as the REST API; errors come back as tool errors carrying the HTTP status and the API's own message."
+      >
+        <div className="space-y-5">
+          {TOOL_GROUPS.map((group) => (
+            <div key={group.title}>
+              <h3 className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-ink-3">
+                {group.title}
+              </h3>
+              <ul className="space-y-1.5">
+                {group.tools.map((tool) => (
+                  <li key={tool.name} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption text-ink-1">
+                      {tool.name}
+                    </code>
+                    {tool.params && (
+                      <span className="font-mono text-micro text-ink-3">({tool.params})</span>
+                    )}
+                    <span className="text-ui text-ink-2">{tool.desc}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Security notes">
+        <ul className="list-disc space-y-1.5 pl-5 text-ui text-ink-2">
+          <li>
+            The agent acts with exactly the permissions of the account it logs
+            in as — give it a viewer-only account to keep it read-only.
+          </li>
+          <li>
+            At most one login per session; re-authentication happens only on a
+            401, well inside the auth rate limit.
+          </li>
+          <li>
+            Connecting never changes data: tools run only when the agent calls
+            them, and every write goes through the same audit log as the UI.
+          </li>
+        </ul>
+        <p className="mt-3 text-caption text-ink-3">
+          Full documentation lives in <code className="font-mono">docs/MCP.md</code> in
+          this repository and in the <code className="font-mono">taskflow-mcp</code> repository.
+        </p>
+      </SectionCard>
+    </div>
+  );
+}

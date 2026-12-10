@@ -1,0 +1,143 @@
+import { useState, type FormEvent } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { InlineError, Skeleton } from "@/components/ui/States";
+import { Icon } from "@/components/ui/Icon";
+import {
+  useCreateSubtask,
+  useDeleteSubtask,
+  useSubtasks,
+  useUpdateSubtask,
+} from "@/hooks/useSubtasks";
+import { ApiError } from "@/services/api";
+import { cn } from "@/utils/cn";
+
+/**
+ * Subtask checklist for the task detail page (Batch 6 §1): checkbox rows with
+ * done/total progress, an inline "Add subtask" input, and per-row delete.
+ * Write controls are hidden for viewers (`canEdit`); the list itself is read
+ * for everyone who can see the task.
+ */
+export function SubtaskSection({
+  taskId,
+  canEdit,
+}: {
+  taskId: number;
+  canEdit: boolean;
+}) {
+  const subtasksQuery = useSubtasks(taskId);
+  const create = useCreateSubtask(taskId);
+  const update = useUpdateSubtask(taskId);
+  const remove = useDeleteSubtask(taskId);
+  const [draft, setDraft] = useState("");
+
+  const subtasks = subtasksQuery.data ?? [];
+  const doneCount = subtasks.filter((subtask) => subtask.done).length;
+
+  const submitDraft = (event?: FormEvent) => {
+    event?.preventDefault();
+    const trimmed = draft.trim();
+    if (!trimmed || create.isPending) return;
+    create.mutate(trimmed, { onSuccess: () => setDraft("") });
+  };
+
+  return (
+    <section>
+      <header className="flex items-center gap-2">
+        <h2 className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+          Subtasks
+        </h2>
+        {subtasksQuery.data !== undefined && subtasks.length > 0 && (
+          <span className="num font-mono text-micro text-ink-3" aria-label={`${doneCount} of ${subtasks.length} subtasks done`}>
+            {doneCount}/{subtasks.length} done
+          </span>
+        )}
+      </header>
+
+      <div className="mt-1">
+        {subtasksQuery.isLoading && (
+          <div className="space-y-2 py-1" aria-label="Loading subtasks">
+            <Skeleton className="h-6 w-2/3" />
+            <Skeleton className="h-6 w-1/2" />
+          </div>
+        )}
+
+        {subtasksQuery.isError && (
+          <InlineError
+            title="Subtasks could not be loaded"
+            message={
+              subtasksQuery.error instanceof ApiError
+                ? subtasksQuery.error.message
+                : undefined
+            }
+            onRetry={() => void subtasksQuery.refetch()}
+            retrying={subtasksQuery.isFetching}
+          />
+        )}
+
+        {subtasksQuery.data !== undefined && subtasks.length === 0 && (
+          <p className="py-1 text-ui text-ink-3">No subtasks yet.</p>
+        )}
+
+        {subtasks.length > 0 && (
+          <ul className="divide-y divide-line">
+            {subtasks.map((subtask) => (
+              <li key={subtask.id} className="flex items-center gap-2.5 py-1.5">
+                <input
+                  type="checkbox"
+                  aria-label={`${subtask.done ? "Mark unfinished" : "Mark done"}: ${subtask.title}`}
+                  checked={subtask.done}
+                  disabled={!canEdit || update.isPending}
+                  onChange={() =>
+                    update.mutate({ subtaskId: subtask.id, done: !subtask.done })
+                  }
+                  className="h-4 w-4 shrink-0 cursor-pointer rounded-sm border-line-strong accent-accent disabled:cursor-not-allowed"
+                />
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-ui",
+                    subtask.done ? "text-ink-3 line-through" : "text-ink-1",
+                  )}
+                >
+                  {subtask.title}
+                </span>
+                {canEdit && (
+                  <button
+                    type="button"
+                    aria-label={`Delete subtask: ${subtask.title}`}
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(subtask.id)}
+                    className="btn btn-ghost h-7 w-7 shrink-0 p-0 text-ink-3 hover:text-danger-text"
+                  >
+                    <Icon icon={Trash2} className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {canEdit && (
+          <form onSubmit={submitDraft} className="mt-2 flex items-center gap-2">
+            <input
+              type="text"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Add subtask…"
+              aria-label="Add subtask"
+              maxLength={200}
+              className="h-8 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-2 px-2.5 text-ui text-ink-1 outline-none transition-colors placeholder:text-ink-3 focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"
+            />
+            <button
+              type="submit"
+              disabled={!draft.trim() || create.isPending}
+              className="btn btn-secondary h-8 px-2.5"
+            >
+              <Icon icon={Plus} className="h-4 w-4" />
+              {create.isPending ? "Adding…" : "Add"}
+            </button>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}

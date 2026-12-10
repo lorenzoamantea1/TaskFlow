@@ -13,7 +13,7 @@ format is pinned in [`API_CONTRACT.md`](API_CONTRACT.md).
 | Backend   | FastAPI · SQLAlchemy 2 (async) · Pydantic 2 · Alembic · PostgreSQL 16 · Redis 7 (optional) |
 | Real-time | WebSocket outbox fan-out per project (`/ws?token=`)          |
 | Infra     | Docker Compose (postgres · redis · backend · frontend)       |
-| Tests     | pytest (55) · vitest (42) · scripted end-to-end scenario (36 checks) |
+| Tests     | pytest (216) · vitest (336) · scripted end-to-end scenario (37 checks) |
 
 ## Quick start (Docker)
 
@@ -41,7 +41,7 @@ recovery without an SMTP server.
 
 ## Local development (no containers for the app)
 
-Prereqs: Python 3.12+, Node 20+, Docker (for Postgres/Redis only).
+Prereqs: Python 3.13+, Node 20+, Docker (for Postgres/Redis only).
 
 ```bash
 docker compose up -d postgres redis          # host ports 5433 / 6380
@@ -104,24 +104,34 @@ backend/            FastAPI app, Alembic migrations, pytest suite
 frontend/           Next.js App Router app, vitest suite
 infrastructure/docker/  backend.Dockerfile · frontend.Dockerfile
 scripts/scenario.py     end-to-end acceptance script
-docs/               API · database · setup · testing · deployment
+docs/               API · database · setup · testing · deployment · MCP
 API_CONTRACT.md     pinned JSON contract (snake_case, ISO-8601 UTC, page envelopes)
 TASKFLOW.md         original product spec
 ```
+
+The MCP server for AI agents lives in its own repository,
+[`taskflow-mcp`](https://github.com/lorenzoamantea1/taskflow-mcp).
 
 ## Key behaviours
 
 - **Auth** — JWT access (30 min) + rotating refresh (7 d) with revocation;
   email verification and password recovery tokens are single-use and hashed at
-  rest.
+  rest. Logging out kills every outstanding session (token-epoch bump, even
+  with a stale refresh token); profiles are editable in-app
+  (`PATCH /api/auth/me`) with verification-email resend.
 - **RBAC** — project/team roles `owner > admin > member > viewer`; enforced
   server-side per route and mirrored in the UI (`src/utils/rbac.ts`). Only the
-  owner can delete a project or team.
+  owner can delete a project or team; members can leave teams themselves.
 - **Kanban** — drag-and-drop with float midpoint ordering (`position`), fully
-  optimistic with rollback on error; moves fan out over WebSockets.
+  optimistic with rollback on error and an undo toast; moves fan out over
+  WebSockets. Tasks can be duplicated (`POST /api/tasks/{id}/duplicate`) and
+  carry checklist **subtasks**.
+- **Archived projects are read-only** — every task/comment/attachment write
+  returns 409 until the project is unarchived (DEVIATIONS #20).
 - **Real-time** — every mutating handler commits through an outbox that
   dispatches typed events (`task.*`, `project.*`, `comment.new`,
-  `notification.new`) only to sockets whose user can see the project.
+  `comment.updated`, `notification.*`) only to sockets whose user can see the
+  project.
 - **Rate limiting** — per-IP/per-user token buckets (10 auth & 120 write
   requests/min), Redis-backed when `REDIS_URL` is set.
 - **Members** — projects and teams add **existing users by email**; an
@@ -129,8 +139,19 @@ TASKFLOW.md         original product spec
   accounts yet (they can register, then be added) — documented in
   [`backend/DEVIATIONS.md`](backend/DEVIATIONS.md) #19.
 - **Audit + activity** — every mutation writes an `activity_logs` row; auth
-  events and rate-limit hits are logged server-side.
+  events and rate-limit hits are logged server-side. A global, filterable
+  activity feed lives at `/activity`.
+- **Navigation & UX** — `Cmd/Ctrl+K` command palette, bell popover with
+  unread badge, server-side notification type filters, deep-linkable search
+  (project/assignee/priority/date/overdue/sort), profile editing, and board
+  filters persisted in the URL.
+- **AI agents** — the stdio MCP server in the separate
+  [`taskflow-mcp`](https://github.com/lorenzoamantea1/taskflow-mcp) repository
+  exposes 22 TaskFlow tools (projects, Kanban moves, comments, subtasks,
+  teams, activity, analytics) to Claude Desktop, Claude Code or any MCP
+  client, with automatic re-authentication — see
+  [`docs/MCP.md`](docs/MCP.md) and the in-app `/mcp` page.
 
-See [`docs/`](docs/) for the API reference, schema, setup, testing and
+See [`docs/`](docs/) for the API reference, schema, setup, testing, MCP and
 deployment guides, and [`backend/DEVIATIONS.md`](backend/DEVIATIONS.md) for
 documented deviations from the contract.

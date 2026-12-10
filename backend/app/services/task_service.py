@@ -1,4 +1,5 @@
-"""Task CRUD, Kanban move, assignment, notifications and WS events."""
+"""Task CRUD, Kanban move, assignment, duplication, subtasks, notifications
+and WS events."""
 from __future__ import annotations
 
 import math
@@ -8,9 +9,10 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import utcnow
-from app.models import Project, Task, User
+from app.models import Project, Subtask, Task, User
 from app.repositories import activity_repo, project_repo, tag_repo, task_repo
 from app.schemas.builders import task_out
+from app.schemas.subtask import SubtaskOut
 from app.services import notification_service
 from app.services.outbox import enqueue
 from app.services.permissions import get_project_role, has_role, require_project_role
@@ -29,6 +31,22 @@ async def task_access(db: AsyncSession, task: Task, user: User, minimum: str = "
         raise HTTPException(status_code=404, detail="Task not found")
     await require_project_role(db, project, user.id, minimum)
     return project
+
+
+#: Batch 6: archived projects are read-only in the tasks domain (DEVIATIONS.md
+#: item 6 keeps history reachable; only writes are blocked). The other agent's
+#: domains (comments/attachments) enforce the same rule on their side.
+ARCHIVED_DETAIL = "This project is archived — unarchive it to make changes."
+
+
+def _require_project_active(project: Project) -> None:
+    """409 for every task-domain write when the project is archived.
+
+    Called after the RBAC check (a non-member must not learn the project is
+    archived) and always where the project row is already loaded.
+    """
+    if project.status == "archived":
+        raise HTTPException(status_code=409, detail=ARCHIVED_DETAIL)
 
 
 async def build_task_out(db: AsyncSession, task: Task) -> dict[str, Any]:
@@ -94,6 +112,7 @@ async def create_task(db: AsyncSession, user: User, data: dict[str, Any]) -> dic
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
     await require_project_role(db, project, user.id, "member")
+    _require_project_active(project)
 
     status = data.get("status") or "todo"
     assignee_id = data.get("assigned_user_id")
@@ -139,6 +158,7 @@ async def update_task(
     db: AsyncSession, task: Task, user: User, data: dict[str, Any], changed: set[str]
 ) -> dict[str, Any]:
     project = await task_access(db, task, user, "member")
+    _require_project_active(project)
 
     status_changed = False
     old_status = task.status
@@ -191,6 +211,7 @@ async def update_task(
 
 async def delete_task(db: AsyncSession, task: Task, user: User) -> None:
     project = await task_access(db, task, user, "member")
+    _require_project_active(project)
     if not has_role(await get_project_role(db, project, user.id), "admin"):
         if task.created_by_id != user.id and task.assigned_user_id != user.id:
             raise HTTPException(
@@ -208,6 +229,7 @@ async def delete_task(db: AsyncSession, task: Task, user: User) -> None:
 
 async def set_status(db: AsyncSession, task: Task, user: User, status: str) -> dict[str, Any]:
     project = await task_access(db, task, user, "member")
+    _require_project_active(project)
     old_status = task.status
     changed = _apply_status(task, status)
     await db.flush()
@@ -224,6 +246,7 @@ async def set_status(db: AsyncSession, task: Task, user: User, status: str) -> d
 
 async def assign(db: AsyncSession, task: Task, user: User, user_id: int | None) -> dict[str, Any]:
     project = await task_access(db, task, user, "member")
+    _require_project_active(project)
     if user_id is not None:
         await _validate_assignee(db, project, user_id)
     if user_id != task.assigned_user_id:
@@ -248,6 +271,7 @@ async def move(db: AsyncSession, task: Task, user: User, status: str, position: 
     if not math.isfinite(position):
         raise HTTPException(status_code=422, detail="position must be a finite number")
     project = await task_access(db, task, user, "member")
+    _require_project_active(project)
     old_status = task.status
     changed = _apply_status(task, status)
     # IMPROVEMENT_PLAN 4.4: the client float is a *hint* for slot selection
@@ -284,3 +308,127 @@ async def list_project_tasks(db: AsyncSession, project: Project, user: User) -> 
         )
         for t in tasks
     ]
+
+
+async def duplicate_task(db: AsyncSession, task: Task, user: User) -> dict[str, Any]:
+    """Create a copy of a task in the same project/column (Batch 6).
+
+    Copies title (+" (copy)"), description, priority, due_date, tags, status
+    and the assignee — but only while the assignee is still a project member.
+    Comments, attachments and subtasks are deliberately NOT copied. The new
+    row appends to the same column under the column's advisory lock (same
+    machinery as create_task) and is audited as ``task.created`` with
+    ``duplicated_from`` metadata.
+    """
+    project = await task_access(db, task, user, "member")
+    _require_project_active(project)
+
+    suffix = " (copy)"
+    # Truncate the base so title + suffix still fits the 255-char column.
+    title = task.title[: 255 - len(suffix)] + suffix
+
+    assignee_id = task.assigned_user_id
+    if assignee_id is not None and await get_project_role(db, project, assignee_id) is None:
+        assignee_id = None  # assignee left the project since the original
+
+    # Same position machinery as create_task: lock the (project, status)
+    # column and append after its current max.
+    await task_repo.lock_task_column(db, project.id, task.status)
+    position = await task_repo.next_column_position(db, project.id, task.status)
+    new_task = Task(
+        project_id=task.project_id,
+        title=title,
+        description=task.description,
+        status=task.status,
+        priority=task.priority,
+        due_date=task.due_date,
+        assigned_user_id=assignee_id,
+        created_by_id=user.id,
+        position=position,
+    )
+    if task.status == "completed":
+        new_task.completed_at = utcnow().replace(microsecond=0)
+    db.add(new_task)
+    await db.flush()
+
+    if tag_names := await tag_repo.tags_for_task(db, task.id):
+        tags = await tag_repo.get_or_create_tags(db, tag_names)
+        await tag_repo.set_task_tags(db, new_task.id, tags)
+
+    await activity_repo.log(
+        db, user.id, project.id, new_task.id, "task.created",
+        {"title": new_task.title, "status": new_task.status, "duplicated_from": task.id},
+    )
+    payload = await build_task_out(db, new_task)
+    _emit_task_event(db, "task.created", payload)
+    return payload
+
+
+# --- Subtasks (Batch 6) -------------------------------------------------------
+#
+# Checklist items of one task. RBAC follows the task ladder: project read
+# access (viewer) to list, member+ for every mutation. No WS events: the
+# task detail view refetches its checklist. All writes obey the archived
+# project rule (409).
+
+
+def _subtask_out(subtask: Subtask) -> SubtaskOut:
+    return SubtaskOut(
+        id=subtask.id,
+        task_id=subtask.task_id,
+        title=subtask.title,
+        done=subtask.done,
+        position=float(subtask.position),
+        created_at=subtask.created_at,
+    )
+
+
+async def _subtask_task_for_write(
+    db: AsyncSession, task_id: int, user: User
+) -> Task:
+    """Load the task, enforce member+ RBAC and the archived rule."""
+    task = await get_task_or_404(db, task_id)
+    project = await task_access(db, task, user, "member")
+    _require_project_active(project)
+    return task
+
+
+async def list_subtasks(db: AsyncSession, task_id: int, user: User) -> list[SubtaskOut]:
+    task = await get_task_or_404(db, task_id)
+    await task_access(db, task, user, "viewer")
+    subtasks = await task_repo.list_subtasks(db, task.id)
+    return [_subtask_out(s) for s in subtasks]
+
+
+async def create_subtask(
+    db: AsyncSession, task_id: int, user: User, data: dict[str, Any]
+) -> SubtaskOut:
+    task = await _subtask_task_for_write(db, task_id, user)
+    position = await task_repo.next_subtask_position(db, task.id)
+    subtask = Subtask(task_id=task.id, title=data["title"], position=position)
+    db.add(subtask)
+    await db.flush()
+    return _subtask_out(subtask)
+
+
+async def update_subtask(
+    db: AsyncSession, task_id: int, subtask_id: int, user: User, data: dict[str, Any]
+) -> SubtaskOut:
+    await _subtask_task_for_write(db, task_id, user)
+    subtask = await task_repo.get_subtask(db, task_id, subtask_id)
+    if subtask is None:
+        raise HTTPException(status_code=404, detail="Subtask not found")
+    for field in ("title", "done"):
+        if field in data:
+            setattr(subtask, field, data[field])
+    await db.flush()
+    return _subtask_out(subtask)
+
+
+async def delete_subtask(db: AsyncSession, task_id: int, subtask_id: int, user: User) -> None:
+    await _subtask_task_for_write(db, task_id, user)
+    subtask = await task_repo.get_subtask(db, task_id, subtask_id)
+    if subtask is None:
+        raise HTTPException(status_code=404, detail="Subtask not found")
+    await db.delete(subtask)
+    await db.flush()

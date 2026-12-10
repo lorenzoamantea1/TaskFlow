@@ -9,6 +9,7 @@
  *   instead of leaving queries pending forever.
  */
 import type {
+  ActivityListFilters,
   ActivityLog,
   AnalyticsOverview,
   AnalyticsProjectsResponse,
@@ -22,11 +23,15 @@ import type {
   NotificationListFilters,
   NotificationList,
   Paginated,
+  ProfileUpdateInput,
   Project,
   ProjectCreateInput,
   ProjectListFilters,
   ProjectUpdateInput,
   Role,
+  Subtask,
+  SubtaskCreateInput,
+  SubtaskUpdateInput,
   Tag,
   Task,
   TaskCreateInput,
@@ -36,6 +41,7 @@ import type {
   TaskUpdateInput,
   Team,
   TeamCreateInput,
+  TeamUpdateInput,
   TokenPair,
   User,
 } from "@/types/api";
@@ -360,6 +366,14 @@ export const api = {
       ),
 
     me: () => request<User>("/api/auth/me"),
+
+    /** Batch 6: edit own profile (username / avatar URL). 409 on username clash. */
+    updateProfile: (input: ProfileUpdateInput) =>
+      request<User>("/api/auth/me", { method: "PATCH", body: input }),
+
+    /** Batch 6: re-send the verification email. Always 200 (no enumeration). */
+    resendVerification: () =>
+      request<{ ok: boolean }>("/api/auth/resend-verification", { method: "POST" }),
   },
 
   projects: {
@@ -434,6 +448,30 @@ export const api = {
 
     move: (id: number | string, input: TaskMoveInput) =>
       request<Task>(`/api/tasks/${id}/move`, { method: "PATCH", body: input }),
+
+    /** Batch 6: copy a task (title + " (copy)", same column tail). */
+    duplicate: (id: number | string) =>
+      request<Task>(`/api/tasks/${id}/duplicate`, { method: "POST" }),
+
+    /** Batch 6: per-task checklist items. */
+    subtasks: {
+      list: (taskId: number | string) =>
+        request<{ items: Subtask[] }>(`/api/tasks/${taskId}/subtasks`),
+
+      create: (taskId: number | string, input: SubtaskCreateInput) =>
+        request<Subtask>(`/api/tasks/${taskId}/subtasks`, { method: "POST", body: input }),
+
+      update: (taskId: number | string, subtaskId: number | string, input: SubtaskUpdateInput) =>
+        request<Subtask>(`/api/tasks/${taskId}/subtasks/${subtaskId}`, {
+          method: "PATCH",
+          body: input,
+        }),
+
+      remove: (taskId: number | string, subtaskId: number | string) =>
+        request<{ ok: boolean }>(`/api/tasks/${taskId}/subtasks/${subtaskId}`, {
+          method: "DELETE",
+        }),
+    },
   },
 
   teams: {
@@ -445,7 +483,7 @@ export const api = {
 
     get: (id: number | string) => request<Team>(`/api/teams/${id}`),
 
-    update: (id: number | string, input: { name: string }) =>
+    update: (id: number | string, input: TeamUpdateInput) =>
       request<Team>(`/api/teams/${id}`, { method: "PUT", body: input }),
 
     remove: (id: number | string) =>
@@ -476,8 +514,18 @@ export const api = {
         body: { content },
       }),
 
+    /** Batch 6: edit own comment (or any comment as project admin+). */
+    update: (id: number | string, content: string) =>
+      request<Comment>(`/api/comments/${id}`, { method: "PUT", body: { content } }),
+
     remove: (id: number | string) =>
       request<{ ok: boolean }>(`/api/comments/${id}`, { method: "DELETE" }),
+  },
+
+  /** Global activity feed (contract §Activity). */
+  activity: {
+    list: (filters: ActivityListFilters = {}) =>
+      request<{ items: ActivityLog[] }>(`/api/activity${qs({ ...filters })}`),
   },
 
   notifications: {

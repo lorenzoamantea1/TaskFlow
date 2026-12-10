@@ -222,13 +222,16 @@ async def test_overdue_notification_generated_then_stays_deleted(client: AsyncCl
 async def test_deadline_scan_skips_archived_projects(client: AsyncClient):
     alice = await register_user(client, "scan2-alice@test.dev", username="scan2alice")
     project = await make_project(client, alice["headers"], "Frozen")
-    await client.post(
-        f"/api/projects/{project['id']}/archive", json={"archived": True}, headers=alice["headers"]
-    )
     yesterday = (utcnow() - timedelta(days=2)).date().isoformat()
+    # Created while the project is still active: Batch 6 blocks task writes
+    # into archived projects (409), but the scan must skip tasks whose
+    # project is archived at scan time regardless of creation time.
     await make_task(
         client, alice["headers"], project["id"],
         title="Old task", due_date=yesterday, assigned_user_id=alice["user"]["id"],
+    )
+    await client.post(
+        f"/api/projects/{project['id']}/archive", json={"archived": True}, headers=alice["headers"]
     )
 
     items = (await client.get("/api/notifications", headers=alice["headers"])).json()["items"]

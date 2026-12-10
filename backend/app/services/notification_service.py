@@ -53,9 +53,19 @@ async def create(
 
 
 async def list_notifications(
-    db: AsyncSession, user_id: int, unread_only: bool, page: int, page_size: int
+    db: AsyncSession,
+    user_id: int,
+    unread_only: bool,
+    page: int,
+    page_size: int,
+    types: list[str] | None = None,
 ) -> tuple[list[Notification], int, int]:
     cond = [Notification.user_id == user_id, Notification.is_dismissed.is_(False)]
+    if types:
+        # Optional server-side type filter (csv query param, validated at
+        # the API layer against the NotificationType enum); served by
+        # ix_notifications_user_type.
+        cond.append(Notification.type.in_(types))
     if unread_only:
         cond.append(Notification.is_read.is_(False))
     total = (

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# TaskFlow backup (IMPROVEMENT_PLAN 3.6).
+# TaskFlow backup.
 #
 # Takes two artifacts into a configurable directory:
 #   1. a PostgreSQL dump of the compose `postgres` service (pg_dump -Fc),

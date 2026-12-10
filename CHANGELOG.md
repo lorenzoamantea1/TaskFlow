@@ -266,6 +266,131 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   the stale `hero.position + 100` expectation now asserts the recomputed
   empty-column position plus a column-ordering check. **Scenario: 37/37.**
 
+### Added (Batch 6 — product features & UX expansion)
+
+- **Subtasks (per-task checklists)**: `subtasks` table (migration
+  `d6f8a1c37e92`) + `GET/POST /api/tasks/{id}/subtasks`,
+  `PATCH/DELETE /api/tasks/{id}/subtasks/{sid}` (viewer reads, members write);
+  `SubtaskSection` UI with `{done}/{total}` progress, Enter-to-add, toggle and
+  delete. REST-only — no WS events (DEVIATIONS #22).
+- **Task duplication**: `POST /api/tasks/{id}/duplicate` (201) copies
+  title (+" (copy)"), description, priority, due date, tags and status; the
+  assignee is kept only if still a project member; the copy lands at the end
+  of the same column under the existing advisory-lock machinery. Menu items on
+  the task detail page and the board kebab.
+- **Comment editing**: `PUT /api/comments/{id}` (author or project admin+),
+  `comments.edited_at` (same migration), mention re-parse with re-notification
+  (editor excluded), `comment.updated` activity row + WS event; inline editor
+  in the UI with an "· edited" marker.
+- **Global tag listing**: `GET /api/tags` (optional `?project_id=`), scoped to
+  projects the caller can access, deduped by name.
+- **Profile editing**: `PATCH /api/auth/me` (username/avatar_url; 409 on
+  username clash, 422 on empty) + `POST /api/auth/resend-verification`
+  (always-200, no enumeration); editable profile form with validation, avatar
+  preview/removal and a resend button for unverified accounts.
+- **Command palette** (`Cmd/Ctrl+K`): nav + active projects (from cache) +
+  "Mark all notifications read", fuzzy matching, full keyboard support and ARIA
+  listbox semantics.
+- **Notifications bell popover**: unread badge (99+ cap), latest five,
+  row-click marks-read-then-navigates, "Mark all read", "View all".
+- **Global activity page** (`/activity`): human-readable sentences with actor,
+  metadata, relative timestamps and project/task links; project filter;
+  "Load more". Sidebar entry added.
+- **Search filter matrix**: project (page_size bug fixed), assignee (incl.
+  "Unassigned", derived from project members), priority chips, due-date range,
+  overdue toggle, sort/order, URL deep-links from the dashboard, "Clear
+  filters"; dishonest page-local status counts removed.
+- **Server-side notification type filters**: `GET /api/notifications?type=` csv
+  (unknown/empty → 422) with matching chips on the notifications page; the
+  dead client-side "notification display filters" in Settings were removed
+  (settings store persisted-version bumped to 2).
+- **Activity `task_id` filter**: `GET /api/activity?task_id=` (404 on
+  missing/inaccessible) + `ix_activity_task` index.
+- **+58 backend tests** (209 total) and **+65 frontend tests** (329 total):
+  subtasks, duplicate, archived read-only writes, comment editing, auth
+  profile, logout epoch, notification type filter, activity task filter,
+  subtask/mention/edit/duplicate UI, command palette, popover, activity view,
+  search filters, profile editing, team leave, team-card meta.
+
+### Changed (Batch 6)
+
+- **Archived projects are read-only** (product decision, DEVIATIONS #20):
+  every task/comment/attachment write returns 409 ("This project is archived —
+  unarchive it to make changes.") after the RBAC check; unarchiving restores
+  writes. Two existing test fixtures reordered to create tasks before
+  archiving (behaviour under test unchanged).
+- **Logout always bumps the token epoch** (DEVIATIONS #21): previously a
+  garbage/stale/revoked refresh token returned early and left access tokens
+  alive up to their 30-minute TTL.
+- **Tag upsert race fixed**: `get_or_create_tags` inserts via dialect-aware
+  `ON CONFLICT DO NOTHING` and re-selects, so concurrent creators adopt each
+  other's rows instead of surfacing a generic 409.
+- **WS auth hardening**: a non-integer `sub` claim is a clean 4401 close
+  instead of an unhandled `int()` crash.
+- **Analytics `recent_activity` team scoping** now mirrors `GET /api/activity`
+  (team rows + project-less viewer rows appear).
+- **Team cards filled out**: your role badge (owner/admin/member), per-team
+  project count (from the shared projects query — hidden until loaded, never
+  a fake 0), member count and created date in a meta footer; the kebab reveal
+  moved from React hover state to pure CSS (`group-hover`), matching
+  ProjectCard.
+- **Board filters persist in the URL** (q/priority/assignee/tag/overdue,
+  canonical order, `router.replace`); the board page gained the `<Suspense>`
+  wrapper `useSearchParams` requires in prerendered routes.
+- **Move toast has Undo** (replays the pre-move status/position); toasts grew
+  an optional action button with extended lifetime.
+- **Backend image bumped to Python 3.13** (was 3.12-slim) — matches the CI
+  gate, the mypy target and the dev venv.
+- **CI**: concurrency group with cancel-in-progress; the migration-drift job
+  now installs Python + backend deps before `check_migrations.sh` (it was
+  broken — no alembic on PATH); `timeout-minutes` on every job.
+- **Docs**: `API_CONTRACT.md` + `docs/API.md` document every Batch 6 endpoint,
+  the archived-read-only rule and `comment.updated`; `docs/DATABASE.md` covers
+  the new table/columns/indexes and migration chain; `docs/TESTING.md` §3.1/§4
+  de-referenced the deleted planning docs, dropped the obsolete "CI job steps"
+  paste block and corrected the job count (six); `docs/DEPLOYMENT.md` roll-back
+  section now matches reality (untagged `:latest` builds); test counts
+  refreshed everywhere (209/329).
+
+### Fixed (Batch 6)
+
+- **Search project labels**: `useProjects()` defaulted to `page_size: 20`, so
+  users with more projects saw raw "Project {id}" fallback labels in the
+  project filter — now fetched with a large page and resolved correctly.
+- **Logout with an invalid refresh token** no longer leaves the access token
+  usable (see Changed).
+- **Mobile search** now closes on route change (was sticky).
+
+### Added (team description)
+
+- **Team descriptions**: `teams.description` (nullable, same shape as
+  `projects.description`) — settable at creation, editable from the team
+  settings form (partial `PUT`; only provided fields are applied,
+  `description: null` clears it, empty body is a 422), shown on team cards
+  (two-line clamp) and in every team response. Migration `e7b3c9a24d15`.
+  +7 backend tests (216 total), +2 frontend tests (331 total).
+
+### Added (MCP server)
+
+- **MCP server for AI agents**, published as its own repository
+  ([`taskflow-mcp`](https://github.com/lorenzoamantea1/taskflow-mcp)): 22
+  stdio tools over the REST API (projects, tasks, Kanban `move_task` with
+  float-position midpoint math, comments, subtasks, teams, activity,
+  analytics), lazy login with automatic re-auth on 401, credentials via
+  `TASKFLOW_*` env vars only, API errors surfaced as tool errors with their
+  HTTP status. Its own venv + packaging (`taskflow-mcp` console script) and
+  20 unit tests against a mocked API. Verified with a live stdio session
+  (real subprocess + official MCP client) against the running stack: create →
+  move → comment → activity round-trip. Integration guide:
+  [`docs/MCP.md`](docs/MCP.md).
+- **`/mcp` page** in the web app (sidebar → "MCP"): the setup guide in-app —
+  what the server is, install/run commands, Claude Desktop + Claude Code
+  configs and env-var table pre-filled with *this* instance's API URL, the
+  full 22-tool reference grouped by area, and security notes. Copy buttons on
+  every snippet (toast-confirmed, error toast when the browser blocks the
+  clipboard). +5 frontend tests (336 total); verified in a real browser
+  (login → nav link → render → clipboard round-trip).
+
 ## [0.4.0] — 2026-12-09
 
 UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).

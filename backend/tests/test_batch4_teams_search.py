@@ -89,7 +89,7 @@ async def test_build_team_outs_matches_single_team_shape(seeded_teams_engine):
         batched = await team_service.build_team_outs(session, teams)
         singles = [await team_service.build_team_out(session, t) for t in teams]
     assert batched == singles
-    expected_keys = {"id", "name", "owner_id", "created_at", "members"}
+    expected_keys = {"id", "name", "description", "owner_id", "created_at", "members"}
     member_keys = {"user_id", "username", "email", "avatar_url", "role", "joined_at"}
     for out in batched:
         assert set(out) == expected_keys

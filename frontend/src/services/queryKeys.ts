@@ -15,6 +15,8 @@ export const queryKeys = {
   task: (taskId: number | string) => ["task", Number(taskId)] as const,
 
   comments: (taskId: number | string) => ["comments", Number(taskId)] as const,
+  /** Batch 6: per-task checklist items. */
+  subtasks: (taskId: number | string) => ["subtasks", Number(taskId)] as const,
   attachments: (taskId: number | string) =>
     ["attachments", Number(taskId)] as const,
   tags: (projectId: number | string) => ["tags", Number(projectId)] as const,
@@ -30,6 +32,8 @@ export const queryKeys = {
 
   projectActivity: (projectId: number | string) =>
     ["activity", "project", Number(projectId)] as const,
+  /** Batch 6: global activity feed (GET /api/activity). */
+  activityGlobal: (filters: object = {}) => ["activity", "global", filters] as const,
 
   analytics: (name: "overview" | "tasks" | "projects" | "team") =>
     ["analytics", name] as const,

@@ -1,11 +1,15 @@
 # Database schema
 
-PostgreSQL 16, managed with Alembic (two migrations in
+PostgreSQL 16, managed with Alembic (migration chain in
 `backend/migrations/versions/`: `c94e0ede329f_initial_schema.py` creates the
-base schema; `f72c43aa66c9_audit_team_id_notification_dismissal_.py` adds
-`activity_logs.team_id`, `notifications.is_dismissed` and `users.token_epoch`).
-Models live in `backend/app/models/`; the async engine uses `psycopg` +
-`greenlet`.
+base schema; `f72c43aa66c9` adds `activity_logs.team_id`,
+`notifications.is_dismissed` and `users.token_epoch`; `3d8b2f9a1c64` →
+`b1d5e8f30a92` shape the notification scan-dedup indexes; `a7c4e1f9d2b8`
+normalizes usernames + adds notification indexes; `a7c2e9f41b83` adds the
+task search vector; `d6f8a1c37e92` (Batch 6) adds the `subtasks` table,
+`comments.edited_at` and the `activity_logs(task_id)` /
+`attachments(uploaded_by)` indexes). Models live in `backend/app/models/`;
+the async engine uses `psycopg` + `greenlet`.
 
 ## Tables
 
@@ -15,14 +19,15 @@ Models live in `backend/app/models/`; the async engine uses `psycopg` +
 | `tokens` | hashed single-use tokens for email verification & password reset only (type, `used_at`, `expires_at`); refresh tokens are stateless JWTs revoked via Redis/memory, not stored here |
 | `projects` | id, name, description, owner_id → users, status (`active`/`archived`), priority, start_date, deadline, team_id → teams (nullable), timestamps |
 | `project_members` | project_id + user_id (unique pair), role ∈ owner/admin/member/viewer |
-| `teams` | id, name, owner_id |
+| `teams` | id, name, description (nullable), owner_id |
 | `team_members` | team_id + user_id (unique pair), role ladder as above |
 | `tasks` | id, project_id, title, description, status ∈ backlog/todo/in_progress/in_review/completed, priority, due_date, assigned_user_id, created_by_id, **position float** (Kanban order; server-recomputed under a per-column advisory lock, migration chain note in DEVIATIONS #18), `search_vector` (PostgreSQL-only generated tsvector + GIN index, migration `a7c2e9f41b83`; deliberately unmapped on the model — raw SQL fragments in `repositories/_search.py`), completed_at, timestamps |
 | `tags` | id, name (unique) |
 | `task_tags` | task_id + tag_id join |
-| `comments` | id, task_id, user_id, content (plain text + Markdown-ish; `@username` mention parsing IS implemented — comment create extracts mentions and fans out `mention` notifications to project members, case-insensitive) |
+| `comments` | id, task_id, user_id, content (plain text + Markdown-ish; `@username` mention parsing IS implemented — comment create extracts mentions and fans out `mention` notifications to project members, case-insensitive), **`edited_at`** (NULL until edited; Batch 6) |
 | `notifications` | id, user_id, type, title, message, link, is_read, is_dismissed (soft-delete for regenerated deadline/overdue rows), created_at |
 | `attachments` | id, task_id, uploaded_by, filename, file_path, file_size, mime_type |
+| `subtasks` | id, task_id → tasks (CASCADE), title, done (bool), position (float, checklist order), created_at — Batch 6 per-task checklists |
 | `activity_logs` | id, user_id, project_id (nullable on purpose for delete audit), team_id (no FK — audit rows survive team deletion), task_id, action, metadata (JSON; mapped as `extra` on the model), created_at |
 
 ## Indexes (migrated)
@@ -41,11 +46,13 @@ Models live in `backend/app/models/`; the async engine uses `psycopg` +
   (status_change, assignment, comment, mention, invitation) may repeat
   (migrations `3d8b2f9a1c64` → `b1d5e8f30a92`)
 - `comments(task_id)`, `activity_logs(project_id, created_at)`,
-  `activity_logs(team_id)`, `activity_logs(user_id)` — feed & audit queries
+  `activity_logs(team_id)`, `activity_logs(task_id)` (Batch 6 — per-task
+  history), `activity_logs(user_id)`, `attachments(uploaded_by)` (Batch 6 —
+  upload quota scans) — feed & audit queries
 - `tokens(token_hash, type)`, `tokens(user_id)` — token lookups
 - plus FK-support indexes on the join/child tables (`project_members`,
-  `team_members`, `attachments`, `task_tags`, `projects(owner_id, status,
-  team_id)`, `teams(owner_id)`)
+  `team_members`, `attachments`, `task_tags`, `subtasks(task_id)`,
+  `projects(owner_id, status, team_id)`, `teams(owner_id)`)
 
 ## Design notes
 

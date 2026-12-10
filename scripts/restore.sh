@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# TaskFlow restore (IMPROVEMENT_PLAN 3.6) — companion to scripts/backup.sh.
+# TaskFlow restore — companion to scripts/backup.sh.
 #
 # Restores a PostgreSQL dump (pg_dump -Fc, made by backup.sh) into the
 # compose `postgres` service and optionally extracts an uploads tar back

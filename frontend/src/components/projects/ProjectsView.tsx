@@ -75,14 +75,20 @@ export function ProjectsView() {
   });
 
   const queryClient = useQueryClient();
+  // Per-card busy tracking (Batch 6 §7): `archive.isPending` is global and
+  // spun every card's kebab while one mutation was in flight; only the
+  // pending project's card should show the busy state.
+  const [archiveBusyId, setArchiveBusyId] = useState<number | null>(null);
   const archive = useMutation({
     mutationFn: ({ id, archived }: { id: number; archived: boolean }) =>
       api.projects.archive(id, archived),
+    onMutate: ({ id }) => setArchiveBusyId(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.projectsAll });
       toast.success("Project updated");
     },
     onError: (error: ApiError) => toast.error("Could not update project", error.message),
+    onSettled: () => setArchiveBusyId(null),
   });
   const deleteProject = useMutation({
     mutationFn: (id: number) => api.projects.remove(id),
@@ -241,7 +247,7 @@ export function ProjectsView() {
               project,
               canManage: canEditProject(role),
               canDelete: canDeleteProject(role),
-              busy: archive.isPending,
+              busy: archiveBusyId === project.id,
               onArchive: (archived: boolean) =>
                 archive.mutate({ id: project.id, archived }),
               onDelete: () => setPendingDelete(project),

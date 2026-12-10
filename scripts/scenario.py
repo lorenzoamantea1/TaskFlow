@@ -141,7 +141,7 @@ def main() -> int:
     hero, nav = by_title["Design landing hero"], by_title["Fix mobile nav overlap"]
 
     print("\n== 4. Kanban moves via PATCH /tasks/{id}/move ==")
-    # IMPROVEMENT_PLAN 4.4 (commit a29f751) / DEVIATIONS #18: since batch 4.4
+    # DEVIATIONS #18 (commit a29f751): the
     # the server treats the client `position` float as a slot HINT only and
     # recomputes the persisted position from the destination column's real
     # neighbours (POSITION_GAP = 1000.0; empty column -> POSITION_GAP; see
