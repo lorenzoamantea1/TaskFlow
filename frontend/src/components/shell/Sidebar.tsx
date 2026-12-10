@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Bell,
-  KanbanSquare,
   LayoutDashboard,
   Settings,
   Users,
@@ -16,11 +15,11 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { BrandMark } from "@/components/ui/BrandMark";
 import { Icon } from "@/components/ui/Icon";
 import { useUnreadNotificationCount } from "@/hooks/useNotifications";
 import { useAuthStore } from "@/stores/auth";
 import { cn } from "@/utils/cn";
-import { APP_NAME } from "@/utils/cn";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; group: "workspace" | "you" };
 
@@ -119,20 +118,7 @@ export function Sidebar({
         )}
       >
         <div className="flex h-14 shrink-0 items-center justify-between px-4">
-          <Link
-            href="/dashboard"
-            className="flex items-center gap-2 text-ui font-semibold text-ink-1"
-          >
-            {/* Brand mark: slightly oversized + a touch heavier than the
-                app-wide 1.75 stroke, no backing box (user-tuned: "less
-                chunky" than the 24px/2.5 first pass). */}
-            <Icon
-              icon={KanbanSquare}
-              className="h-5 w-5 text-ink-1"
-              strokeWidth={2}
-            />
-            {APP_NAME}
-          </Link>
+          <BrandMark href="/dashboard" />
           <button
             type="button"
             onClick={onClose}

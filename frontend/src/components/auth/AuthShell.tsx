@@ -1,9 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { KanbanSquare } from "lucide-react";
 import { MockBoard } from "@/components/marketing/MockBoard";
-import { Icon } from "@/components/ui/Icon";
-import { APP_NAME } from "@/utils/cn";
+import { BrandMark } from "@/components/ui/BrandMark";
 
 /**
  * Auth suite shell (plan §4.2): from ≥900px a split composition — a quiet
@@ -23,15 +20,7 @@ export function AuthShell({
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="px-4 py-5 sm:px-6">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 font-semibold text-ink-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <span className="grid h-7 w-7 place-items-center rounded-md bg-ink-1 text-canvas">
-            <Icon icon={KanbanSquare} className="h-4 w-4" />
-          </span>
-          {APP_NAME}
-        </Link>
+        <BrandMark />
       </header>
 
       <main className="flex flex-1 flex-col min-[900px]:flex-row">

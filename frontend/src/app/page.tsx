@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { LandingCta } from "@/components/marketing/LandingCta";
 import { MockBoard } from "@/components/marketing/MockBoard";
+import { BrandMark } from "@/components/ui/BrandMark";
 import { Icon } from "@/components/ui/Icon";
 import { APP_NAME } from "@/utils/cn";
 
@@ -52,15 +53,7 @@ export default function LandingPage() {
       {/* 56px marketing topbar (plan §4.1). */}
       <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link
-            href="/"
-            className="flex items-center gap-2 font-semibold text-ink-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <span className="grid h-7 w-7 place-items-center rounded-md bg-ink-1 text-canvas">
-              <Icon icon={KanbanSquare} className="h-4 w-4" />
-            </span>
-            {APP_NAME}
-          </Link>
+          <BrandMark />
           <nav className="flex items-center gap-2">
             <Link href="/login" className="btn btn-ghost">
               Sign in
