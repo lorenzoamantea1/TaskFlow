@@ -396,19 +396,19 @@ export function McpView() {
                   </tr>
                   {group.tools.map((tool) => (
                     <tr key={tool.name}>
-                      <th scope="row" className="py-1.5 pr-3 font-normal align-top">
+                      <th scope="row" className="py-1 pr-3 font-normal align-top">
                         <code className="whitespace-nowrap rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption text-ink-1">
                           {tool.name}
                         </code>
                       </th>
-                      <td className="py-1.5 pr-4 align-top">
+                      <td className="py-1 pr-4 align-top">
                         {tool.params && (
                           <span className="block max-w-64 font-mono text-micro text-ink-3">
                             ({tool.params})
                           </span>
                         )}
                       </td>
-                      <td className="py-1.5 align-top text-ui text-ink-2">{tool.desc}</td>
+                      <td className="py-1 align-top text-ui text-ink-2">{tool.desc}</td>
                     </tr>
                   ))}
                 </Fragment>

@@ -405,7 +405,8 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
 - **`/mcp` tool reference as an invisible table**: one borderless table for
   all five groups (group titles as spanner rows, tool names as row headers)
   so the name, parameter and description columns line up across the whole
-  reference instead of jittering per row.
+  reference instead of jittering per row; rows sit tight while the group
+  titles keep the extra room above them.
 
 ## [0.4.0] — 2026-12-09
 
