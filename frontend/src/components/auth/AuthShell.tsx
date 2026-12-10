@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
-import { MockBoard } from "@/components/marketing/MockBoard";
 import { BrandMark } from "@/components/ui/BrandMark";
 
 /**
- * Auth suite shell (plan §4.2): from ≥900px a split composition — a quiet
- * brand panel on surface-2 carrying the mock-board artifact, and a borderless
- * form column on canvas. Below that the form stands alone with the logo
- * top-left. No card floating in a void, no gradient wash.
+ * Auth suite shell (plan §4.2, user-tuned post-plan): the brand panel was
+ * removed at the user's request — the form column is the whole composition,
+ * centered on canvas with the brand mark top-left. No card floating in a
+ * void, no gradient wash, no mock-board aside.
  */
 export function AuthShell({
   title,
@@ -23,15 +22,7 @@ export function AuthShell({
         <BrandMark />
       </header>
 
-      <main className="flex flex-1 flex-col min-[900px]:flex-row">
-        <aside className="hidden min-[900px]:flex min-[900px]:w-[45%] flex-col justify-center gap-8 border-r border-line bg-surface-2 px-10 py-12">
-          <p className="max-w-sm text-body text-ink-2">
-            One workspace for projects, tasks and teams — so your week never
-            loses its status.
-          </p>
-          <MockBoard className="max-w-md" />
-        </aside>
-
+      <main className="flex flex-1 flex-col">
         <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
           <div className="w-full max-w-[400px]">
             <h1 className="text-2xl font-semibold tracking-[-0.01em] text-ink-1">
