@@ -2,9 +2,10 @@
 
 Runs an in-process APScheduler interval job that sweeps **every** user's
 eligible tasks and materializes `deadline`/`overdue` notifications
-idempotently (unique index on ``(user_id, type, link)`` + ON CONFLICT DO
-NOTHING). The lazy scan in the notifications list endpoint stays as a
-fallback for immediate freshness.
+idempotently (PARTIAL unique index on ``(user_id, type, link)`` restricted
+to ``type IN ('deadline', 'overdue')`` + ON CONFLICT DO NOTHING targeting
+that index — migration b1d5e8f30a92). The lazy scan in the notifications
+list endpoint stays as a fallback for immediate freshness.
 
 Wired into the FastAPI lifespan in ``app.main`` (started after the startup
 log, stopped before the rest of the shutdown sequence). Tests call

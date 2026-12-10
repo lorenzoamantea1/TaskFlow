@@ -9,10 +9,11 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
   `requirements.txt`, non-root `appuser`, runtime-only file set (no tests /
   dev requirements / local env files), `HEALTHCHECK` probing `/api/health`,
   entrypoint runs `alembic upgrade head` then
-  `uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log` (the WS
-  endpoint carries its access token in the query string; the access log would
-  write it to disk — request logging is handled by RequestLogMiddleware,
-  which never logs query strings).
+  `uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log`
+  (the WS endpoint carries its access token in the query string; the access
+  log would write it to disk — request logging is handled by
+  RequestLogMiddleware, which never logs query strings; `--workers 1` is a
+  deliberate pin — see checklist item 8).
 - `infrastructure/docker/frontend.Dockerfile` — node:22-alpine multi-stage;
   `next build` with `output: "standalone"`; runner copies
   `.next/standalone` + static + public, runs as non-root with a `HEALTHCHECK`
@@ -40,7 +41,12 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
    loopback peers are trusted and X-Forwarded-For is ignored).
 5. **Redis**: keep `REDIS_URL` set. Refresh-token revocation and rate
    limiting fall back to per-process memory without it — correct only for a
-   single worker. With multiple backend workers Redis is mandatory.
+   single worker (which is the only supported mode anyway, item 8). The
+   compose Redis runs with `--appendonly yes` (fsync every second), so
+   revocation state survives restarts and crashes with a loss window of at
+   most ~1 s; the old RDB-only setup could resurrect revoked refresh tokens
+   for up to a full snapshot interval after a crash. RDB snapshots
+   (`--save 60 1`) are kept alongside as a periodic checkpoint.
 6. **Media**: `MEDIA_DIR` (default `/data/uploads`) must live on a persistent
    volume or object storage; the compose `uploads` volume covers single-host.
    Attachments are streamed through the API (RBAC-gated), not served static.
@@ -48,11 +54,16 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
    start. For zero-downtime roll-outs run `alembic upgrade head` as a release
    step and set `command: sleep infinity`-style warm containers, or simply
    accept brief cold starts on small teams.
-8. **Workers**: `uvicorn --workers N` (behind the same image) is fine once
-   Redis is configured; the WS outbox is per-process — a socket only receives
-   events published by its own process unless you add a Redis pub/sub relay.
-   Keep one WS worker (or add sticky routing + the relay) for guaranteed
-   fan-out.
+8. **Workers — run ONE, always.** ⚠️ WebSocket fan-out is **per-process**:
+   `ws_manager` keeps its socket dict in process memory and the outbox
+   dispatches only within one process. Running `uvicorn --workers N` (N > 1)
+   **BREAKS realtime updates** — a socket connected to worker A silently never
+   receives events produced by worker B; there is no error, no log, just
+   stale boards. The backend image therefore pins `--workers 1` explicitly in
+   its entrypoint; do not override it. Multi-worker is only possible after
+   adding a Redis pub/sub relay for the outbox (not implemented — see
+   IMPROVEMENT_PLAN 5.8). Redis is still mandatory even for one worker: it
+   holds refresh-token revocation and rate-limit state.
 9. **Backups**: run `scripts/backup.sh` on a schedule (see
    [Backups & restore](#backups--restore) below); `./deploy.sh --backup`
    takes a backup before every deploy.
@@ -66,6 +77,26 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
     Uvicorn's access log is disabled (WS tokens in query strings); HTTP
     requests are logged by RequestLogMiddleware (method, path, status,
     duration — no query strings) and rate-limited (429) responses included.
+
+## Compose hardening & supply chain
+
+The compose stack applies a hardening baseline to every service
+(`docker-compose.yml`, IMPROVEMENT_PLAN 5.6):
+
+- **Resource limits** (`deploy.resources.limits`, honoured by Docker Compose
+  v2+ outside swarm): postgres 1 cpu / 1 G, backend 1 cpu / 1 G, frontend
+  1 cpu / 512 M, redis 0.5 cpu / 256 M — sized for a small team app.
+- **`no-new-privileges`** on every service; `cap_drop: ALL` everywhere, with
+  only the entrypoint hand-off caps added back for postgres/redis (they
+  start as root to chown their data dirs and drop to the service user).
+- **Read-only root filesystems** with tmpfs scratch where needed: postgres
+  (`/tmp`, `/run/postgresql` socket dir), backend (`/tmp` — Starlette spools
+  multipart uploads > 1 MiB to disk before streaming them into the uploads
+  volume), frontend (`/tmp`). All data writes go to named volumes.
+- **Digest-pinned registry images**: `postgres:16-alpine` and `redis:7-alpine`
+  are pinned by `sha256` digest with the friendly tag kept as a comment.
+  `.github/dependabot.yml` refreshes the pins weekly (docker, npm, pip,
+  github-actions; minor/patch grouped into one PR per ecosystem).
 
 ## Email delivery
 
@@ -201,6 +232,10 @@ drill fails, the backup strategy is not done.
 
 ## Scaling notes
 
+- **Do not scale backend workers.** WS fan-out is per-process, so
+  `--workers > 1` silently drops realtime updates without a relay (the image
+  pins `--workers 1`; see checklist item 8). Scale by adding replicas of the
+  whole stack only after implementing a Redis pub/sub relay.
 - Analytics endpoints compute aggregates in Python over scoped project sets —
   fine at team scale (hundreds of projects); add SQL roll-ups first if that
   ever heats up.

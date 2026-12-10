@@ -194,6 +194,78 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   comment pagination boundaries, column cap, memo): backend 128 → 137,
   frontend 221 → 236.
 
+### Added (Batch 5 — product gaps & polish)
+
+- **Notification state is now realtime** (5.2): mark-read / mark-all-read /
+  delete emit directed `notification.updated` / `notification.deleted`
+  events over the outbox; clients patch the list and unread badge live
+  (contract §WebSocket updated).
+- **Request timeouts** (5.7): every API request carries a 15 s
+  `AbortSignal.timeout` (20 s for refresh exchanges), composed with caller
+  signals; timeouts surface as the existing transient error shape (status 0,
+  session preserved).
+- **App-router scaffolding** (5.7): `global-error.tsx` (root-layout crash
+  boundary with its own html/body + theme init), `(app)/loading.tsx`
+  skeletons for every authenticated segment, and `metadata` on the ten
+  pages that lacked it (plus a double-brand fix on search).
+- **Compose hardening & supply chain** (5.6): per-service CPU/memory
+  limits, `no-new-privileges`, `cap_drop: ALL` (postgres/redis keep an
+  empirically verified 6-cap minimum for their root→user hand-off),
+  `read_only` rootfs with targeted tmpfs; images pinned by digest with
+  Dependabot (docker/npm/pip/github-actions, weekly, grouped minors);
+  Redis runs AOF `everysec` (closes the revoked-refresh-token resurrection
+  window from ≥60 s to ~1 s).
+- **Single-worker guardrail** (5.8): the backend entrypoint pins
+  `--workers 1` with a rationale comment; DEPLOYMENT.md item 8 now leads
+  with "multi-worker BREAKS WS fan-out without a relay".
+- **Invite limitation documented** (5.1): projects/teams add existing users
+  by email only (404 on unknown emails); README, API_CONTRACT and
+  DEVIATIONS #19 state it explicitly instead of a pending-invitation flow.
+- **+14 backend tests** (notification events 7, outbox shutdown 3, partial
+  index 4) and **+23 frontend tests** (global-error, metadata smoke, api
+  timeouts/refresh semantics, filter honesty, WS events): backend 137 →
+  151, frontend 236 → 264.
+
+### Changed (Batch 5 — product gaps & polish)
+
+- **Outbox shutdown drains** (5.9): pending dispatch tasks are awaited with
+  a 5 s timeout before the remainder is cancelled (was: cancelled
+  immediately) — this makes the 0.2.0 changelog's "drains" claim accurate.
+- **Dead code removed** (5.7): `canViewProject`, chart color constants,
+  `DotBadge`, `getApiUrl`, two validation helpers, two auth hooks, and
+  provably-unconsumed analytics fields.
+- **Error states** (5.3): the three remaining query-error swallows
+  (dashboard weekly chart, project ActivityTab, team-detail project list)
+  now show per-section InlineError + retry instead of fake empty states.
+- **Toaster** (5.5): removed the wrapper `aria-live` that double-announced
+  every toast (rows are already `role="status"` live regions).
+- **Notification filters are honest** (5.7): the endpoint has no `type`
+  param, so the view now states how many items on the page the display
+  filters hide, with an explicit all-hidden empty state.
+- **`docs/DATABASE.md`** regenerated for Batch 4/5 schema: `search_vector`
+  + GIN, notification indexes incl. the partial unique key, lowercase
+  usernames, and the mentions-parsing note (implemented in Batch 2).
+
+### Fixed (Batch 5 — found by the hardened-stack scenario run)
+
+- **Second kanban move no longer 409s**: the blanket unique index
+  `uq_notifications_user_type_link` collided with every REPEATABLE
+  notification type (e.g. moving a task twice notified the assignee twice
+  with identical `(user, type, link)` → UniqueViolation → 409 on the move).
+  The index is now PARTIAL — unique only for `deadline`/`overdue`, the types
+  the scan inserts idempotently (migration `b1d5e8f30a92`; scheduler
+  ON CONFLICT targets it on both dialects). Verified: the scenario's
+  two-step move persists both notifications.
+- **Scan WS events were silently lost on Postgres**: `INSERT ... RETURNING`
+  via SQLAlchemy reports `rowcount = -1` and an empty result proxy on
+  psycopg3, so the scan's suppression check was true on every insert and
+  `notification.new` was never emitted for deadline/overdue rows. Suppression
+  is now detected via `inserted_primary_key is None` (Postgres branch);
+  SQLite keeps the accurate rowcount check.
+- **Acceptance scenario updated for server-authoritative positions** (4.4):
+  the stale `hero.position + 100` expectation now asserts the recomputed
+  empty-column position plus a column-ordering check. **Scenario: 37/37.**
+
 ## [0.4.0] — 2026-12-09
 
 UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).

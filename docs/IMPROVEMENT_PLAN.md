@@ -515,3 +515,23 @@ detail). Items are NOT struck out here; this log is the resume point.
   chart imports, redesign phase). Flaky UTC test fixed. Gates: pytest
   137/137, ruff + mypy clean, vitest 236/236, tsc + eslint + next build
   green. **Batch 5 (product gaps & polish) is the last remaining batch.**
+- **2026-12-10 — Batch 5 complete; IMPROVEMENT_PLAN FULLY DONE** (5.1–5.9):
+  directed `notification.updated`/`notification.deleted` WS events + client
+  badge/list patching (5.2); per-section error/empty states closed the last
+  three swallows — dashboard weekly chart, ActivityTab, team-detail project
+  list (5.3); 5.4 verified already closed (ConfirmDialog + per-row pending);
+  Toaster double-announce fixed, 5.5 spot-checks pass (5.5); compose
+  hardened — limits, no-new-privileges, cap_drop, read_only+tmpfs, digest
+  pins, Dependabot, Redis AOF everysec (5.6); `--workers 1` pinned in the
+  entrypoint + loud DEPLOYMENT.md guardrail (5.8); global-error.tsx,
+  (app)/loading.tsx, per-page metadata, dead-export sweep, 15 s request
+  timeouts, refresh-5xx transient fix, honest notification filters (5.7);
+  outbox shutdown drains with a 5 s timeout (5.9; the 0.2.0 "drains" claim
+  is now accurate); invite limitation documented in README/API_CONTRACT/
+  DEVIATIONS #19 (5.1). Bonus fixes from the hardened-stack scenario run:
+  blanket notification unique index → PARTIAL (deadline/overdue only) —
+  second kanban move no longer 409s (migration `b1d5e8f30a92`); Postgres
+  `rowcount=-1` quirk that silently dropped scan WS events fixed; scenario
+  position expectation updated for 4.4. Gates: pytest 151/151, ruff + mypy
+  clean, vitest 264/264, tsc + eslint + next build green, drift check OK,
+  scenario 37/37. **Batches 1–5 all complete.**

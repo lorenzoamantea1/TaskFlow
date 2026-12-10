@@ -4,6 +4,9 @@
  * - Attaches `Authorization: Bearer <access_token>` from the auth store bridge.
  * - On 401 it refreshes the pair once via `POST /api/auth/refresh` (the contract
  *   rotates both tokens), retries the original request, and logs out on failure.
+ * - Every request carries an abort budget (IMPROVEMENT_PLAN §5.7): a hung
+ *   backend surfaces as the transient network-error shape (ApiError status 0)
+ *   instead of leaving queries pending forever.
  */
 import type {
   ActivityLog,
@@ -108,10 +111,6 @@ export function configureApiAuth(partial: Partial<ApiAuthBridge>): void {
   bridge = { ...bridge, ...partial };
 }
 
-export function getApiUrl(): string {
-  return API_URL;
-}
-
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
@@ -121,11 +120,30 @@ export interface RequestOptions {
   /** Return the raw binary body instead of parsing JSON. */
   raw?: boolean;
   signal?: AbortSignal;
+  /** Per-request abort budget; defaults to REQUEST_TIMEOUT_MS. */
+  timeoutMs?: number;
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+/**
+ * §5.7: default abort budget for ordinary requests. The token-refresh
+ * exchange gets a slightly longer one (REFRESH_TIMEOUT_MS).
+ */
+export const REQUEST_TIMEOUT_MS = 15_000;
+export const REFRESH_TIMEOUT_MS = 20_000;
+
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
 /** Bumped whenever the session is cleared or replaced (see invalidateRefresh). */
 let sessionEpoch = 0;
+
+/**
+ * What a refresh attempt concluded (§5.7):
+ * - "refreshed": new tokens were rotated into the session.
+ * - "rejected": the refresh token is definitively bad (401/403) or the
+ *   session was invalidated mid-flight — the caller may end the session.
+ * - "transient": server hiccup (5xx/429), network failure or timeout —
+ *   the session must SURVIVE; only authoritative auth rejections clear it.
+ */
+export type RefreshOutcome = "refreshed" | "rejected" | "transient";
 
 /**
  * Invalidate any in-flight token refresh (IMPROVEMENT_PLAN 1.7): a refresh
@@ -137,27 +155,37 @@ export function invalidateRefresh(): void {
   refreshInFlight = null;
 }
 
-async function tryRefresh(): Promise<boolean> {
+async function tryRefresh(): Promise<RefreshOutcome> {
   if (refreshInFlight) return refreshInFlight;
   const epoch = sessionEpoch;
-  const pending = (async () => {
+  const pending = (async (): Promise<RefreshOutcome> => {
     const refreshToken = bridge.getRefreshToken();
-    if (!refreshToken) return false;
+    if (!refreshToken) return "rejected";
     try {
       const response = await fetch(`${API_URL}/api/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: refreshToken }),
+        // §5.7: the refresh exchange gets its own abort budget too.
+        signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
       });
-      if (!response.ok) return false;
-      const tokens = (await response.json()) as TokenPair;
-      // Session cleared/rotated while the refresh was in flight: dropping the
-      // new tokens here keeps sign-out authoritative.
-      if (epoch !== sessionEpoch) return false;
-      bridge.rotateTokens(tokens);
-      return true;
+      if (response.ok) {
+        const tokens = (await response.json()) as TokenPair;
+        // Session cleared/rotated while the refresh was in flight: dropping the
+        // new tokens here keeps sign-out authoritative.
+        if (epoch !== sessionEpoch) return "rejected";
+        bridge.rotateTokens(tokens);
+        return "refreshed";
+      }
+      // §5.7 (IMPROVEMENT_PLAN): only an authoritative auth rejection ends the
+      // session. A 5xx from /auth/refresh is a server hiccup, NOT proof the
+      // session is bad — report "transient" so the caller keeps it (the same
+      // semantics Batch-1 gave bootstrap on status 0).
+      if (response.status === 401 || response.status === 403) return "rejected";
+      return "transient";
     } catch {
-      return false;
+      // Network failure or timeout: transient, session survives.
+      return "transient";
     }
   })();
   refreshInFlight = pending;
@@ -178,12 +206,46 @@ async function parseResponse<T>(response: Response): Promise<T> {
   }
 }
 
+/**
+ * Map a failed fetch to the client's error shapes (§5.7):
+ * - the timeout budget fired → the transient network-error shape (status 0),
+ *   so Batch-1 semantics hold (transient failures never end the session);
+ * - the caller's own signal aborted (e.g. TanStack Query teardown) →
+ *   rethrow it untouched so cancellation stays observable;
+ * - anything else → the usual "network unreachable" ApiError(0).
+ */
+function toRequestFailure(
+  error: unknown,
+  timedOut: boolean,
+  callerAborted: boolean,
+): Error {
+  if (timedOut) {
+    return new ApiError(0, "The request timed out — the API server took too long to respond.");
+  }
+  if (callerAborted) return error as Error;
+  return new ApiError(0, "Network unreachable — is the API server running?");
+}
+
 export async function request<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { method = "GET", body, formData, auth = true, raw = false, signal } =
-    options;
+  const {
+    method = "GET",
+    body,
+    formData,
+    auth = true,
+    raw = false,
+    signal,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  } = options;
+
+  // §5.7: every request inherits an abort budget, so a hung backend cannot
+  // leave queries pending forever. A caller-provided signal (TanStack Query
+  // passes one per query) stays authoritative for cancellations; the two are
+  // combined so whichever fires first rejects the fetch.
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 
   const buildHeaders = (): Record<string, string> => {
     const headers: Record<string, string> = {};
@@ -200,29 +262,35 @@ export async function request<T>(
       method,
       headers: buildHeaders(),
       body: formData ?? (body === undefined ? undefined : JSON.stringify(body)),
-      signal,
+      signal: fetchSignal,
     });
 
   let response: Response;
   try {
     response = await send();
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new ApiError(0, "Network unreachable — is the API server running?");
+    throw toRequestFailure(error, timeoutSignal.aborted, Boolean(signal?.aborted));
   }
 
   if (response.status === 401 && auth && bridge.getRefreshToken()) {
-    const refreshed = await tryRefresh();
-    if (refreshed) {
+    const outcome = await tryRefresh();
+    if (outcome === "refreshed") {
       try {
         response = await send();
       } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError")
-          throw error;
-        throw new ApiError(0, "Network unreachable — is the API server running?");
+        throw toRequestFailure(error, timeoutSignal.aborted, Boolean(signal?.aborted));
       }
-    } else {
+    } else if (outcome === "rejected") {
       bridge.onUnauthorized();
+      // Fall through: the original 401 below becomes the thrown error.
+    } else {
+      // §5.7 (IMPROVEMENT_PLAN): a 5xx / network failure / timeout from
+      // /auth/refresh is NOT an auth failure — the session survives and the
+      // request fails with the transient shape (status 0).
+      throw new ApiError(
+        0,
+        "Session refresh failed — the API server hit an error or did not respond in time.",
+      );
     }
   }
 

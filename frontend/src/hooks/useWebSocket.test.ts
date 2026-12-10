@@ -551,6 +551,164 @@ describe("applyWsEvent invalidation coalescing (IMPROVEMENT_PLAN 4.7c)", () => {
   });
 });
 
+/** Wire frame for a notification event type that is not (yet) a member of
+ *  the shared WsEventType union (IMPROVEMENT_PLAN 5.2). */
+function notificationWsEvent(type: string, payload: unknown): WsEvent {
+  return { type, payload } as unknown as WsEvent;
+}
+
+describe("applyWsEvent notification read/delete events (IMPROVEMENT_PLAN 5.2)", () => {
+  it("notification.updated patches the row in place and decrements the unread badge", () => {
+    const queryClient = new QueryClient();
+    const listKey = queryKeys.notifications();
+    const unreadKey = queryKeys.unreadCount;
+    queryClient.setQueryData(listKey, {
+      items: [
+        notificationFixture({ id: 1, is_read: false }),
+        notificationFixture({ id: 2, is_read: true }),
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+      unread_count: 1,
+    } satisfies NotificationList);
+    queryClient.setQueryData(unreadKey, 1);
+
+    applyWsEvent(
+      queryClient,
+      notificationWsEvent(
+        "notification.updated",
+        notificationFixture({ id: 1, is_read: true }),
+      ),
+    );
+
+    // The row is replaced in place (same position, read flag flipped)…
+    const data = queryClient.getQueryData<NotificationList>(listKey);
+    expect(data?.items.map((n) => [n.id, n.is_read])).toEqual([
+      [1, true],
+      [2, true],
+    ]);
+    // …the list is stale for a refetch (pagination + envelope unread_count)…
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    // …and the unread->read flip drops the badge optimistically.
+    expect(queryClient.getQueryData<number>(unreadKey)).toBe(0);
+  });
+
+  it("notification.updated leaves the badge value alone when the row was already read", () => {
+    const queryClient = new QueryClient();
+    const listKey = queryKeys.notifications();
+    const unreadKey = queryKeys.unreadCount;
+    queryClient.setQueryData(listKey, {
+      items: [notificationFixture({ id: 1, is_read: true })],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      unread_count: 0,
+    } satisfies NotificationList);
+    queryClient.setQueryData(unreadKey, 0);
+
+    applyWsEvent(
+      queryClient,
+      notificationWsEvent(
+        "notification.updated",
+        notificationFixture({ id: 1, is_read: true }),
+      ),
+    );
+
+    expect(queryClient.getQueryData<number>(unreadKey)).toBe(0);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    // No optimistic flip happened, so the badge query stays invalidated and
+    // a refetch reconciles it.
+    expect(queryClient.getQueryState(unreadKey)?.isInvalidated).toBe(true);
+  });
+
+  it("notification.deleted removes the row, decrements the badge and survives replays", () => {
+    const queryClient = new QueryClient();
+    const listKey = queryKeys.notifications();
+    const unreadKey = queryKeys.unreadCount;
+    queryClient.setQueryData(listKey, {
+      items: [
+        notificationFixture({ id: 1, is_read: false }),
+        notificationFixture({ id: 2, is_read: false }),
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+      unread_count: 2,
+    } satisfies NotificationList);
+    queryClient.setQueryData(unreadKey, 2);
+
+    applyWsEvent(
+      queryClient,
+      notificationWsEvent("notification.deleted", { notification_id: 1 }),
+    );
+
+    expect(queryClient.getQueryData<NotificationList>(listKey)?.items.map((n) => n.id)).toEqual([2]);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    // The removed row was unread: badge drops by exactly one.
+    expect(queryClient.getQueryData<number>(unreadKey)).toBe(1);
+
+    // A replayed delete (row already gone from the cache) must not decrement
+    // again; it only re-invalidates for reconciliation.
+    applyWsEvent(
+      queryClient,
+      notificationWsEvent("notification.deleted", { notification_id: 1 }),
+    );
+    expect(queryClient.getQueryData<number>(unreadKey)).toBe(1);
+    expect(
+      queryClient.getQueryData<NotificationList>(listKey)?.items.map((n) => n.id),
+    ).toEqual([2]);
+  });
+
+  it("notification.deleted for an id outside the cache only invalidates", () => {
+    const queryClient = new QueryClient();
+    const listKey = queryKeys.notifications();
+    const unreadKey = queryKeys.unreadCount;
+    queryClient.setQueryData(listKey, {
+      items: [notificationFixture({ id: 1, is_read: false })],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      unread_count: 1,
+    } satisfies NotificationList);
+    queryClient.setQueryData(unreadKey, 1);
+
+    applyWsEvent(
+      queryClient,
+      notificationWsEvent("notification.deleted", { notification_id: 99 }),
+    );
+
+    // Nothing to patch, but both queries are stale so a refetch reconciles.
+    expect(queryClient.getQueryData<NotificationList>(listKey)?.items.map((n) => n.id)).toEqual([1]);
+    expect(queryClient.getQueryData<number>(unreadKey)).toBe(1);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(unreadKey)?.isInvalidated).toBe(true);
+  });
+
+  it("ignores malformed notification.updated/deleted frames", () => {
+    const queryClient = new QueryClient();
+    const listKey = queryKeys.notifications();
+    queryClient.setQueryData(listKey, {
+      items: [notificationFixture({ id: 1, is_read: false })],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      unread_count: 1,
+    } satisfies NotificationList);
+
+    applyWsEvent(queryClient, notificationWsEvent("notification.updated", null));
+    applyWsEvent(queryClient, notificationWsEvent("notification.updated", { title: "no id" }));
+    applyWsEvent(
+      queryClient,
+      notificationWsEvent("notification.deleted", { notification_id: "abc" }),
+    );
+    applyWsEvent(queryClient, notificationWsEvent("notification.deleted", "nope"));
+
+    expect(queryClient.getQueryData<NotificationList>(listKey)?.items.map((n) => n.id)).toEqual([1]);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBeFalsy();
+  });
+});
+
 /** Minimal WebSocket double: the hook only uses onopen/onclose/send/close. */
 class FakeSocket {
   static instances: FakeSocket[] = [];

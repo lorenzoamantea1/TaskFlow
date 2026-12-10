@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ChevronRight, Trash2 } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/shell/Blocks";
 import { ConfirmDialog } from "@/components/ui/Modal";
-import { ErrorState, InlineEmpty, SkeletonRows } from "@/components/ui/States";
+import { ErrorState, InlineEmpty, InlineError, SkeletonRows } from "@/components/ui/States";
 import { Field, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { MemberTable, type MemberTableRow } from "@/components/ui/MemberTable";
@@ -188,6 +188,18 @@ function TeamWorkspace({
           <SectionCard title="Projects using this team">
             {projectsQuery.isLoading ? (
               <SkeletonRows rows={3} />
+            ) : projectsQuery.isError ? (
+              // §5.3: same class of fix as the dashboard/activity sections —
+              // a failed query must not read as "no linked projects".
+              <InlineError
+                message={
+                  projectsQuery.error instanceof Error
+                    ? projectsQuery.error.message
+                    : undefined
+                }
+                onRetry={() => void projectsQuery.refetch()}
+                retrying={projectsQuery.isFetching}
+              />
             ) : projects.length === 0 ? (
               <InlineEmpty
                 title="No linked projects"

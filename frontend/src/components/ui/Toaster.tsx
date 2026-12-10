@@ -59,10 +59,11 @@ export function Toaster() {
   const toasts = useToastStore((state) => state.toasts);
 
   return (
-    <div
-      aria-live="polite"
-      className="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-full flex-col items-end gap-2 p-4"
-    >
+    // §5.5 a11y: NO aria-live here on purpose. Each ToastRow is a
+    // role="status" region (itself an implicit polite live region); a live
+    // region on the wrapper as well makes every insertion announce twice.
+    // One live region per toast — the row — is the single-announcement fix.
+    <div className="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-full flex-col items-end gap-2 p-4">
       {toasts.map((item) => (
         <ToastRow key={item.id} toast={item} />
       ))}

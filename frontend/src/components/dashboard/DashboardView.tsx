@@ -12,7 +12,7 @@ import dynamic from "next/dynamic";
 import { PageHeader, SectionCard, StatCard } from "@/components/shell/Blocks";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
-import { ErrorState, Skeleton, SkeletonStats } from "@/components/ui/States";
+import { ErrorState, InlineError, Skeleton, SkeletonStats } from "@/components/ui/States";
 import { useAnalyticsOverview, useAnalyticsTasks } from "@/hooks/useAnalytics";
 import { useAuthStore } from "@/stores/auth";
 import { describeActivityParts } from "@/utils/labels";
@@ -135,6 +135,18 @@ export function DashboardView() {
         >
           {weeklyQuery.isLoading ? (
             <Skeleton className="h-52 w-full" />
+          ) : weeklyQuery.isError ? (
+            // §5.3: the chart's own query failing must not masquerade as
+            // "no data" — give it an error state with retry.
+            <InlineError
+              message={
+                weeklyQuery.error instanceof Error
+                  ? weeklyQuery.error.message
+                  : undefined
+              }
+              onRetry={() => void weeklyQuery.refetch()}
+              retrying={weeklyQuery.isFetching}
+            />
           ) : weekly.length === 0 ? (
             <p className="py-8 text-center text-ui text-ink-3">
               No completed tasks yet — close a card and it shows up here.

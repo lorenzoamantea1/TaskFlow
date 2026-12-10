@@ -124,6 +124,10 @@ TASKFLOW.md         original product spec
   `notification.new`) only to sockets whose user can see the project.
 - **Rate limiting** — per-IP/per-user token buckets (10 auth & 120 write
   requests/min), Redis-backed when `REDIS_URL` is set.
+- **Members** — projects and teams add **existing users by email**; an
+  unknown email is a 404. There are no pending invitations for people without
+  accounts yet (they can register, then be added) — documented in
+  [`backend/DEVIATIONS.md`](backend/DEVIATIONS.md) #19.
 - **Audit + activity** — every mutation writes an `activity_logs` row; auth
   events and rate-limit hits are logged server-side.
 

@@ -185,7 +185,3 @@ configureApiAuth({
   rotateTokens: (tokens) => useAuthStore.getState().setTokens(tokens),
   onUnauthorized: () => useAuthStore.getState().handleUnauthorized(),
 });
-
-export const useCurrentUser = () => useAuthStore((state) => state.user);
-export const useIsAuthenticated = () =>
-  useAuthStore((state) => state.status === "authenticated" && state.user !== null);

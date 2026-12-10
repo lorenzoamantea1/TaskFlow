@@ -70,24 +70,6 @@ export function PillBadge({ className, children }: { className: string; children
   );
 }
 
-/** Dot + label meta variant (plan §5.4): 6px dot + 11px ink-2 label, no tint. */
-export function DotBadge({
-  dotClass,
-  children,
-  className,
-}: {
-  dotClass: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 text-caption text-ink-2", className)}>
-      <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} />
-      {children}
-    </span>
-  );
-}
-
 /** Count chip (tab counts, column counts, plan §5.4). */
 export function CountChip({ children, className }: { children: ReactNode; className?: string }) {
   return (

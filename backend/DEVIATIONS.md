@@ -130,3 +130,16 @@ observable JSON shape unless noted.
     (a silent no-op on SQLite, the test dialect); true-concurrency proofs ran
     against live Postgres. `API_CONTRACT.md` §Kanban ordering rule was
     updated to match.
+
+19. **"Member invitations" add existing users only — no pending-invitation
+    flow.** The spec's §3.6 ("Member invitations", "Project invitations") can
+    be read as inviting people who do not have accounts yet. TaskFlow adds
+    **existing** users by email: `project_service.add_member` /
+    `team_service` return 404 for an email with no account, and the caller
+    sends an `invitation` notification once the person is a member. A real
+    pending-invitation flow (single-use hashed token emailed to the invitee,
+    accepted at registration) was assessed and deliberately left out of scope
+    (IMPROVEMENT_PLAN 5.1): it needs outbound email plumbing beyond the
+    existing SMTP passthrough, token expiry/revocation UX, and registration
+    flows that accept an invite token. The limitation is documented in
+    README §Key behaviours and API_CONTRACT §projects/§teams instead.

@@ -7,12 +7,52 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# Hardening baseline (IMPROVEMENT_PLAN 5.6), applied to every service:
+#   - security_opt no-new-privileges: no setuid escalation inside containers.
+#   - cap_drop ALL: only the caps an entrypoint genuinely needs are added
+#     back (postgres/redis run their entrypoint as root and drop to the
+#     service user; the backend/frontend images are already non-root).
+#   - deploy.resources.limits: honoured by Docker Compose v2+ even outside
+#     swarm; modest values sized for a small team app.
+#   - read_only root filesystem where feasible, with tmpfs for runtime
+#     scratch space (verified: every service below boots and passes the
+#     §14 scenario with these settings).
+# Registry images are pinned by digest (friendly tag kept in the comment
+# above each pin); .github/dependabot.yml keeps the pins current weekly.
+
 services:
   postgres:
-    image: postgres:16-alpine
+    # postgres:16-alpine — pinned by digest (multi-arch manifest-list index).
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
     restart: unless-stopped
     logging: *default-logging
     shm_size: 128mb
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # The official entrypoint starts as root, chowns PGDATA and hands over to
+    # the postgres user (gosu). These are the minimum caps for that hand-off —
+    # verified against the pinned image; without them it fails with
+    # "operation not permitted". Everything else stays dropped.
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - DAC_READ_SEARCH
+      - SETUID
+      - SETGID
+    # Rootfs read-only: PGDATA lives on the pgdata volume; only the socket
+    # dir and scratch need writes. Verified: initdb + hot start + scenario.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/postgresql   # unix socket dir (/var/run is a symlink to /run)
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1g
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-taskflow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
@@ -28,10 +68,30 @@ services:
       retries: 12
 
   redis:
-    image: redis:7-alpine
+    # redis:7-alpine — pinned by digest (multi-arch manifest-list index).
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     logging: *default-logging
-    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Same entrypoint hand-off as postgres: chown of /data (root-owned on
+    # first start / existing volumes) + setpriv drop to the redis user.
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - DAC_READ_SEARCH
+      - SETUID
+      - SETGID
+    # appendonly (IMPROVEMENT_PLAN 5.6): revoked refresh tokens must survive
+    # restarts/crashes — RDB-only could resurrect them for up to a snapshot
+    # interval. AOF fsyncs every second (everysec default), bounding the loss
+    # window to ~1 s; the RDB snapshot is kept as a cheap periodic checkpoint.
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1", "--loglevel", "warning"]
+    # Rootfs read-only: the only writes are AOF/RDB on the redisdata volume.
+    read_only: true
     ports:
       - "127.0.0.1:6380:6379"   # loopback-only
     volumes:
@@ -41,6 +101,11 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256m
 
   backend:
     build:
@@ -48,6 +113,17 @@ services:
       dockerfile: infrastructure/docker/backend.Dockerfile
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL        # image runs as non-root appuser — no caps needed at all
+    # Rootfs read-only. Uploads are streamed straight into the uploads volume
+    # as <name>.part files (no other disk writes: bytecode writing is off,
+    # logs go to stdout). Starlette, however, spools multipart uploads larger
+    # than 1 MiB to a temp file on disk first — hence the /tmp tmpfs.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-taskflow}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-taskflow}
       # For local dev outside compose use: postgresql+psycopg://taskflow:...@localhost:5433/taskflow  and  redis://localhost:6380/0
@@ -77,6 +153,11 @@ services:
       - "8000:8000"
     volumes:
       - uploads:/data/uploads
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1g
 
   frontend:
     build:
@@ -89,6 +170,15 @@ services:
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL-}
     restart: unless-stopped
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL        # image runs as non-root appuser — no caps needed at all
+    # Rootfs read-only (verified: the standalone Next.js server writes
+    # nothing to the rootfs); /tmp tmpfs as cheap insurance for scratch.
+    read_only: true
+    tmpfs:
+      - /tmp
     environment:
       PORT: 3000
     depends_on:
@@ -96,6 +186,11 @@ services:
         condition: service_healthy   # image HEALTHCHECK: /api/health
     ports:
       - "3000:3000"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
 
 volumes:
   pgdata:

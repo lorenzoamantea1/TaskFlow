@@ -4,8 +4,6 @@ import {
   validatePassword,
   validateUsername,
   validatePasswordMatch,
-  validateOptionalDate,
-  hasErrors,
 } from "@/utils/validation";
 
 describe("validation rules", () => {
@@ -29,16 +27,5 @@ describe("validation rules", () => {
     expect(validateUsername("octo_cat-9")).toBeUndefined();
     expect(validateUsername("ab")).toBeTruthy();
     expect(validateUsername("bad name!")).toBeTruthy();
-  });
-
-  it("optional date: empty passes, malformed format fails", () => {
-    expect(validateOptionalDate("")).toBeUndefined();
-    expect(validateOptionalDate("30/02/2026")).toBeTruthy();
-    expect(validateOptionalDate("2026-03-01")).toBeUndefined();
-  });
-
-  it("hasErrors only counts defined messages", () => {
-    expect(hasErrors({ a: undefined, b: undefined })).toBe(false);
-    expect(hasErrors({ a: "bad" })).toBe(true);
   });
 });

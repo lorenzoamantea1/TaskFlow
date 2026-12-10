@@ -678,6 +678,23 @@ function ActivityTab({ projectId }: { projectId: number }) {
     );
   }
 
+  // §5.3: a failed activity query gets its own error state instead of
+  // collapsing into the "no activity yet" empty state.
+  if (activityQuery.isError) {
+    return (
+      <InlineError
+        title="Activity could not be loaded"
+        message={
+          activityQuery.error instanceof Error
+            ? activityQuery.error.message
+            : undefined
+        }
+        onRetry={() => void activityQuery.refetch()}
+        retrying={activityQuery.isFetching}
+      />
+    );
+  }
+
   if (items.length === 0) {
     return <EmptyState title="No activity yet" description="Actions will appear here." />;
   }

@@ -20,7 +20,6 @@ import {
   canManageContent,
   canManageMembers,
   canUpload,
-  canViewProject,
   effectiveProjectRole,
   effectiveTeamRole,
   isOwnerRow,
@@ -81,7 +80,6 @@ interface CanCase {
 }
 
 const CAN_HELPERS: CanCase[] = [
-  { name: "canViewProject", fn: canViewProject, trueRoles: new Set(["owner", "admin", "member", "viewer"]) },
   { name: "canEditTasks", fn: canEditTasks, trueRoles: new Set(["owner", "admin", "member"]) },
   { name: "canComment", fn: canComment, trueRoles: new Set(["owner", "admin", "member"]) },
   { name: "canUpload", fn: canUpload, trueRoles: new Set(["owner", "admin", "member"]) },

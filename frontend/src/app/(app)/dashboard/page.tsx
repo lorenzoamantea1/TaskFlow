@@ -3,7 +3,10 @@ import { Suspense } from "react";
 import { DashboardView } from "@/components/dashboard/DashboardView";
 import { SkeletonStats, SkeletonRows } from "@/components/ui/States";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = {
+  title: "Dashboard",
+  description: "Your workload at a glance — projects, deadlines and what moved this week.",
+};
 
 export default function DashboardPage() {
   return (

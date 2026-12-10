@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, utcnow
@@ -20,15 +20,24 @@ class Notification(Base):
         # DESC``), including the count and unread-count aggregates
         # (IMPROVEMENT_PLAN 4.6).
         Index("ix_notifications_user_dismissed_created", "user_id", "is_dismissed", "created_at"),
-        # Matches migration 3d8b2f9a1c64: the scan's dedup key. Declared on
-        # the model so create_all (tests) and alembic (prod) agree — keeps a
-        # future migration-drift check clean.
+        # The deadline/overdue scan's dedup key (migration 3d8b2f9a1c64 made
+        # it a BLANKET unique index; the follow-up migration narrows it).
+        # PARTIAL on the idempotently-scanned types only: every other type is
+        # legitimately repeatable for the same (user_id, type, link) — e.g.
+        # two status changes on one task notify the assignee twice with an
+        # identical key, and a blanket unique index turns the second INSERT
+        # into a UniqueViolation (409). The scan's ON CONFLICT clauses target
+        # exactly this partial index (see notification_service). Declared on
+        # the model with BOTH dialect predicates so create_all (tests) and
+        # alembic (prod) agree — keeps the migration-drift check clean.
         Index(
             "uq_notifications_user_type_link",
             "user_id",
             "type",
             "link",
             unique=True,
+            postgresql_where=text("type IN ('deadline', 'overdue')"),
+            sqlite_where=text("type IN ('deadline', 'overdue')"),
         ),
     )
 

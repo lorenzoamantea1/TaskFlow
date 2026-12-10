@@ -77,12 +77,6 @@ export const CHART_PRIORITY_COLOR: Record<Priority, string> = {
   urgent: "var(--prio-urgent-dot)",
 };
 
-/** The one signal hue for the primary data series (area/line strokes). */
-export const CHART_SERIES_COLOR = "var(--accent)";
-
-/** Annotation hue for overdue/danger series marks. */
-export const CHART_DANGER_COLOR = "var(--danger)";
-
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   active: "Active",
   completed: "Completed",

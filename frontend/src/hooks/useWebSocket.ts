@@ -8,6 +8,11 @@
  * optimistic cache patches stay synchronous, but the refetch reconciliation
  * (board + project list + global task list) runs as ONE trailing pass per
  * project after a ~500 ms quiet window — a burst no longer storms the cache.
+ *
+ * Notification read/delete events (IMPROVEMENT_PLAN 5.2 —
+ * `notification.updated` / `notification.deleted`) are applied DIRECTLY,
+ * without the coalescing helper: they are low-volume and directed, and the
+ * badge/list must stay live on every tab.
  */
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -72,7 +77,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Cache maintenance for a single websocket event. Exported for tests. */
 export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
-  const { type, payload } = event;
+  const type = event.type;
+  const { payload } = event;
   const projectId = event.project_id ?? null;
 
   switch (type) {
@@ -171,6 +177,72 @@ export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
       queryClient.setQueryData<number>(queryKeys.unreadCount, (current) =>
         typeof current === "number" ? current + 1 : current,
       );
+      return;
+    }
+    case "notification.updated": {
+      if (!isRecord(payload)) return;
+      const notification = payload as unknown as AppNotification;
+      if (typeof notification.id !== "number") return;
+      // Replace the row inside every cached notifications envelope. Track
+      // whether it flips unread -> read so the badge drops by exactly one:
+      // the updater can run for several cached envelopes, the decrement
+      // happens once, outside it.
+      let flippedToRead = false;
+      queryClient.setQueriesData<{ items: AppNotification[] }>(
+        { queryKey: queryKeys.notificationsAll },
+        (data) => {
+          if (!data || !Array.isArray(data.items)) return data;
+          const existing = data.items.find((item) => item.id === notification.id);
+          if (!existing) return data;
+          if (!existing.is_read && notification.is_read) flippedToRead = true;
+          return {
+            ...data,
+            items: data.items.map((item) =>
+              item.id === notification.id ? notification : item,
+            ),
+          };
+        },
+      );
+      // Direct invalidation — NOT the coalesced project path: notification
+      // events are low-volume and directed (IMPROVEMENT_PLAN 5.2), and the
+      // list refetch reconciles pagination + the envelope unread_count.
+      queryClient.invalidateQueries({ queryKey: queryKeys.notificationsAll });
+      if (flippedToRead) {
+        queryClient.setQueryData<number>(queryKeys.unreadCount, (current) =>
+          typeof current === "number" && current > 0 ? current - 1 : current,
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.unreadCount });
+      return;
+    }
+    case "notification.deleted": {
+      if (!isRecord(payload)) return;
+      const notificationId = Number(payload.notification_id);
+      if (!Number.isFinite(notificationId)) return;
+      // Remove the row from every cached envelope (a soft-dismissed row is
+      // filtered out of the list server-side, so removal is right for both
+      // delete paths) and drop the unread badge when the row was unread.
+      let removedUnread = false;
+      queryClient.setQueriesData<{ items: AppNotification[] }>(
+        { queryKey: queryKeys.notificationsAll },
+        (data) => {
+          if (!data || !Array.isArray(data.items)) return data;
+          const existing = data.items.find((item) => item.id === notificationId);
+          if (!existing) return data;
+          if (!existing.is_read) removedUnread = true;
+          return {
+            ...data,
+            items: data.items.filter((item) => item.id !== notificationId),
+          };
+        },
+      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.notificationsAll });
+      if (removedUnread) {
+        queryClient.setQueryData<number>(queryKeys.unreadCount, (current) =>
+          typeof current === "number" && current > 0 ? current - 1 : current,
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.unreadCount });
       return;
     }
     case "pong":

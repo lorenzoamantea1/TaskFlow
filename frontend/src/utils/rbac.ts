@@ -38,7 +38,6 @@ export function effectiveTeamRole(
   return membership ? membership.role : null;
 }
 
-export const canViewProject = (role: Role | null) => atLeast(role, "viewer");
 export const canEditTasks = (role: Role | null) => atLeast(role, "member");
 export const canComment = (role: Role | null) => atLeast(role, "member");
 export const canUpload = (role: Role | null) => atLeast(role, "member");

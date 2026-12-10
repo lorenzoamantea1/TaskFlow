@@ -1,10 +1,23 @@
-"""Notification creation (with WS outbox event) and listing/marking helpers."""
+"""Notification creation, listing, marking and deletion — every mutation
+broadcasts its new state over the WS outbox (IMPROVEMENT_PLAN 5.2):
+
+- create / scan insert  -> ``notification.new``   (directed, full payload)
+- mark_read / mark_all_read -> ``notification.updated`` (directed, full
+  payload of the now-read row; mark-all emits one event per affected row so
+  the payload shape matches ``notification.new`` exactly)
+- delete (hard or soft-dismissed) -> ``notification.deleted`` (directed,
+  ``{"notification_id": id}`` payload, mirroring ``task.deleted``)
+
+All events are directed (``_user_id``) with ``project_id: None``, fanned out
+by the session dependency after commit — clients patch the unread badge and
+list instead of waiting for a refetch.
+"""
 from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import cast
 
-from sqlalchemy import CursorResult, func, insert, select, update
+from sqlalchemy import CursorResult, func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -73,10 +86,38 @@ async def mark_read(db: AsyncSession, user_id: int, notification_id: int) -> Not
         return None
     n.is_read = True
     await db.flush()
+    # Broadcast the new read state (IMPROVEMENT_PLAN 5.2) so other tabs and
+    # devices drop the unread badge without a refetch. Dispatched after the
+    # route's commit_and_outbox; the payload is the full updated row, same
+    # shape as notification.new.
+    enqueue(
+        db,
+        {
+            "type": "notification.updated",
+            "project_id": None,
+            "_user_id": user_id,
+            "payload": notification_out(n),
+        },
+    )
     return n
 
 
 async def mark_all_read(db: AsyncSession, user_id: int) -> int:
+    # Snapshot the affected rows BEFORE the bulk UPDATE: one directed
+    # notification.updated per row keeps the wire shape identical to
+    # notification.new (full notification payload) instead of inventing a
+    # bulk marker the client would have to special-case. The SELECT/UPDATE
+    # race is harmless: events are a best-effort broadcast and every client
+    # invalidates the list/unread queries on receipt anyway.
+    affected = (
+        await db.execute(
+            select(Notification).where(
+                Notification.user_id == user_id,
+                Notification.is_read.is_(False),
+                Notification.is_dismissed.is_(False),
+            )
+        )
+    ).scalars().all()
     result = await db.execute(
         update(Notification)
         .where(
@@ -87,6 +128,17 @@ async def mark_all_read(db: AsyncSession, user_id: int) -> int:
         .values(is_read=True)
     )
     await db.flush()
+    for n in affected:
+        n.is_read = True  # keep the ORM objects in sync for the payload
+        enqueue(
+            db,
+            {
+                "type": "notification.updated",
+                "project_id": None,
+                "_user_id": user_id,
+                "payload": notification_out(n),
+            },
+        )
     # UPDATE statements produce a CursorResult (rowcount) at runtime.
     return int(cast("CursorResult", result).rowcount or 0)
 
@@ -100,6 +152,7 @@ async def delete(db: AsyncSession, user_id: int, notification_id: int) -> bool:
     n = await db.get(Notification, notification_id)
     if n is None or n.user_id != user_id:
         return False
+    deleted_id = n.id  # capture before delete for the event payload
     if n.type in _SCANNED_TYPES:
         # Soft-delete: the scan deduplicates against existing rows (including
         # dismissed ones), so a hard delete would let it reappear on the next
@@ -109,6 +162,19 @@ async def delete(db: AsyncSession, user_id: int, notification_id: int) -> bool:
     else:
         await db.delete(n)
     await db.flush()
+    # Broadcast the removal (IMPROVEMENT_PLAN 5.2) — covers BOTH paths: a
+    # soft-dismissed row is filtered out of the list exactly like a hard
+    # delete, so clients remove it from the cached list either way. Payload
+    # mirrors task.deleted ({"task_id": …}) with the notification id.
+    enqueue(
+        db,
+        {
+            "type": "notification.deleted",
+            "project_id": None,
+            "_user_id": user_id,
+            "payload": {"notification_id": deleted_id},
+        },
+    )
     return True
 
 
@@ -153,11 +219,15 @@ async def _create_scan_notification(
 ) -> Notification | None:
     """Insert one scan-generated notification idempotently.
 
-    Uses a dialect-specific ``INSERT ... ON CONFLICT DO NOTHING`` so that
-    concurrent scans/GETs cannot multiply rows against the unique index on
-    ``(user_id, type, link)`` (migration 3d8b2f9a1c64). Returns the created
-    row (re-fetched so the WS payload carries its id) or ``None`` when the
-    insert was suppressed by a conflict or the row could not be read back.
+    Uses a dialect-specific ``INSERT ... ON CONFLICT DO NOTHING`` whose
+    conflict target matches the PARTIAL unique index on
+    ``(user_id, type, link) WHERE type IN ('deadline', 'overdue')``
+    (migration b1d5e8f30a92, narrowing 3d8b2f9a1c64), so concurrent
+    scans/GETs cannot multiply rows. The predicate on the conflict target is
+    required: without it the inference would not match the partial index.
+    Returns the created row (re-fetched so the WS payload carries its id) or
+    ``None`` when the insert was suppressed by a conflict or the row could
+    not be read back.
     """
     dialect = db.get_bind().dialect.name
     values = {
@@ -170,24 +240,47 @@ async def _create_scan_notification(
         "is_dismissed": False,
         "created_at": utcnow(),
     }
+    # The partial-index predicate, mirrored from the model/migration. Kept
+    # identical on both dialects so the conflict target matches the unique
+    # index create_all / alembic produce.
+    scanned_predicate = text("type IN ('deadline', 'overdue')")
     stmt: Insert
     if dialect == "postgresql":
         stmt = pg_insert(Notification).values(**values).on_conflict_do_nothing(
-            index_elements=["user_id", "type", "link"]
+            index_elements=["user_id", "type", "link"],
+            index_where=scanned_predicate,
         )
     elif dialect == "sqlite":
-        # Deliberately no conflict target: the test schema (built via
-        # Base.metadata.create_all) does not carry the unique index, and
-        # SQLite rejects a target that matches no constraint. Plain
-        # DO NOTHING is always valid; in tests the existing-row check by
-        # the caller is what guarantees dedup.
-        stmt = sqlite_insert(Notification).values(**values).on_conflict_do_nothing()
+        # The test schema (built via Base.metadata.create_all) carries the
+        # same partial unique index as prod — the model declares
+        # sqlite_where — so the conflict target matches it. SQLite supports
+        # ``ON CONFLICT ... WHERE`` since 3.24 (verified against the
+        # bundled sqlite3); a targeted clause lets the DB-level constraint
+        # do the dedup instead of relying solely on the caller's
+        # existing-row check.
+        stmt = sqlite_insert(Notification).values(**values).on_conflict_do_nothing(
+            index_elements=["user_id", "type", "link"],
+            index_where=scanned_predicate,
+        )
     else:  # pragma: no cover - production is postgres, tests are sqlite
         stmt = insert(Notification).values(**values)
     result = await db.execute(stmt)
-    rowcount = cast("CursorResult", result).rowcount
-    if rowcount is not None and rowcount < 1:
-        return None  # suppressed by ON CONFLICT — the row already exists
+    if dialect == "postgresql":
+        # Suppression detection on Postgres CANNOT use rowcount or the
+        # generic result rows: on this stack (SQLAlchemy 2.x + psycopg3) an
+        # INSERT...RETURNING reports rowcount -1 and the RETURNING rows are
+        # consumed into ``inserted_primary_key``, leaving the result proxy
+        # empty (verified empirically). The pre-fix ``rowcount < 1`` check
+        # was therefore true even for real inserts, silently skipping the
+        # WS event on every scan-created row. ``inserted_primary_key`` is
+        # the truth: set to the new id when the row was inserted, ``None``
+        # when ON CONFLICT DO NOTHING suppressed it.
+        if cast("CursorResult", result).inserted_primary_key is None:
+            return None  # suppressed by ON CONFLICT — the row already exists
+    else:
+        rowcount = cast("CursorResult", result).rowcount
+        if rowcount is not None and rowcount < 1:
+            return None  # suppressed by ON CONFLICT — the row already exists
     created = (
         await db.execute(
             select(Notification)

@@ -141,10 +141,22 @@ def main() -> int:
     hero, nav = by_title["Design landing hero"], by_title["Fix mobile nav overlap"]
 
     print("\n== 4. Kanban moves via PATCH /tasks/{id}/move ==")
+    # IMPROVEMENT_PLAN 4.4 (commit a29f751) / DEVIATIONS #18: since batch 4.4
+    # the server treats the client `position` float as a slot HINT only and
+    # recomputes the persisted position from the destination column's real
+    # neighbours (POSITION_GAP = 1000.0; empty column -> POSITION_GAP; see
+    # backend/app/repositories/task_repo.py::recompute_move_position). The
+    # in_review column is empty at this point, so the server-authoritative
+    # landing position is exactly POSITION_GAP and the moved task becomes the
+    # column's only card.
     moved = alice.call("PATCH", f"/api/tasks/{nav['id']}/move",
                        json={"status": "in_review", "position": hero["position"] + 100})
-    check("task moved to in_review with persisted position",
-          moved["status"] == "in_review" and moved["position"] == hero["position"] + 100)
+    check("task moved to in_review at server-recomputed position",
+          moved["status"] == "in_review" and moved["position"] == 1000.0)
+    col_tasks = alice.call("GET", f"/api/projects/{pid}/tasks")["items"]
+    in_review = [t for t in col_tasks if t["status"] == "in_review"]
+    check("moved task is the only card in in_review",
+          len(in_review) == 1 and in_review[0]["id"] == nav["id"])
     moved2 = bob.call("PATCH", f"/api/tasks/{hero['id']}/move",
                       json={"status": "in_progress", "position": hero["position"] + 50})
     check("bob (member) can move tasks", moved2["status"] == "in_progress")

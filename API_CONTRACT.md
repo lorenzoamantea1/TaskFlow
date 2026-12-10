@@ -55,7 +55,7 @@ Project object:
 - `PUT /api/projects/{id}` — same fields as POST plus `status`. Requires admin+ (owner can always).
 - `DELETE /api/projects/{id}` — owner or admin. Cascades tasks/comments/attachments.
 - `POST /api/projects/{id}/archive` `{archived: true|false}` → project with status `archived` or back to `active`.
-- `POST /api/projects/{id}/members` `{email, role}` → project; invites existing user, sends `invitation` notification. `DELETE /api/projects/{id}/members/{user_id}` → `{"ok": true}`. `PATCH /api/projects/{id}/members/{user_id}` `{role}` → project.
+- `POST /api/projects/{id}/members` `{email, role}` → project; adds an **existing** user by email (404 if the email has no account — pending invitations for account-less people are not supported, see DEVIATIONS #19), sends `invitation` notification. `DELETE /api/projects/{id}/members/{user_id}` → `{"ok": true}`. `PATCH /api/projects/{id}/members/{user_id}` `{role}` → project.
 - `GET /api/projects/{id}/activity` (auth) → paginated ActivityLog objects for that project.
 
 ## Tasks
@@ -91,7 +91,7 @@ Team object:
               "role": "owner", "joined_at": "..."}]}
 ```
 - `GET /api/teams` (auth) → paginated teams the caller belongs to.
-- `POST /api/teams` `{name, members?: [{"email": "...", "role": "member"}]}` → 201 team. Creator becomes `owner`. Invitations send notifications.
+- `POST /api/teams` `{name, members?: [{"email": "...", "role": "member"}]}` → 201 team. Creator becomes `owner`. Initial members must already have accounts (404 on unknown emails; no pending-invitation flow — DEVIATIONS #19). Notification sent per added member.
 - `GET /api/teams/{id}` → team. `PUT /api/teams/{id}` `{name}` (admin+). `DELETE /api/teams/{id}` (owner).
 - `POST /api/teams/{id}/members` `{email, role}` → team (admin+; sends `invitation` notification; 409 if already member; 404 if email unknown).
 - `PATCH /api/teams/{id}/members/{user_id}` `{role}` → team (admin+; cannot change owner's role).
@@ -166,7 +166,10 @@ ActivityLog object: `{"id": 1, "user_id": 2, "actor": {"id": 2, "username": "bob
 {"type": "project.updated","project_id": 1, "payload": <project>, "timestamp": "..."}
 {"type": "comment.new",    "project_id": 1, "payload": <comment>, "timestamp": "..."}
 {"type": "notification.new","project_id": null, "payload": <notification>, "timestamp": "..."}
+{"type": "notification.updated","project_id": null, "payload": <notification with is_read: true>, "timestamp": "..."}
+{"type": "notification.deleted","project_id": null, "payload": {"notification_id": 5}, "timestamp": "..."}
 ```
+Directed events (`project_id: null`) are delivered only to the target user's sockets. `notification.updated` fires on mark-read/mark-all-read (one per affected row, full notification object); `notification.deleted` fires on hard delete and soft-dismiss alike (the row leaves the list endpoint either way). Shutdown drains pending outbox dispatches for up to 5 s before cancelling the remainder (IMPROVEMENT_PLAN 5.2/5.9).
 - Delivery scope: project events go to every connected user who can access that project; `notification.new` only to its target user.
 
 ## RBAC (enforced on EVERY backend route and WS scope)

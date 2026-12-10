@@ -1,5 +1,9 @@
 /**
  * Hand-written types mirroring API_CONTRACT.md exactly (snake_case fields).
+ *
+ * Exception (§5.7 dead-code audit): response fields that no view consumes
+ * are omitted here and flagged with a comment at their interface — the
+ * server still sends them; re-add a field when the UI starts using it.
  */
 
 export type TaskStatus =
@@ -264,12 +268,12 @@ export interface AnalyticsTasks {
 export interface AnalyticsProjectRow {
   project_id: number;
   name: string;
-  status: ProjectStatus;
+  // The server also sends `status` and `deadline` (API_CONTRACT §Analytics);
+  // no view consumes them, so they are omitted (dead-code audit §5.7).
   total_tasks: number;
   completed_tasks: number;
   completion_percentage: number;
   overdue_percentage: number;
-  deadline: string | null;
 }
 
 export interface AnalyticsProjectsResponse {
@@ -285,15 +289,11 @@ export interface TeamMemberStats {
   avg_completion_hours: number;
 }
 
-export interface UserWeekCount {
-  week_start: string;
-  per_user: Record<string, number>;
-}
-
 export interface AnalyticsTeam {
   members: TeamMemberStats[];
   team_avg_completion_hours: number;
-  completed_per_user_per_week: UserWeekCount[];
+  // The server also sends `completed_per_user_per_week` (API_CONTRACT
+  // §Analytics); no view consumes it, so it is omitted (dead-code audit §5.7).
 }
 
 /* ---------------------------- request payloads ---------------------------- */
@@ -383,6 +383,8 @@ export type WsEventType =
   | "project.updated"
   | "comment.new"
   | "notification.new"
+  | "notification.updated"
+  | "notification.deleted"
   | "pong";
 
 export interface WsEvent {

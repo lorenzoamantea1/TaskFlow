@@ -78,13 +78,28 @@ describe("auth store", () => {
     expect(state.accessToken).toBe("a");
   });
 
-  it("bootstrap clears the session on a 401 from /me", async () => {
+  it("bootstrap clears the session on a 401 from /me when the refresh is rejected too", async () => {
     useAuthStore.getState().setSession({ user, access_token: "a", refresh_token: "r" });
     mockFetch("GET", /\/api\/auth\/me/, { status: 401, json: { detail: "expired" } });
+    // The client refreshes once on a 401; only an authoritative rejection
+    // (401/403) from /auth/refresh ends the session (IMPROVEMENT_PLAN §5.7).
+    mockFetch("POST", /\/api\/auth\/refresh/, { status: 401, json: { detail: "revoked" } });
     await useAuthStore.getState().bootstrap();
     const state = useAuthStore.getState();
     expect(state.status).toBe("anonymous");
     expect(state.accessToken).toBeNull();
+  });
+
+  it("bootstrap keeps the session when /me 401s but the refresh endpoint is unreachable", async () => {
+    useAuthStore.getState().setSession({ user, access_token: "a", refresh_token: "r" });
+    mockFetch("GET", /\/api\/auth\/me/, { status: 401, json: { detail: "expired" } });
+    // No /api/auth/refresh route → the one-shot refresh fails as a network
+    // error → transient (ApiError status 0), so the persisted session must
+    // survive — the same semantics an unreachable backend gets (Batch-1).
+    await useAuthStore.getState().bootstrap();
+    const state = useAuthStore.getState();
+    expect(state.status).toBe("authenticated");
+    expect(state.accessToken).toBe("a");
   });
 
   it("clear() wipes the query cache through the bridge", () => {

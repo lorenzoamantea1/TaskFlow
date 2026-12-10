@@ -14,7 +14,15 @@ alembic upgrade head
 # --forwarded-allow-ips is passed ONLY when TRUSTED_PROXY_CIDRS is non-empty;
 # otherwise uvicorn keeps its safe default (trust loopback only) and ignores
 # forwarded headers from anyone else.
-set -- app.main:app --host 0.0.0.0 --port 8000 --no-access-log --proxy-headers
+#
+# --workers 1 (IMPROVEMENT_PLAN 5.8) — DO NOT raise this without a relay.
+# WebSocket fan-out is per-process: ws_manager keeps its socket dict and the
+# outbox dispatches only within one process. With multiple uvicorn workers a
+# socket connected to worker A silently never receives events produced by
+# worker B — no error, just lost realtime updates. The pin makes the
+# constraint explicit so nobody scales workers via this image; multi-worker
+# requires a Redis pub/sub relay first (see docs/DEPLOYMENT.md item 8).
+set -- app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log --proxy-headers
 if [ -n "${TRUSTED_PROXY_CIDRS}" ]; then
   set -- "$@" --forwarded-allow-ips "${TRUSTED_PROXY_CIDRS}"
 fi

@@ -35,14 +35,4 @@ export function validateUsername(value: string): string | undefined {
   return undefined;
 }
 
-export function validateOptionalDate(value: string): string | undefined {
-  if (!value) return undefined;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Use the YYYY-MM-DD format.";
-  return undefined;
-}
-
 export type FieldErrors<T extends string> = Partial<Record<T, string>>;
-
-export function hasErrors(errors: Record<string, string | undefined>): boolean {
-  return Object.values(errors).some(Boolean);
-}

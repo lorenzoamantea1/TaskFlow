@@ -1,4 +1,15 @@
-"""Async engine / session management with proper transaction handling."""
+"""Async engine / session management with proper transaction handling.
+
+WS event flow: services enqueue events on the session (app.services.outbox);
+commit_and_outbox dispatches them best-effort AFTER the commit, as
+fire-and-forget tasks. A crash between commit and dispatch loses the event —
+clients reconcile on WS reconnect (no replay cursor).
+
+Shutdown semantics (IMPROVEMENT_PLAN 5.9): shutdown_outbox DRAINS, it does
+not cancel outright — pending dispatch tasks are awaited for up to
+OUTBOX_DRAIN_TIMEOUT_SECONDS so queued events still reach connected sockets,
+and only whatever is unfinished when that window expires is cancelled.
+"""
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
@@ -13,8 +24,13 @@ engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 # Fire-and-forget WebSocket dispatch tasks, kept referenced so they are not
-# garbage collected mid-flight and can be cancelled on shutdown.
+# garbage collected mid-flight and can be drained/cancelled on shutdown.
 _dispatch_tasks: set[asyncio.Task] = set()
+
+# Bound on how long app shutdown waits for in-flight WS dispatch tasks to
+# drain before cancelling the remainder (IMPROVEMENT_PLAN 5.9). Read at call
+# time so tests can patch it.
+OUTBOX_DRAIN_TIMEOUT_SECONDS = 5.0
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:
@@ -73,9 +89,20 @@ async def commit_and_outbox(session: AsyncSession) -> None:
 
 
 async def shutdown_outbox() -> None:
-    """Cancel in-flight WS dispatch tasks (app shutdown)."""
+    """Drain in-flight WS dispatch tasks (app shutdown).
+
+    Pending dispatches are awaited for up to OUTBOX_DRAIN_TIMEOUT_SECONDS so
+    events queued just before shutdown still reach connected sockets;
+    whatever is unfinished when the window expires is then cancelled and
+    awaited (best-effort — there is no replay cursor; clients reconcile on
+    reconnect). Previously this cancelled immediately, contradicting the
+    "drains" behaviour (IMPROVEMENT_PLAN 5.9).
+    """
     tasks = list(_dispatch_tasks)
-    for task in tasks:
+    if not tasks:
+        return
+    _done, pending = await asyncio.wait(tasks, timeout=OUTBOX_DRAIN_TIMEOUT_SECONDS)
+    for task in pending:
         task.cancel()
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)

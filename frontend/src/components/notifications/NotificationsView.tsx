@@ -91,9 +91,19 @@ export function NotificationsView() {
   const pageItems = envelope?.items ?? [];
   const items = pageItems.filter((item) => notificationFilters[item.type]);
 
-  // Honest empty-filter copy (IMPROVEMENT_PLAN §5.7): client-side type
-  // filters run after server pagination, so name what is hidden.
+  /*
+   * Filter honesty (IMPROVEMENT_PLAN §5.7): GET /api/notifications only
+   * supports `unread_only`/`page`/`page_size` (API_CONTRACT §notifications),
+   * so type filters necessarily run client-side AFTER server pagination —
+   * a page can hold fewer matches than its size suggests, or look empty.
+   * Least-invasive honest option: keep server pagination and name what is
+   * hidden — a count note above the list when the filter hides part of a
+   * page, and an explicit empty state when it hides all of it. (Passing the
+   * types to the server would need a backend `type` param; fetching a larger
+   * client window would fight the pagination envelope.)
+   */
   const hiddenTypes = NOTIFICATION_TYPES.filter((type) => !notificationFilters[type]);
+  const hiddenCount = pageItems.length - items.length;
   const filteredEmpty =
     envelope !== undefined && pageItems.length > 0 && items.length === 0;
   const hiddenLabel =
@@ -189,9 +199,18 @@ export function NotificationsView() {
       {filteredEmpty && (
         <EmptyState
           icon={<Inbox className="h-6 w-6" aria-hidden="true" />}
-          title={`No ${hiddenLabel} notifications on this page`}
-          description="Your display filters hide some types; turn them back on to see the rest."
+          title="Everything on this page is filtered out"
+          description={`All ${pageItems.length} notification(s) here are of hidden types (${hiddenLabel}). Turn the display filters back on to see them.`}
         />
+      )}
+
+      {hiddenCount > 0 && items.length > 0 && (
+        // Partial-hide honesty (§5.7): the list below is only part of this
+        // server page — say so instead of letting the count drift silently.
+        <p className="mb-2 text-caption text-ink-3">
+          {hiddenCount} notification(s) on this page are hidden by your display
+          filters ({hiddenLabel}).
+        </p>
       )}
 
       {items.length > 0 && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api, ApiError, qs } from "@/services/api";
+import { api, ApiError, qs, request } from "@/services/api";
 import { fetchCalls, mockFetch } from "@/test/fetchMock";
 
 describe("qs", () => {
@@ -129,5 +129,146 @@ describe("api client", () => {
     expect(state.accessToken).toBeNull();
     expect(state.refreshToken).toBeNull();
     expect(state.status).toBe("anonymous");
+  });
+});
+
+/**
+ * §5.7: request timeouts + refresh honesty. The fetch stub below hangs until
+ * the request's abort signal fires — exactly what a hung backend does — so
+ * the client's own timeout budget is what resolves the promise.
+ */
+describe("api client timeouts & refresh semantics", () => {
+  /** Fetch that never settles except through an abort on init.signal. */
+  function installHangingFetch(): () => void {
+    const installed = globalThis.fetch;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
+        });
+      });
+    }) as typeof fetch;
+    return () => {
+      globalThis.fetch = installed;
+    };
+  }
+
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("passes an abort signal to fetch and times a hung request out as ApiError(0)", async () => {
+    const installed = globalThis.fetch;
+    let seenSignal: AbortSignal | undefined;
+    globalThis.fetch = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      seenSignal = init?.signal ?? undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
+        });
+      });
+    }) as typeof fetch;
+    try {
+      const pending = request("/api/projects", { timeoutMs: 25 });
+      await tick();
+      // The budget has not fired yet — the request is still genuinely pending.
+      expect(seenSignal?.aborted).toBe(false);
+      await expect(pending).rejects.toMatchObject({
+        name: "ApiError",
+        status: 0,
+        message: /timed out/i,
+      });
+    } finally {
+      globalThis.fetch = installed;
+    }
+  });
+
+  it("rethrows a caller-initiated abort untouched so query cancellation stays observable", async () => {
+    const restore = installHangingFetch();
+    try {
+      const controller = new AbortController();
+      const pending = request("/api/projects", {
+        signal: controller.signal,
+        timeoutMs: 5_000,
+      });
+      await tick();
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    } finally {
+      restore();
+    }
+  });
+
+  it("keeps the session when /auth/refresh fails with a 5xx (§5.7)", async () => {
+    const { useAuthStore } = await import("@/stores/auth");
+    useAuthStore.getState().setTokens({ access_token: "tok-1", refresh_token: "r-1" });
+    const installed = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/auth/refresh")) {
+        return new Response(JSON.stringify({ detail: "boom" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.includes("/api/tasks/1")) {
+        return new Response(JSON.stringify({ detail: "expired" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return installed(input as RequestInfo, init);
+    }) as typeof fetch;
+    try {
+      // The 5xx from the refresh endpoint is a server hiccup, NOT an auth
+      // failure: the request fails transiently (status 0) and the session
+      // survives — same semantics Batch-1 gave bootstrap.
+      await expect(api.tasks.get(1)).rejects.toMatchObject({
+        name: "ApiError",
+        status: 0,
+      });
+      const state = useAuthStore.getState();
+      expect(state.accessToken).toBe("tok-1");
+      expect(state.refreshToken).toBe("r-1");
+      expect(state.status).toBe("authenticated");
+    } finally {
+      globalThis.fetch = installed;
+      useAuthStore.getState().clear();
+    }
+  });
+
+  it("clears the session when /auth/refresh rejects with a 401", async () => {
+    const { useAuthStore } = await import("@/stores/auth");
+    useAuthStore.getState().setTokens({ access_token: "tok-1", refresh_token: "r-1" });
+    const installed = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/auth/refresh")) {
+        return new Response(JSON.stringify({ detail: "revoked" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.includes("/api/tasks/1")) {
+        return new Response(JSON.stringify({ detail: "expired" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return installed(input as RequestInfo, init);
+    }) as typeof fetch;
+    try {
+      await expect(api.tasks.get(1)).rejects.toMatchObject({
+        name: "ApiError",
+        status: 401,
+      });
+      const state = useAuthStore.getState();
+      expect(state.accessToken).toBeNull();
+      expect(state.refreshToken).toBeNull();
+      expect(state.status).toBe("anonymous");
+    } finally {
+      globalThis.fetch = installed;
+    }
   });
 });
