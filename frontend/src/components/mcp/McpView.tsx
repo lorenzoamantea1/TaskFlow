@@ -389,7 +389,7 @@ export function McpView() {
                     <th
                       colSpan={3}
                       scope="rowgroup"
-                      className="pb-1 pt-5 text-left text-caption font-semibold uppercase tracking-[0.04em] text-ink-3 first:pt-0"
+                      className="pb-1.5 pt-8 text-left text-caption font-semibold uppercase tracking-[0.04em] text-ink-3"
                     >
                       {group.title}
                     </th>
