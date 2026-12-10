@@ -397,6 +397,11 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   `mcp_servers`, with `${VAR}` secret substitution from `~/.hermes/.env`),
   alongside Claude Desktop and Claude Code — one card per harness with its
   native config shape. +3 frontend tests (337 total).
+- **`/mcp` harness dropdowns**: each harness is now a disclosure row —
+  brand logo (served from `frontend/public/mcp-logos/`), name, one-line
+  tagline and chevron — collapsing its native config behind a click
+  (aria-expanded/controls, app focus-visible styling). +1 frontend test
+  (338 total); logo loading and both states verified in a real browser.
 
 ## [0.4.0] — 2026-12-09
 

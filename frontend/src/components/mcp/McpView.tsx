@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/shell/Blocks";
 import { CodeBlock } from "@/components/mcp/CodeBlock";
 import { API_URL } from "@/services/api";
@@ -177,6 +179,8 @@ const HERMES_CONFIG = `mcp_servers:
 const CLIENTS: {
   id: string;
   name: string;
+  tagline: string;
+  logo: string;
   label: string;
   blurb: string;
   code: string;
@@ -184,6 +188,8 @@ const CLIENTS: {
   {
     id: "claude-desktop",
     name: "Claude Desktop",
+    tagline: "claude_desktop_config.json · restart the app to apply",
+    logo: "/mcp-logos/claude.svg",
     label: "claude_desktop_config.json",
     blurb: "Settings → Developer → Edit Config: paste under mcpServers and restart the app.",
     code: DESKTOP_CONFIG,
@@ -191,6 +197,8 @@ const CLIENTS: {
   {
     id: "claude-code",
     name: "Claude Code",
+    tagline: "claude mcp add · user-level registration",
+    logo: "/mcp-logos/claude.svg",
     label: "shell",
     blurb: "Registers the server for your user; verify with claude mcp list.",
     code: CLAUDE_CODE_CLI,
@@ -198,6 +206,8 @@ const CLIENTS: {
   {
     id: "deepseek-harness",
     name: "DeepSeek Harness",
+    tagline: "bundle for @deepseek-ai/dsh-mcp-client · tools mcp__taskflow__*",
+    logo: "/mcp-logos/deepseek.svg",
     label: "cordis.patch.yml",
     blurb:
       'A configuration-only bundle around the shipped @deepseek-ai/dsh-mcp-client: a directory with a package.json manifest ("dsh": { "bundle": { "patch": "./cordis.patch.yml" } }) and this patch; install it from Plugins → Add plugin. The tools then appear as mcp__taskflow__* in every session.',
@@ -206,6 +216,8 @@ const CLIENTS: {
   {
     id: "pi",
     name: "Pi",
+    tagline: "~/.pi/agent/mcp.json · pi mcp add · /mcp in session",
+    logo: "/mcp-logos/pi.svg",
     label: "~/.pi/agent/mcp.json",
     blurb:
       "User-level config; a project-level .pi/mcp.json can override it in trusted projects. Or register without touching files: pi mcp add taskflow --env KEY=VALUE -- <bin>. Inspect and reconnect with /mcp inside a session.",
@@ -214,12 +226,50 @@ const CLIENTS: {
   {
     id: "hermes",
     name: "Hermes",
+    tagline: "~/.hermes/config.yaml · hermes mcp add · /reload mcp",
+    logo: "/mcp-logos/hermes.png",
     label: "~/.hermes/config.yaml",
     blurb:
       "Or register interactively: hermes mcp add taskflow --command <bin> --env KEY=VALUE. Reload a running session with /reload mcp; tools.include / tools.exclude filters which tools the agent sees.",
     code: HERMES_CONFIG,
   },
 ];
+
+/** One harness as a disclosure row: logo + name + tagline collapsed, the
+ *  native config (and its copy button) revealed on demand. */
+function ClientCard({ client }: { client: (typeof CLIENTS)[number] }) {
+  const [open, setOpen] = useState(false);
+  const panelId = `mcp-client-${client.id}`;
+  return (
+    <div className="overflow-hidden rounded-lg border border-line">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface">
+          <img src={client.logo} alt="" className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-ui font-semibold text-ink-1">{client.name}</span>
+          <span className="block truncate text-caption text-ink-3">{client.tagline}</span>
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`h-4 w-4 shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {open && (
+        <div id={panelId} className="space-y-2 border-t border-line bg-surface-2/40 px-3 py-3">
+          <p className="text-ui text-ink-2">{client.blurb}</p>
+          <CodeBlock code={client.code} label={client.label} />
+        </div>
+      )}
+    </div>
+  );
+}
 
 const ENV_VARS: { name: string; mode: string; desc: string }[] = [
   {
@@ -280,17 +330,11 @@ export function McpView() {
 
       <SectionCard
         title="2 · Connect your client"
-        description="One stdio server, five harnesses — each in that client's native config shape. Copy, point the binary at your taskflow-mcp checkout, done."
+        description="One stdio server, five harnesses — open a row for that client's native config, pre-filled with this instance's URL."
       >
-        <div className="space-y-5">
+        <div className="space-y-2">
           {CLIENTS.map((client) => (
-            <div key={client.id} className="space-y-1.5">
-              <h3 className="text-caption font-semibold uppercase tracking-[0.04em] text-ink-3">
-                {client.name}
-              </h3>
-              <p className="text-ui text-ink-2">{client.blurb}</p>
-              <CodeBlock code={client.code} label={client.label} />
-            </div>
+            <ClientCard key={client.id} client={client} />
           ))}
         </div>
       </SectionCard>

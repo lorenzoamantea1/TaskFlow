@@ -31,6 +31,15 @@ const ALL_TOOLS = [
   "create_team",
 ];
 
+/** Every harness the page documents a dropdown for. */
+const HARNESS_NAMES = [
+  "Claude Desktop",
+  "Claude Code",
+  "DeepSeek Harness",
+  "Pi",
+  "Hermes",
+];
+
 function mockClipboard(impl?: () => Promise<void>) {
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
@@ -75,11 +84,16 @@ describe("McpView", () => {
     expect(ALL_TOOLS).toHaveLength(22);
   });
 
-  it("pre-fills this instance's API URL into the configs", () => {
+  it("pre-fills this instance's API URL into the configs", async () => {
+    const user = userEvent.setup();
     render(<McpView />);
     // The "How it works" chip shows the bare URL.
     expect(screen.getByText(API_URL)).toBeInTheDocument();
-    // Install script + every harness config embeds it (6 blocks: install + 5 clients).
+    // Harness configs live behind dropdowns; open them all…
+    for (const harness of HARNESS_NAMES) {
+      await user.click(screen.getByRole("button", { name: new RegExp(harness) }));
+    }
+    // …then install script + every harness config embeds the URL (6 blocks).
     const blocks = Array.from(document.querySelectorAll("pre"))
       .map((el) => el.textContent ?? "")
       .filter((text) => text.includes(API_URL));
@@ -87,19 +101,37 @@ describe("McpView", () => {
     expect(blocks.join("")).toContain(`TASKFLOW_URL=${API_URL}`);
   });
 
-  it("covers every supported harness", () => {
+  it("covers every supported harness with a logo dropdown", () => {
     render(<McpView />);
-    for (const harness of [
-      "Claude Desktop",
-      "Claude Code",
-      "DeepSeek Harness",
-      "Pi",
-      "Hermes",
-    ]) {
-      expect(
-        screen.getByRole("heading", { name: harness, level: 3 }),
-      ).toBeInTheDocument();
+    for (const harness of HARNESS_NAMES) {
+      const trigger = screen.getByRole("button", { name: new RegExp(harness) });
+      expect(trigger).toBeInTheDocument();
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+      // Each row carries that harness's logo.
+      expect(trigger.querySelector("img")).not.toBeNull();
     }
+    const logos = Array.from(document.querySelectorAll("img")).filter((img) =>
+      img.getAttribute("src")?.startsWith("/mcp-logos/"),
+    );
+    expect(logos).toHaveLength(HARNESS_NAMES.length);
+  });
+
+  it("keeps harness configs collapsed until the row is opened", async () => {
+    const user = userEvent.setup();
+    render(<McpView />);
+    expect(
+      screen.queryByText(/failOnStartupError/),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: /DeepSeek Harness/ }),
+    );
+    // Blurb and code block both name the plugin once the row is open.
+    expect(
+      screen.getAllByText(/failOnStartupError/).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("button", { name: /DeepSeek Harness/ }),
+    ).toHaveAttribute("aria-expanded", "true");
   });
 
   it("copies a snippet to the clipboard and confirms via toast", async () => {
@@ -129,8 +161,12 @@ describe("McpView", () => {
     });
     render(<McpView />);
 
+    // Open a harness row first — collapsed configs carry no copy button.
     await user.click(
-      screen.getAllByRole("button", { name: /^copy /i })[1],
+      screen.getByRole("button", { name: /Claude Desktop/ }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /^copy claude_desktop_config/i }),
     );
 
     await waitFor(() =>
