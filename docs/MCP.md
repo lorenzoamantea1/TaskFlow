@@ -67,6 +67,70 @@ claude mcp add taskflow \
   -- /absolute/path/to/taskflow-mcp/.venv/bin/taskflow-mcp
 ```
 
+**DeepSeek Harness** — MCP servers arrive through a configuration-only
+bundle that inserts the shipped `@deepseek-ai/dsh-mcp-client` plugin. Create
+a bundle directory with a `package.json` manifest whose `"dsh"` field points
+at the patch (`"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }`), put
+this in `cordis.patch.yml`, then install the directory from **Plugins → Add
+plugin** (or have your agent install it):
+
+```yaml
+- insert:
+    - id: taskflow-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: taskflow
+        transport: stdio
+        command: /absolute/path/to/taskflow-mcp/.venv/bin/taskflow-mcp
+        env:
+          TASKFLOW_URL: http://localhost:8000
+          TASKFLOW_EMAIL: you@example.com
+          TASKFLOW_PASSWORD: "…"
+        failOnStartupError: true
+```
+
+The tools then appear as `mcp__taskflow__*` in every session of the profile.
+
+**Pi** — user-level `~/.pi/agent/mcp.json` (a project-level `.pi/mcp.json`
+overrides it in trusted projects), same `mcpServers` shape:
+
+```json
+{
+  "mcpServers": {
+    "taskflow": {
+      "command": "/absolute/path/to/taskflow-mcp/.venv/bin/taskflow-mcp",
+      "env": {
+        "TASKFLOW_URL": "http://localhost:8000",
+        "TASKFLOW_EMAIL": "you@example.com",
+        "TASKFLOW_PASSWORD": "…"
+      }
+    }
+  }
+}
+```
+
+Or without touching files: `pi mcp add taskflow --env KEY=VALUE -- <bin>`;
+`/mcp` inside a session inspects, reconnects and toggles servers.
+
+**Hermes** — `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  taskflow:
+    command: "/absolute/path/to/taskflow-mcp/.venv/bin/taskflow-mcp"
+    env:
+      TASKFLOW_URL: "http://localhost:8000"
+      TASKFLOW_EMAIL: "you@example.com"
+      # ${VAR} placeholders resolve from the environment (including
+      # ~/.hermes/.env) at connect time — use them to keep secrets out
+      # of config.yaml.
+      TASKFLOW_PASSWORD: "…"
+```
+
+Or `hermes mcp add taskflow --command <bin> --env KEY=VALUE`; reload a
+running session with `/reload mcp`. `tools.include` / `tools.exclude`
+per server filters which tools the agent sees.
+
 **Any other client** — same shape: a stdio command plus the env vars above.
 The server advertises the name `TaskFlow` and on-connect instructions that
 tell the agent to start with `taskflow_whoami`.

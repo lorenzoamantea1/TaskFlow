@@ -390,6 +390,13 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   every snippet (toast-confirmed, error toast when the browser blocks the
   clipboard). +5 frontend tests (336 total); verified in a real browser
   (login → nav link → render → clipboard round-trip).
+- **Harness coverage** on the `/mcp` page and in both repos' MCP docs: the
+  connect guide now documents DeepSeek Harness (configuration-only bundle
+  around `@deepseek-ai/dsh-mcp-client`, stdio transport), Pi
+  (`~/.pi/agent/mcp.json` or `pi mcp add`) and Hermes (`~/.hermes/config.yaml`
+  `mcp_servers`, with `${VAR}` secret substitution from `~/.hermes/.env`),
+  alongside Claude Desktop and Claude Code — one card per harness with its
+  native config shape. +3 frontend tests (337 total).
 
 ## [0.4.0] — 2026-12-09
 

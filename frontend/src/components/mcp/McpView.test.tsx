@@ -79,12 +79,27 @@ describe("McpView", () => {
     render(<McpView />);
     // The "How it works" chip shows the bare URL.
     expect(screen.getByText(API_URL)).toBeInTheDocument();
-    // All three code blocks (install, desktop config, CLI) embed it.
+    // Install script + every harness config embeds it (6 blocks: install + 5 clients).
     const blocks = Array.from(document.querySelectorAll("pre"))
       .map((el) => el.textContent ?? "")
       .filter((text) => text.includes(API_URL));
-    expect(blocks).toHaveLength(3);
+    expect(blocks).toHaveLength(6);
     expect(blocks.join("")).toContain(`TASKFLOW_URL=${API_URL}`);
+  });
+
+  it("covers every supported harness", () => {
+    render(<McpView />);
+    for (const harness of [
+      "Claude Desktop",
+      "Claude Code",
+      "DeepSeek Harness",
+      "Pi",
+      "Hermes",
+    ]) {
+      expect(
+        screen.getByRole("heading", { name: harness, level: 3 }),
+      ).toBeInTheDocument();
+    }
   });
 
   it("copies a snippet to the clipboard and confirms via toast", async () => {

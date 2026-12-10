@@ -129,6 +129,98 @@ const CLAUDE_CODE_CLI = `claude mcp add taskflow \\
   -e TASKFLOW_PASSWORD='your-password' \\
   -- ${MCP_BIN}`;
 
+/** DeepSeek Harness connects through a configuration-only bundle that
+ *  inserts the shipped @deepseek-ai/dsh-mcp-client plugin. */
+const DSH_BUNDLE_PATCH = `- insert:
+    - id: taskflow-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: taskflow
+        transport: stdio
+        command: ${MCP_BIN}
+        env:
+          TASKFLOW_URL: ${API_URL}
+          TASKFLOW_EMAIL: you@example.com
+          TASKFLOW_PASSWORD: your-password
+        failOnStartupError: true`;
+
+const PI_CONFIG = JSON.stringify(
+  {
+    mcpServers: {
+      taskflow: {
+        command: MCP_BIN,
+        env: {
+          TASKFLOW_URL: API_URL,
+          TASKFLOW_EMAIL: "you@example.com",
+          TASKFLOW_PASSWORD: "your-password",
+        },
+      },
+    },
+  },
+  null,
+  2,
+);
+
+const HERMES_CONFIG = `mcp_servers:
+  taskflow:
+    command: "${MCP_BIN}"
+    env:
+      TASKFLOW_URL: "${API_URL}"
+      TASKFLOW_EMAIL: "you@example.com"
+      # \$\{TASKFLOW_PASSWORD\} placeholders are resolved from the environment
+      # (including ~/.hermes/.env) at connect time, keeping secrets out of
+      # config.yaml — use them here if you prefer.
+      TASKFLOW_PASSWORD: "your-password"`;
+
+/** The harnesses this page documents a connection for, each in that
+ *  client's native config shape. Same stdio server underneath. */
+const CLIENTS: {
+  id: string;
+  name: string;
+  label: string;
+  blurb: string;
+  code: string;
+}[] = [
+  {
+    id: "claude-desktop",
+    name: "Claude Desktop",
+    label: "claude_desktop_config.json",
+    blurb: "Settings → Developer → Edit Config: paste under mcpServers and restart the app.",
+    code: DESKTOP_CONFIG,
+  },
+  {
+    id: "claude-code",
+    name: "Claude Code",
+    label: "shell",
+    blurb: "Registers the server for your user; verify with claude mcp list.",
+    code: CLAUDE_CODE_CLI,
+  },
+  {
+    id: "deepseek-harness",
+    name: "DeepSeek Harness",
+    label: "cordis.patch.yml",
+    blurb:
+      'A configuration-only bundle around the shipped @deepseek-ai/dsh-mcp-client: a directory with a package.json manifest ("dsh": { "bundle": { "patch": "./cordis.patch.yml" } }) and this patch; install it from Plugins → Add plugin. The tools then appear as mcp__taskflow__* in every session.',
+    code: DSH_BUNDLE_PATCH,
+  },
+  {
+    id: "pi",
+    name: "Pi",
+    label: "~/.pi/agent/mcp.json",
+    blurb:
+      "User-level config; a project-level .pi/mcp.json can override it in trusted projects. Or register without touching files: pi mcp add taskflow --env KEY=VALUE -- <bin>. Inspect and reconnect with /mcp inside a session.",
+    code: PI_CONFIG,
+  },
+  {
+    id: "hermes",
+    name: "Hermes",
+    label: "~/.hermes/config.yaml",
+    blurb:
+      "Or register interactively: hermes mcp add taskflow --command <bin> --env KEY=VALUE. Reload a running session with /reload mcp; tools.include / tools.exclude filters which tools the agent sees.",
+    code: HERMES_CONFIG,
+  },
+];
+
 const ENV_VARS: { name: string; mode: string; desc: string }[] = [
   {
     name: "TASKFLOW_URL",
@@ -153,11 +245,11 @@ const ENV_VARS: { name: string; mode: string; desc: string }[] = [
 ];
 
 /**
- * /mcp — setup guide for the TaskFlow MCP server (mcp/ in the repo): what
- * it is, how to install it, how to point Claude Desktop / Claude Code (or
- * any MCP client) at *this* instance, and the full tool reference. Static
- * content — nothing here fetches; the instance URL comes from the same
- * API_URL the app itself uses.
+ * /mcp — setup guide for the TaskFlow MCP server (taskflow-mcp repo): what
+ * it is, how to install it, how to point Claude Desktop / Claude Code /
+ * DeepSeek Harness / Pi / Hermes (or any MCP client) at *this* instance,
+ * and the full tool reference. Static content — nothing here fetches; the
+ * instance URL comes from the same API_URL the app itself uses.
  */
 export function McpView() {
   return (
@@ -188,11 +280,18 @@ export function McpView() {
 
       <SectionCard
         title="2 · Connect your client"
-        description="The server waits on stdio like every MCP server — you never type into it; your AI client spawns it."
+        description="One stdio server, five harnesses — each in that client's native config shape. Copy, point the binary at your taskflow-mcp checkout, done."
       >
-        <div className="space-y-4">
-          <CodeBlock code={DESKTOP_CONFIG} label="Claude Desktop — claude_desktop_config.json" />
-          <CodeBlock code={CLAUDE_CODE_CLI} label="Claude Code" />
+        <div className="space-y-5">
+          {CLIENTS.map((client) => (
+            <div key={client.id} className="space-y-1.5">
+              <h3 className="text-caption font-semibold uppercase tracking-[0.04em] text-ink-3">
+                {client.name}
+              </h3>
+              <p className="text-ui text-ink-2">{client.blurb}</p>
+              <CodeBlock code={client.code} label={client.label} />
+            </div>
+          ))}
         </div>
       </SectionCard>
 

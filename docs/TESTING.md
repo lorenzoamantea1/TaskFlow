@@ -34,7 +34,7 @@ idiom).
   password limit, null-on-update 422s, LIKE wildcard escaping, reset
   session revocation, and activity-feed visibility gating.
 
-## 2 · Frontend — vitest (336 tests)
+## 2 · Frontend — vitest (337 tests)
 
 ```bash
 cd frontend && npm run test          # single run
