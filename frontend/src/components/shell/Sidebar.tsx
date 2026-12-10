@@ -123,12 +123,13 @@ export function Sidebar({
             href="/dashboard"
             className="flex items-center gap-2 text-ui font-semibold text-ink-1"
           >
-            {/* Chunky brand mark: oversized + heavier stroke, no backing box
-                (deliberate deviation from the plan's ink-1 chip). */}
+            {/* Brand mark: slightly oversized + a touch heavier than the
+                app-wide 1.75 stroke, no backing box (user-tuned: "less
+                chunky" than the 24px/2.5 first pass). */}
             <Icon
               icon={KanbanSquare}
-              className="h-6 w-6 text-ink-1"
-              strokeWidth={2.5}
+              className="h-5 w-5 text-ink-1"
+              strokeWidth={2}
             />
             {APP_NAME}
           </Link>
