@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/shell/Blocks";
 import { CodeBlock } from "@/components/mcp/CodeBlock";
@@ -378,27 +378,43 @@ export function McpView() {
         title={`4 · Tool reference (${TOTAL_TOOLS} tools)`}
         description="Every tool returns the same JSON shapes as the REST API; errors come back as tool errors carrying the HTTP status and the API's own message."
       >
-        <div className="space-y-5">
-          {TOOL_GROUPS.map((group) => (
-            <div key={group.title}>
-              <h3 className="mb-2 text-caption font-semibold uppercase tracking-[0.04em] text-ink-3">
-                {group.title}
-              </h3>
-              <ul className="space-y-1.5">
-                {group.tools.map((tool) => (
-                  <li key={tool.name} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption text-ink-1">
-                      {tool.name}
-                    </code>
-                    {tool.params && (
-                      <span className="font-mono text-micro text-ink-3">({tool.params})</span>
-                    )}
-                    <span className="text-ui text-ink-2">{tool.desc}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        {/* One borderless table for all groups so the name, parameter and
+            description columns line up across the whole reference. */}
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <tbody>
+              {TOOL_GROUPS.map((group) => (
+                <Fragment key={group.title}>
+                  <tr>
+                    <th
+                      colSpan={3}
+                      scope="rowgroup"
+                      className="pb-1 pt-5 text-left text-caption font-semibold uppercase tracking-[0.04em] text-ink-3 first:pt-0"
+                    >
+                      {group.title}
+                    </th>
+                  </tr>
+                  {group.tools.map((tool) => (
+                    <tr key={tool.name}>
+                      <th scope="row" className="py-1.5 pr-3 font-normal align-top">
+                        <code className="whitespace-nowrap rounded bg-surface-2 px-1.5 py-0.5 font-mono text-caption text-ink-1">
+                          {tool.name}
+                        </code>
+                      </th>
+                      <td className="py-1.5 pr-4 align-top">
+                        {tool.params && (
+                          <span className="block max-w-64 font-mono text-micro text-ink-3">
+                            ({tool.params})
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-1.5 align-top text-ui text-ink-2">{tool.desc}</td>
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
         </div>
       </SectionCard>
 

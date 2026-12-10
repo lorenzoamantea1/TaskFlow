@@ -402,6 +402,10 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   tagline and chevron — collapsing its native config behind a click
   (aria-expanded/controls, app focus-visible styling). +1 frontend test
   (338 total); logo loading and both states verified in a real browser.
+- **`/mcp` tool reference as an invisible table**: one borderless table for
+  all five groups (group titles as spanner rows, tool names as row headers)
+  so the name, parameter and description columns line up across the whole
+  reference instead of jittering per row.
 
 ## [0.4.0] — 2026-12-09
 
