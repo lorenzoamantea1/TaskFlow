@@ -159,8 +159,7 @@ export interface ActivityParts {
 
 /**
  * Split an activity phrase into verb / object so views can set the object in
- * ink-1 medium and the verb in ink-2 (plan §4.3). `describeActivity` stays
- * the flat-string API for callers that don't need the split.
+ * ink-1 medium and the verb in ink-2 (plan §4.3).
  */
 export function describeActivityParts(log: ActivityLog): ActivityParts {
   const phrase = ACTIVITY_PHRASES[log.action] ?? log.action.replace(".", " ");
@@ -180,7 +179,9 @@ export function describeActivityParts(log: ActivityLog): ActivityParts {
   return { verb: phrase.slice(0, space), object: `${phrase.slice(space + 1)}${suffix}` };
 }
 
-export function describeActivity(log: ActivityLog): string {
-  const { verb, object } = describeActivityParts(log);
-  return object ? `${verb} ${object}` : verb;
-}
+/** Quiet status dot per project status (plan §4.4 chip language). */
+export const PROJECT_STATUS_DOT: Record<ProjectStatus, string> = {
+  active: "bg-status-in-progress-dot",
+  completed: "bg-status-completed-dot",
+  archived: "bg-status-backlog-dot",
+};

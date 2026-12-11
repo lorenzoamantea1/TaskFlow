@@ -402,6 +402,15 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   tagline and chevron — collapsing its native config behind a click
   (aria-expanded/controls, app focus-visible styling). +1 frontend test
   (338 total); logo loading and both states verified in a real browser.
+- **Phase-1 cleanup (frontend)**: single nav source (`shell/nav.ts`) fixing
+  command-palette drift (it had lost /activity and /mcp); `useDebouncedValue`
+  hook (with an imperative flush for the Clear-filters buttons) replaces three
+  hand-rolled ref+setTimeout blocks; `StatCard` gains a whole-card `href`
+  variant, deleting DashboardView's duplicated `StatLink`; the project status
+  dot map consolidates into `labels.ts`; hand-rolled progress bars use the
+  shared `ProgressBar`; Toaster moves to semantic tokens; dead code removed
+  (`describeActivity`, `.btn-link`, the inert `cacheComponents` flag).
+  +2 frontend tests (340 total).
 - **`/mcp` tool reference as an invisible table**: one borderless table for
   all five groups (group titles as spanner rows, tool names as row headers)
   so the name, parameter and description columns line up across the whole

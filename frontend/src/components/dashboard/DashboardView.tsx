@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -10,7 +9,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { PageHeader, SectionCard } from "@/components/shell/Blocks";
+import { PageHeader, SectionCard, StatCard } from "@/components/shell/Blocks";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, InlineError, Skeleton, SkeletonStats } from "@/components/ui/States";
@@ -38,50 +37,9 @@ const ThroughputChart = dynamic(() => import("@/components/charts/ThroughputChar
 });
 
 /*
- * Stat card that is a whole-card link (Batch 6 §4): same anatomy as the
- * shell's StatCard plus the interactive `card-hover` treatment and a focus
- * ring, so the deep-link affordance reads without changing the layout.
- * (Blocks.tsx is owned by another workstream, so the variant lives here.)
+ * Stat row: 2×2 on mobile/tablet (plan §8), 4-across from lg. Each card
+ * deep-links into the search page's filter matrix (Batch 6 §4).
  */
-function StatLink({
-  label,
-  value,
-  hint,
-  tone = "default",
-  icon,
-  href,
-}: {
-  label: string;
-  value: string | number;
-  hint?: string;
-  tone?: "default" | "danger" | "success" | "info";
-  icon?: ReactNode;
-  href: string;
-}) {
-  const tones = {
-    default: "text-ink-1",
-    danger: "text-danger-text",
-    success: "text-success-text",
-    info: "text-accent-strong",
-  };
-  return (
-    <Link
-      href={href}
-      aria-label={`${label}: ${value}. Open details.`}
-      className="card card-hover block p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
-          {label}
-        </p>
-        <span className="text-ink-3">{icon}</span>
-      </div>
-      <p className={`mt-2 text-stat font-semibold tabular-nums ${tones[tone]}`}>{value}</p>
-      {hint && <p className="mt-1 text-caption text-ink-3">{hint}</p>}
-    </Link>
-  );
-}
-
 export function DashboardView() {
   const user = useAuthStore((state) => state.user);
   const overviewQuery = useAnalyticsOverview();
@@ -145,14 +103,14 @@ export function DashboardView() {
       {/* Stat row: 2×2 on mobile/tablet (plan §8), 4-across from lg. Each
           card deep-links into the search page's filter matrix (Batch 6 §4). */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatLink
+        <StatCard
           label="Projects"
           value={overview.total_projects}
           hint="Visible to you"
           icon={<Icon icon={FolderKanban} className="h-4 w-4" />}
           href="/projects"
         />
-        <StatLink
+        <StatCard
           label="Active tasks"
           value={overview.active_tasks}
           hint="Not completed yet"
@@ -160,7 +118,7 @@ export function DashboardView() {
           icon={<Icon icon={Clock3} className="h-4 w-4" />}
           href="/search?status=todo,in_progress,in_review"
         />
-        <StatLink
+        <StatCard
           label="Completed"
           value={overview.completed_tasks}
           hint={`${overview.tasks_completed_last_7_days} in the last 7 days`}
@@ -168,7 +126,7 @@ export function DashboardView() {
           icon={<Icon icon={CheckCircle2} className="h-4 w-4" />}
           href="/search?status=completed"
         />
-        <StatLink
+        <StatCard
           label="Overdue"
           value={overview.overdue_tasks}
           hint="Past their due date"

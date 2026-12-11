@@ -3,39 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Activity,
-  BarChart3,
-  Bell,
-  Bot,
-  LayoutDashboard,
-  Settings,
-  Users,
-  FolderKanban,
-  UserCircle,
-  X,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Icon } from "@/components/ui/Icon";
 import { useUnreadNotificationCount } from "@/hooks/useNotifications";
 import { useAuthStore } from "@/stores/auth";
 import { cn } from "@/utils/cn";
-
-type NavItem = { href: string; label: string; icon: LucideIcon; group: "workspace" | "you" };
-
-const NAV: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, group: "workspace" },
-  { href: "/projects", label: "Projects", icon: FolderKanban, group: "workspace" },
-  { href: "/teams", label: "Teams", icon: Users, group: "workspace" },
-  { href: "/analytics", label: "Analytics", icon: BarChart3, group: "workspace" },
-  { href: "/activity", label: "Activity", icon: Activity, group: "workspace" },
-  { href: "/notifications", label: "Notifications", icon: Bell, group: "you" },
-  { href: "/profile", label: "Profile", icon: UserCircle, group: "you" },
-  { href: "/settings", label: "Settings", icon: Settings, group: "you" },
-  { href: "/mcp", label: "MCP", icon: Bot, group: "you" },
-];
+import { NAV, type NavItem } from "./nav";
 
 const GROUP_LABELS: Record<NavItem["group"], string> = {
   workspace: "Workspace",

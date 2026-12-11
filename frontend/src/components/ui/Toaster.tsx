@@ -6,8 +6,8 @@ import { useToastStore, type Toast } from "@/stores/toast";
 import { cn } from "@/utils/cn";
 
 const ICONS = {
-  success: <CheckCircle2 className="h-5 w-5 text-emerald-500" aria-hidden="true" />,
-  error: <TriangleAlert className="h-5 w-5 text-red-500" aria-hidden="true" />,
+  success: <CheckCircle2 className="h-5 w-5 text-success-text" aria-hidden="true" />,
+  error: <TriangleAlert className="h-5 w-5 text-danger-text" aria-hidden="true" />,
   info: <Info className="h-5 w-5 text-accent" aria-hidden="true" />,
 };
 
@@ -31,9 +31,7 @@ function ToastRow({ toast }: { toast: Toast }) {
       role="status"
       className={cn(
         "animate-toast-in pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-surface p-4 shadow-e2",
-        toast.variant === "error"
-          ? "border-red-200 dark:border-red-900"
-          : "border-line",
+        toast.variant === "error" ? "border-danger/40" : "border-line",
       )}
     >
       {ICONS[toast.variant]}

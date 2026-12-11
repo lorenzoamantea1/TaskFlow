@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 
 /* Page-level building blocks (plan §3.3): quiet hierarchy — hairline
    breadcrumb meta, 24px page title, 13px description, right-aligned actions. */
@@ -71,12 +72,15 @@ export function StatCard({
   hint,
   tone = "default",
   icon,
+  href,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   tone?: "default" | "danger" | "success" | "info";
   icon?: ReactNode;
+  /** Whole-card deep link: same anatomy, plus hover/focus affordances. */
+  href?: string;
 }) {
   const tones = {
     default: "text-ink-1",
@@ -84,8 +88,8 @@ export function StatCard({
     success: "text-success-text",
     info: "text-accent-strong",
   };
-  return (
-    <div className="card p-4">
+  const body = (
+    <>
       <div className="flex items-center justify-between gap-2">
         <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
           {label}
@@ -94,6 +98,18 @@ export function StatCard({
       </div>
       <p className={`mt-2 text-stat font-semibold tabular-nums ${tones[tone]}`}>{value}</p>
       {hint && <p className="mt-1 text-caption text-ink-3">{hint}</p>}
-    </div>
+    </>
   );
+  if (href) {
+    return (
+      <Link
+        href={href}
+        aria-label={`${label}: ${value}. Open details.`}
+        className="card card-hover block p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        {body}
+      </Link>
+    );
+  }
+  return <div className="card p-4">{body}</div>;
 }

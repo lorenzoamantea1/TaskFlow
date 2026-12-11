@@ -44,9 +44,11 @@ import {
   type ProjectUpdateInput,
   type Role,
 } from "@/types/api";
+import { ProgressBar } from "@/components/ui/Progress";
 import {
   PRIORITY_DOT,
   PRIORITY_LABELS,
+  PROJECT_STATUS_DOT,
   PROJECT_STATUS_LABELS,
 } from "@/utils/labels";
 import { cn } from "@/utils/cn";
@@ -165,22 +167,14 @@ export function ProjectDetailView() {
       <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-y border-line py-2">
         <MetaCell label="Completion">
           <span className="flex items-center gap-2">
-            <span
-              role="progressbar"
-              aria-valuenow={Math.round(project.progress * 100)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Project completion"
-              className="h-1 w-24 overflow-hidden rounded-full bg-surface-2"
-            >
-              <span
-                className={cn(
-                  "block h-full rounded-full",
-                  project.progress >= 1 ? "bg-status-completed-dot" : "bg-accent",
-                )}
-                style={{ width: `${Math.min(100, Math.max(0, project.progress * 100))}%` }}
-              />
-            </span>
+            <ProgressBar
+              value={project.progress}
+              label="Project completion"
+              tone={project.progress >= 1 ? "emerald" : "indigo"}
+              size="sm"
+              showLabel={false}
+              className="w-24"
+            />
             <span className="num text-caption text-ink-1">
               {formatPercent(project.progress)}
             </span>
@@ -192,7 +186,7 @@ export function ProjectDetailView() {
         <MetaSeparator />
         <MetaCell label="Status">
           <QuietAnnotation
-            dotClass={PROJECT_STATUS_DOT_CLASS[project.status]}
+            dotClass={PROJECT_STATUS_DOT[project.status]}
             label={PROJECT_STATUS_LABELS[project.status]}
           />
         </MetaCell>
@@ -352,13 +346,6 @@ function QuietAnnotation({ dotClass, label }: { dotClass: string; label: string 
     </span>
   );
 }
-
-/** Quiet dot per project status (plan §4.4 chip language). */
-const PROJECT_STATUS_DOT_CLASS: Record<ProjectStatus, string> = {
-  active: "bg-status-in-progress-dot",
-  completed: "bg-status-completed-dot",
-  archived: "bg-status-backlog-dot",
-};
 
 function MembersTab({
   projectId,

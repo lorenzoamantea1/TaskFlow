@@ -8,22 +8,13 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import {
-  BarChart3,
-  Bell,
-  CheckCheck,
-  FolderKanban,
-  LayoutDashboard,
-  Search,
-  Settings,
-  UserCircle,
-  Users,
-} from "lucide-react";
+import { CheckCheck, FolderKanban, Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/ui/Icon";
 import { useMarkAllNotificationsRead } from "@/hooks/useNotifications";
 import { queryKeys } from "@/services/queryKeys";
+import { PALETTE_NAV } from "@/components/shell/nav";
 import { cn } from "@/utils/cn";
 import type { Paginated, Project } from "@/types/api";
 
@@ -47,18 +38,6 @@ interface CommandItem {
   icon: LucideIcon;
   run: () => void;
 }
-
-/** Navigation mirrors the Sidebar (Sidebar.tsx NAV) plus the /search route. */
-const NAV_ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/projects", label: "Projects", icon: FolderKanban },
-  { href: "/teams", label: "Teams", icon: Users },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/notifications", label: "Notifications", icon: Bell },
-  { href: "/search", label: "Search", icon: Search },
-  { href: "/profile", label: "Profile", icon: UserCircle },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
 
 const RESULT_LIMIT = 30;
 
@@ -105,7 +84,7 @@ export function CommandPalette() {
       setOpen(false);
       router.push(href);
     };
-    const nav: CommandItem[] = NAV_ITEMS.map((item) => ({
+    const nav: CommandItem[] = PALETTE_NAV.map((item) => ({
       id: `nav:${item.href}`,
       label: item.label,
       hint: item.href,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, List, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
@@ -18,6 +18,7 @@ import { Select, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Segmented } from "@/components/ui/Segmented";
 import { Pagination } from "@/components/ui/Tabs";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useProjects } from "@/hooks/useProjects";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
@@ -38,24 +39,10 @@ export function ProjectsView() {
   const [status, setStatus] = useState("");
   const [priority, setPriority] = useState("");
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [debouncedSearch, flushSearch] = useDebouncedValue(search);
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
-
-  const searchTimerRef = useRef<number | null>(null);
-  const clearSearchTimer = () => {
-    if (searchTimerRef.current !== null) {
-      window.clearTimeout(searchTimerRef.current);
-      searchTimerRef.current = null;
-    }
-  };
-  // Cancel a pending debounce on unmount.
-  useEffect(() => {
-    return () => {
-      if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
-    };
-  }, []);
 
   // Any filter change invalidates the current page position. Adjusted during
   // render (not in an effect) per the React "state from props" pattern.
@@ -102,12 +89,6 @@ export function ProjectsView() {
 
   const roleFor = (project: Project) => effectiveProjectRole(project, user?.id);
 
-  const applySearch = (value: string) => {
-    setSearch(value);
-    clearSearchTimer();
-    searchTimerRef.current = window.setTimeout(() => setDebouncedSearch(value), 300);
-  };
-
   return (
     <>
       <PageHeader
@@ -152,7 +133,7 @@ export function ProjectsView() {
           />
           <Input
             value={search}
-            onChange={(event) => applySearch(event.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
             placeholder="Search name or description…"
             aria-label="Search projects"
             className="pl-9"
@@ -189,11 +170,10 @@ export function ProjectsView() {
             type="button"
             className="btn btn-ghost text-ui"
             onClick={() => {
-              clearSearchTimer();
+              setSearch("");
+              flushSearch();
               setStatus("");
               setPriority("");
-              setSearch("");
-              setDebouncedSearch("");
             }}
           >
             Clear filters

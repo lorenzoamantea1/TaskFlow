@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
@@ -12,6 +12,7 @@ import { Pagination } from "@/components/ui/Tabs";
 import { Select } from "@/components/ui/Field";
 import { useProjects } from "@/hooks/useProjects";
 import { useTasks } from "@/hooks/useTasks";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { cn } from "@/utils/cn";
 import { COLUMN_TITLES, KANBAN_COLUMNS } from "@/utils/kanban";
 import { PRIORITY_DOT, PRIORITY_LABELS } from "@/utils/labels";
@@ -178,20 +179,14 @@ export function SearchView() {
   // Instant search (plan §4.13): the URL is the query state, so typing pushes
   // a debounced replace — Enter still submits immediately. Other filters are
   // preserved because updateParams merges into the live query string.
-  const debounceRef = useRef<number | null>(null);
+  const [debouncedDraft] = useDebouncedValue(draft);
   useEffect(() => {
-    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
-    if (draft === q) return;
-    debounceRef.current = window.setTimeout(() => {
-      updateParams({ q: draft.trim() || null });
-    }, 300);
-    return () => {
-      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
-    };
+    if (debouncedDraft === q) return;
+    updateParams({ q: debouncedDraft.trim() || null });
     // updateParams closes over `params`; re-running on every params change
-    // keeps the pending timeout pointed at the freshest query string.
+    // keeps the pending update pointed at the freshest query string.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, q, params, router]);
+  }, [debouncedDraft, q, params, router]);
 
   const toggleStatus = (status: TaskStatus) => {
     const next = statuses.includes(status)

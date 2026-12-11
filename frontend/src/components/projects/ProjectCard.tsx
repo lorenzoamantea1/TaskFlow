@@ -12,21 +12,16 @@ import {
 import { AvatarGroup } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
-import type { Project, ProjectStatus } from "@/types/api";
+import type { Project } from "@/types/api";
+import { ProgressBar } from "@/components/ui/Progress";
 import {
   PRIORITY_DOT,
   PRIORITY_LABELS,
+  PROJECT_STATUS_DOT,
   PROJECT_STATUS_LABELS,
 } from "@/utils/labels";
 import { formatDate, formatPercent, isOverdueDate } from "@/utils/dates";
 import { cn } from "@/utils/cn";
-
-/** Quiet status chip: 6px dot + 11px label, no ring/tint (plan §4.4). */
-const PROJECT_STATUS_DOT: Record<ProjectStatus, string> = {
-  active: "bg-status-in-progress-dot",
-  completed: "bg-status-completed-dot",
-  archived: "bg-status-backlog-dot",
-};
 
 export function ProjectCard({
   project,
@@ -155,22 +150,14 @@ export function ProjectCard({
       </p>
 
       <div className="flex items-center gap-2">
-        <div
-          role="progressbar"
-          aria-valuenow={Math.round(project.progress * 100)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={`${project.name} completion`}
-          className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2"
-        >
-          <div
-            className={cn(
-              "h-full rounded-full",
-              completed ? "bg-status-completed-dot" : "bg-accent",
-            )}
-            style={{ width: `${Math.min(100, Math.max(0, project.progress * 100))}%` }}
-          />
-        </div>
+        <ProgressBar
+          value={project.progress}
+          label={`${project.name} completion`}
+          tone={completed ? "emerald" : "indigo"}
+          size="sm"
+          showLabel={false}
+          className="flex-1"
+        />
         <span className="num shrink-0 text-caption text-ink-2">
           {project.completed_task_count}/{project.task_count} ·{" "}
           {formatPercent(project.progress)}

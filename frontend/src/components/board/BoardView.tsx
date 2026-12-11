@@ -5,7 +5,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactElement,
 } from "react";
@@ -26,6 +25,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { Input, Select } from "@/components/ui/Field";
 import { useProject, useProjectTags } from "@/hooks/useProjects";
 import { useDuplicateTask, useMoveTask, useProjectTasks } from "@/hooks/useTasks";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAuthStore } from "@/stores/auth";
 import { ApiError } from "@/services/api";
 import { effectiveProjectRole, canEditTasks } from "@/utils/rbac";
@@ -77,8 +77,9 @@ export function BoardView() {
   // router.replace (no history spam, no scroll jump).
   const [q, setQ] = useState(() => searchParams.get("q") ?? "");
   // The debounced twin of `q` — the ONLY value filtering reads (4.7b). It
-  // also seeds from the URL so a shared link filters on first paint.
-  const [debouncedQ, setDebouncedQ] = useState(() => searchParams.get("q") ?? "");
+  // seeds from `q` (itself seeded from the URL) so a shared link filters on
+  // first paint and typing settles 300 ms after the last keystroke.
+  const [debouncedQ, flushQ] = useDebouncedValue(q, BOARD_SEARCH_DEBOUNCE_MS);
   const [priority, setPriority] = useState<"" | Priority>(() => {
     const value = searchParams.get("priority");
     return value !== null && (PRIORITIES as readonly string[]).includes(value)
@@ -103,31 +104,6 @@ export function BoardView() {
   const [expandedColumns, setExpandedColumns] = useState<
     Partial<Record<TaskStatus, boolean>>
   >({});
-
-  // Search debounce (4.7b), mirroring ProjectsView: the input updates `q`
-  // instantly; the applied filter follows 300 ms after the last keystroke.
-  const searchTimerRef = useRef<number | null>(null);
-  const clearSearchTimer = () => {
-    if (searchTimerRef.current !== null) {
-      window.clearTimeout(searchTimerRef.current);
-      searchTimerRef.current = null;
-    }
-  };
-  // Cancel a pending debounce on unmount.
-  useEffect(() => {
-    return () => {
-      if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
-    };
-  }, []);
-
-  const applySearch = (value: string) => {
-    setQ(value);
-    clearSearchTimer();
-    searchTimerRef.current = window.setTimeout(
-      () => setDebouncedQ(value),
-      BOARD_SEARCH_DEBOUNCE_MS,
-    );
-  };
 
   // Batch 6 §8: applied filters are mirrored into the URL (replace, not push —
   // filter churn must not flood the history stack, and `scroll: false` keeps
@@ -298,7 +274,7 @@ export function BoardView() {
         <div className="flex min-h-12 flex-wrap items-center gap-2 px-3 py-2">
           <Input
             value={q}
-            onChange={(event) => applySearch(event.target.value)}
+            onChange={(event) => setQ(event.target.value)}
             placeholder="Search tasks…"
             aria-label="Search tasks"
             className="w-52"
@@ -367,9 +343,8 @@ export function BoardView() {
               type="button"
               className="btn btn-ghost text-caption"
               onClick={() => {
-                clearSearchTimer();
                 setQ("");
-                setDebouncedQ("");
+                flushQ();
                 setPriority("");
                 setAssigneeId("all");
                 setTag("");

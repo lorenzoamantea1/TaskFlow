@@ -420,9 +420,6 @@ html {
   .btn-danger-solid {
     @apply bg-danger text-on-accent hover:bg-danger/90;
   }
-  .btn-link {
-    @apply text-accent-strong underline-offset-2 hover:underline;
-  }
   /* Shimmer sweep instead of a flat pulse: reads as "loading" at a glance. */
   .skeleton {
     @apply relative overflow-hidden rounded-md bg-surface-2;

@@ -250,6 +250,9 @@ function ClientCard({ client }: { client: (typeof CLIENTS)[number] }) {
         className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface">
+          {/* Tiny local brand marks (public/mcp-logos): next/image's
+              optimizer adds nothing for 1-2 KB SVGs/PNGs this size. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={client.logo} alt="" className="h-5 w-5" />
         </span>
         <span className="min-w-0 flex-1">
