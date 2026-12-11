@@ -497,11 +497,15 @@ function SettingsTab({
             const payload: ProjectUpdateInput = {
               name: name.trim(),
               description: description.trim() || null,
-              status,
               priority,
               start_date: startDate || null,
               deadline: deadline || null,
             };
+            // An archived project's status can only change through the
+            // danger-zone restore button: the backend rejects any status
+            // transition on archived projects (audit-4 B-P2-3), so sending
+            // one here would 422 every settings save (audit-4 F-P2-2).
+            if (project?.status !== "archived") payload.status = status;
             // The backend applies only explicitly sent fields (exclude_unset),
             // so team_id goes out only when it actually changed; null clears.
             if (teamChanged) payload.team_id = nextTeamId;
@@ -536,16 +540,24 @@ function SettingsTab({
                 value={status}
                 onChange={(event) => setStatus(event.target.value as ProjectStatus)}
               >
-                {/* "archived" is deliberately absent (audit-3 F4): archiving
+                {/* "archived" is not selectable (audit-3 F4): archiving
                     records previous_status and logs project.archived, so it
                     only happens through the danger-zone Archive button — the
-                    backend rejects status="archived" on PUT with 422. */}
+                    backend rejects status="archived" on PUT with 422. An
+                    already-archived project still needs the option present
+                    (disabled) so the controlled select shows its true state
+                    instead of blank (audit-4 F-P2-2). */}
                 {PROJECT_STATUSES.filter((value) => value !== "archived").map(
                   (value) => (
                     <option key={value} value={value}>
                       {PROJECT_STATUS_LABELS[value]}
                     </option>
                   ),
+                )}
+                {project?.status === "archived" && (
+                  <option value="archived" disabled>
+                    {PROJECT_STATUS_LABELS.archived}
+                  </option>
                 )}
               </Select>
             </Field>

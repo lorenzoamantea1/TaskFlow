@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ProjectDetailView } from "./ProjectDetailView";
 import { renderWithQueryClient } from "@/test/utils";
-import { mockFetch } from "@/test/fetchMock";
+import { fetchCalls, mockFetch } from "@/test/fetchMock";
 import { useAuthStore } from "@/stores/auth";
 import type { ActivityLog, Project, Task, User } from "@/types/api";
 
@@ -182,6 +182,40 @@ describe("ProjectDetailView", () => {
       expect(screen.getByText("Recent activity")).toBeInTheDocument(),
     );
     expect(screen.getByText(/Ship the audit fixes/)).toBeInTheDocument();
+  });
+
+  it("archived project: settings show the true status and save without status", async () => {
+    // audit-4 F-P2-2: the status select used to render blank for an archived
+    // project, and every save sent status:"archived" → 422 (the backend
+    // rejects any status transition on archived projects).
+    const user = userEvent.setup();
+    mockProjectApis({ project: project({ status: "archived" }) });
+    mockFetch("PUT", /\/api\/projects\/1$/, {
+      json: project({ status: "archived" }),
+    });
+    renderWithQueryClient(<ProjectDetailView />);
+    await screen.findByRole("heading", { name: "Platform" });
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+
+    const select = screen.getByLabelText("Status");
+    expect(select).toHaveValue("archived");
+    expect(screen.getByRole("option", { name: /archived/i })).toBeDisabled();
+
+    const description = screen.getByLabelText(/Description/i);
+    await user.clear(description);
+    await user.type(description, "Frozen but editable.");
+    await user.click(screen.getByRole("button", { name: /Save changes/i }));
+
+    await waitFor(() => {
+      const put = fetchCalls.find(
+        (call) => call.method === "PUT" && /\/api\/projects\/1$/.test(call.url),
+      );
+      expect(put).toBeDefined();
+      const body = JSON.parse(put?.body as string);
+      expect(body).not.toHaveProperty("status");
+      expect(body.description).toBe("Frozen but editable.");
+    });
   });
 
   it("shows the access-neutral error state when the project 404s", async () => {

@@ -256,7 +256,7 @@ function TeamWorkspace({
                       id="team-rename"
                       value={name}
                       onChange={(event) => setName(event.target.value)}
-                      maxLength={80}
+                      maxLength={120}
                     />
                   </Field>
                   <button

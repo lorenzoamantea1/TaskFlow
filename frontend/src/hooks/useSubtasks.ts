@@ -7,7 +7,7 @@ import type { Subtask } from "@/types/api";
 /**
  * Per-task checklist items (Batch 6 §1). Cache shape is `Subtask[]` ordered by
  * `position` ascending (the server's list order); every mutation patches the
- * cache in place and only falls back to invalidation when the shape is unknown.
+ * cache in place, synthesizing a fresh array when no cache shape exists yet.
  */
 export function useSubtasks(taskId: number | null) {
   return useQuery<Subtask[]>({

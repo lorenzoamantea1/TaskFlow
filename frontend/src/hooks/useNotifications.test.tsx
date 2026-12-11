@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTestQueryClient, wrapperFor } from "@/test/utils";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { queryKeys } from "@/services/queryKeys";
 import {
   useMarkAllNotificationsRead,
   useNotifications,

@@ -215,7 +215,12 @@ function InviteRow({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!email.trim()) return;
-    void Promise.resolve(onInvite(email.trim(), role)).then(() => setEmail(""));
+    // Keep the draft on failure; the parent's toast surfaces the error —
+    // without the catch the mutateAsync rejection escapes as an unhandled
+    // promise rejection (audit-4 F-P3-3).
+    void Promise.resolve(onInvite(email.trim(), role))
+      .then(() => setEmail(""))
+      .catch(() => {});
   };
 
   return (

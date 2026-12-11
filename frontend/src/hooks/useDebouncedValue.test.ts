@@ -49,4 +49,28 @@ describe("useDebouncedValue", () => {
     });
     expect(result.current[0]).toBe("abc");
   });
+
+  it("re-enables the debounce after a flush", () => {
+    // audit-4 F-P2-1: the flush token used to stay set, so every keystroke
+    // after the first "Clear" committed with a 0 ms delay.
+    const { result, rerender } = setup();
+
+    act(() => {
+      result.current[1]();  // flush with the initial value
+    });
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    rerender({ value: "typed" });
+    act(() => {
+      vi.advanceTimersByTime(200);  // still inside the 300 ms window
+    });
+    expect(result.current[0]).toBe("a");
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(result.current[0]).toBe("typed");
+  });
 });

@@ -94,6 +94,28 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   rate-limit middleware only covers HTTP scopes, so one valid token could open
   unbounded sockets; `ConnectionManager` now enforces
   `MAX_SOCKETS_PER_USER = 5`, with over-cap handshakes closed with 4429.
+- **Debounce survives the first "Clear"** (audit-4 F-P2-1): the flush token
+  in `useDebouncedValue` was never consumed, so after one flush every later
+  keystroke committed with a 0 ms delay — on the board that meant a URL
+  rewrite and full query refetch per keystroke.
+- **Archived project settings are usable** (audit-4 F-P2-2): the status
+  select showed a blank value for archived projects and every save sent
+  `status:"archived"` (now a 422). The select shows a disabled "Archived"
+  option and saves omit `status` entirely.
+- **Invite failures no longer leak unhandled rejections** (audit-4 F-P3-3):
+  `MemberTable`'s invite row now catches the `mutateAsync` rejection (the
+  draft is preserved; the parent's toast already surfaces the error).
+- **Mention insertion can't duplicate the draft** (audit-4 F-P3-4): the caret
+  is clamped to the `@` position — moving the caret left of the `@` after
+  typing used to splice the whole remainder back in.
+- **Contract caps aligned** (audit-4 F-P3-5/6/7): comment textareas cap at
+  10 000 (the API limit), subtask titles at 255 (were 200), team names at
+  120 (were 80), usernames at 60 (were 40, client-side validation included).
+- **Comment cache fixes** (audit-4 F-P3-9): `useUpdateComment` no longer
+  refetches right after patching in the authoritative server response;
+  `useDeleteComment` invalidates the project task list so the board's
+  comment-count chip stops sitting stale; the comments section no longer
+  flashes "0 comment(s)" while loading.
 
 ### Added
 

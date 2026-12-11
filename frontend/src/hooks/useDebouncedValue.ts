@@ -25,9 +25,16 @@ export function useDebouncedValue<T>(
     // An explicit flush commits on the next tick (0 ms) instead of
     // synchronously: the react-hooks lint rule bans setState in the effect
     // body, and a zero-delay timer is imperceptible in practice.
+    const isFlush = flushToken > 0;
     const timer = window.setTimeout(
-      () => setDebounced(value),
-      flushToken > 0 ? 0 : delayMs,
+      () => {
+        setDebounced(value);
+        // Consume the one-shot flush (audit-4 F-P2-1): leaving the token
+        // set would route every later keystroke through the 0 ms path —
+        // "Clear" used to disable the debounce for the component's lifetime.
+        if (isFlush) setFlushToken(0);
+      },
+      isFlush ? 0 : delayMs,
     );
     return () => window.clearTimeout(timer);
   }, [value, delayMs, flushToken]);

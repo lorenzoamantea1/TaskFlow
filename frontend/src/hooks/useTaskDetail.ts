@@ -68,15 +68,14 @@ export function useUpdateComment(taskId: number) {
     mutationFn: (variables: { id: number; content: string }) =>
       api.comments.update(variables.id, variables.content),
     onSuccess: (comment) => {
+      // The server response IS the new state — patching it in place is
+      // authoritative; an immediate exact invalidation would be a guaranteed
+      // double-fetch (audit-4 F-P3-9).
       queryClient.setQueryData<Comment[]>(queryKeys.comments(taskId), (current) =>
         current
           ? current.map((item) => (item.id === comment.id ? comment : item))
           : current,
       );
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.comments(taskId),
-        exact: true,
-      });
     },
     onError: (error: ApiError) =>
       toast.error("Could not save comment", error.message),
@@ -91,6 +90,16 @@ export function useDeleteComment(taskId: number) {
       queryClient.setQueryData<Comment[]>(queryKeys.comments(taskId), (current) =>
         current ? current.filter((comment) => comment.id !== commentId) : current,
       );
+      // The board chip reads comment_count from the project task list (and
+      // WS covers comment.new only) — invalidate it from the cached task's
+      // project so the chip does not sit stale (audit-4 F-P3-9).
+      const task = queryClient.getQueryData<Task>(queryKeys.task(taskId));
+      if (task) {
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.projectTasks(task.project_id),
+        });
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
       toast.success("Comment deleted");
     },
     onError: (error: ApiError) => toast.error("Could not delete comment", error.message),

@@ -166,7 +166,7 @@ export function TeamsView() {
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Platform team"
-            maxLength={80}
+            maxLength={120}
             invalid={Boolean(error)}
           />
         </Field>

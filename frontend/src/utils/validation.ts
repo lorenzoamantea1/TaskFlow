@@ -29,7 +29,9 @@ export function validateUsername(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return "Username is required.";
   if (trimmed.length < 3) return "Username must be at least 3 characters.";
-  if (trimmed.length > 40) return "Username must be 40 characters or fewer.";
+  // API contract: username is 3–60 (backend Username annotation); the client
+  // must not reject what the server accepts (audit-4 F-P3-7).
+  if (trimmed.length > 60) return "Username must be 60 characters or fewer.";
   if (!/^[a-zA-Z0-9_.-]+$/.test(trimmed))
     return "Username may only contain letters, numbers, dots, dashes and underscores.";
   return undefined;

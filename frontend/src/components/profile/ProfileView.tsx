@@ -181,7 +181,7 @@ export function ProfileView() {
                   autoComplete="username"
                   value={usernameDraft}
                   onChange={(event) => setUsernameDraft(event.target.value)}
-                  maxLength={40}
+                  maxLength={60}
                   invalid={Boolean(usernameError)}
                 />
               </Field>

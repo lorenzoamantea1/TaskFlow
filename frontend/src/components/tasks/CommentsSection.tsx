@@ -117,7 +117,10 @@ export function CommentsSection({
   const insertMention = (username: string) => {
     if (!mention) return;
     const textarea = composerRef.current;
-    const caret = textarea?.selectionStart ?? draft.length;
+    // Clamp: `mention.at` is captured on change, but the caret can move
+    // afterwards (arrow keys, click). Left of the "@", splicing with the raw
+    // caret would duplicate the draft (audit-4 F-P3-4).
+    const caret = Math.max(textarea?.selectionStart ?? draft.length, mention.at);
     const before = draft.slice(0, mention.at);
     const after = draft.slice(caret);
     const inserted = `@${username} `;
@@ -159,7 +162,13 @@ export function CommentsSection({
   return (
     <SectionCard
       title="Comments"
-      description={`${commentsQuery.data?.length ?? 0} comment(s)`}
+      // Gate on data !== undefined: a fresh load must not flash "0 comment(s)"
+      // (and the error branch must not sit behind a zero count) — audit-4 F-P3-9.
+      description={
+        commentsQuery.data !== undefined
+          ? `${commentsQuery.data.length} comment(s)`
+          : undefined
+      }
     >
       {commentsQuery.isError ? (
         /* A failed fetch must be distinguishable from "no comments yet"
@@ -207,6 +216,7 @@ export function CommentsSection({
                     <div className="space-y-2">
                       <textarea
                         aria-label={`Edit comment ${comment.id}`}
+                        maxLength={10000}
                         value={editDraft}
                         onChange={(event) => setEditDraft(event.target.value)}
                         className="min-h-16 w-full resize-y rounded-md border border-line-strong bg-surface-2 px-2.5 py-1.5 text-body text-ink-1 outline-none focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"
@@ -311,6 +321,7 @@ export function CommentsSection({
           <textarea
             ref={composerRef}
             aria-label="New comment"
+            maxLength={10000}
             value={draft}
             onChange={(event) => {
               setDraft(event.target.value);
