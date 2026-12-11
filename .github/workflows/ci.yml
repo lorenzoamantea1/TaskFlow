@@ -23,7 +23,7 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -50,7 +50,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -74,7 +74,7 @@ jobs:
       SECRET_KEY: ci-only-secret-key-not-for-production-use
       POSTGRES_PASSWORD: ci-only-password
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build backend + frontend images
         run: docker compose build
 
@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # check_migrations.sh needs `alembic` (or backend/.venv) on PATH plus a
       # Docker daemon; install the backend deps so the script's prerequisites
       # hold on a fresh runner.
@@ -111,7 +111,7 @@ jobs:
       SECRET_KEY: ci-only-secret-key-not-for-production-use
       POSTGRES_PASSWORD: ci-only-password
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -156,7 +156,7 @@ jobs:
       # flows that are unreachable with SMTP-less CI (docs/DEPLOYMENT.md).
       DEBUG: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build images
         run: docker compose build
       - name: Start stack (waits on healthchecks)
