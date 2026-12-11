@@ -24,7 +24,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
@@ -87,7 +87,7 @@ jobs:
       # check_migrations.sh needs `alembic` (or backend/.venv) on PATH plus a
       # Docker daemon; install the backend deps so the script's prerequisites
       # hold on a fresh runner.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
