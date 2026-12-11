@@ -70,7 +70,11 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
 10. **Health**: `GET /api/health` → `{"ok":true}` and probes the database
    (`SELECT 1`; 503 when Postgres is unreachable, so orchestrators stop
    routing traffic before the API 500s). Redis is deliberately not probed —
-   the app degrades gracefully without it. Both images carry Docker
+   the app degrades gracefully without it: the rate limiter falls back to
+   in-memory fixed-window buckets (audit-7 F8 — with the deliberate
+   `--workers 1` pin the limit is still enforced, just per-process rather
+   than shared; outbox fan-out and notification dedup are likewise
+   best-effort without Redis). Both images carry Docker
    `HEALTHCHECK`s and compose starts the frontend only once the backend is
    healthy.
 11. **Logs**: every compose service uses json-file rotation (10 MB × 3).

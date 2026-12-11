@@ -152,6 +152,12 @@ observable JSON shape unless noted.
     existing SMTP passthrough, token expiry/revocation UX, and registration
     flows that accept an invite token. The limitation is documented in
     README §Key behaviours and API_CONTRACT §projects/§teams instead.
+    Known tradeoff (audit-7 F3): the resulting error messages
+    ("No account for: …" / 404) disclose whether an email has an account —
+    an account-existence oracle. It is kept deliberately because a generic
+    message would make the existing-users-only flow unusable (the caller
+    cannot tell the operator which address failed); the auth rate limit
+    (10 req/min/IP) throttles bulk probing.
 
 20. **Archived projects are read-only (Batch 6).** DEVIATIONS #6 keeps
     archived-project content *readable* for history/audit; Batch 6 closes the
