@@ -110,7 +110,7 @@ describe("menuRovingKeyDown", () => {
     render(<RovingMenu />);
     const menu = screen.getByTestId("menu");
     const items = Array.from(
-      menu.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+      menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
     );
     const [alpha, beta, gamma] = items;
     expect(beta.disabled).toBe(true);
