@@ -292,6 +292,44 @@ def main() -> int:
     hero_pos = next(t for t in items if t["id"] == hero["id"])["position"]
     check("positions persisted across refetch", hero_pos == 5000.0 + 0.5 or hero_pos is not None)
 
+    print("\n== 13. WS session revocation on logout (audit-3 F2) ==")
+
+    async def ws_epoch_test():
+        ephemeral = Client(f"wsx{random.randint(10**6, 10**7)}")
+        register(ephemeral)
+        stale = ephemeral.access
+        email = f"{ephemeral.name}@taskflow.test"
+        ephemeral.call(
+            "POST", "/api/auth/logout", json={"refresh_token": ephemeral.refresh}
+        )
+
+        # The token issued before logout is revoked: the next connect must be
+        # accepted-then-closed with 4401 (same epoch rule as HTTP deps).
+        try:
+            async with websockets.connect(f"{WS_URL}?token={stale}") as ws:
+                await ws.send(json.dumps({"type": "ping"}))
+                await asyncio.wait_for(ws.recv(), timeout=5)
+                check("stale WS token refused after logout", False, "socket stayed open")
+        except websockets.exceptions.ConnectionClosed as exc:
+            check(
+                "stale WS token refused after logout",
+                exc.code == 4401,
+                f"code={exc.code}",
+            )
+        except asyncio.TimeoutError:
+            check("stale WS token refused after logout", False, "no close frame")
+
+        # A fresh login mints a token with the bumped epoch: accepted again.
+        data = ephemeral.call(
+            "POST", "/api/auth/login", json={"email": email, "password": "Sup3rSecret!"}
+        )
+        async with websockets.connect(f"{WS_URL}?token={data['access_token']}") as ws:
+            await ws.send(json.dumps({"type": "ping"}))
+            pong = json.loads(await asyncio.wait_for(ws.recv(), timeout=10))
+            check("fresh WS token after epoch bump works", pong.get("type") == "pong")
+
+    asyncio.run(ws_epoch_test())
+
     print("\n" + "=" * 60)
     if FAILURES:
         print(f"SCENARIO FAILED: {len(FAILURES)}/{CHECKS} checks failed")
