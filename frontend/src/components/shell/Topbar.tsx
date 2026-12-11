@@ -10,7 +10,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, UserCircle } from "lucide-react";
-import { menuRovingKeyDown, useMenuDismiss } from "@/hooks/useMenuBehavior";
+import { menuRovingKeyDown, useMenuAutoFocus, useMenuDismiss } from "@/hooks/useMenuBehavior";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { NotificationsPopover } from "@/components/shell/NotificationsPopover";
@@ -105,6 +105,9 @@ export function Topbar({
   }, []);
 
   useMenuDismiss(menuRef, menuOpen, () => setMenuOpen(false), menuTriggerRef);
+  // audit-8 a11y P2-5: move focus into the account menu on open (same
+  // behaviour as ui/Menu), instead of leaving it on the trigger.
+  useMenuAutoFocus(menuRef, menuOpen);
 
   // Roving focus inside the account menu (plan §5.7 / IMPROVEMENT_PLAN §5.5d).
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) =>
@@ -184,6 +187,9 @@ export function Topbar({
                 ? "Reconnecting…"
                 : "Live updates offline"
           }
+          // audit-8 a11y P3-7: role="status" so connectivity changes are
+          // announced, not just visible.
+          role="status"
           className="hidden h-[22px] items-center gap-1.5 rounded-full px-2 text-micro text-ink-3 sm:inline-flex"
         >
           <span
@@ -214,6 +220,9 @@ export function Topbar({
             onClick={() => setMenuOpen((current) => !current)}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
+            // audit-8 a11y P2-5: the trigger's only content is an Avatar;
+            // without this the button is announced as just the initials.
+            aria-label={user?.username ? `Account, ${user.username}` : "Account"}
             className="btn btn-ghost h-10 w-10 rounded-full p-0 sm:h-8 sm:w-8"
           >
             <Avatar
@@ -226,6 +235,7 @@ export function Topbar({
           {menuOpen && (
             <div
               role="menu"
+              aria-label="Account menu"
               className="animate-menu-in absolute right-0 top-full z-30 mt-1.5 w-56 origin-top-right overflow-hidden rounded-lg border border-line bg-surface p-2 shadow-e2"
             >
               <div className="px-2 pb-2 pt-1">

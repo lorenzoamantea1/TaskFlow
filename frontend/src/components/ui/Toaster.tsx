@@ -28,7 +28,9 @@ function ToastRow({ toast }: { toast: Toast }) {
 
   return (
     <div
-      role="status"
+      // audit-8 a11y P3-1: errors interrupt (alert); everything else waits
+      // for a pause in speech (status).
+      role={toast.variant === "error" ? "alert" : "status"}
       className={cn(
         "animate-toast-in pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border bg-surface p-4 shadow-e2",
         toast.variant === "error" ? "border-danger/40" : "border-line",

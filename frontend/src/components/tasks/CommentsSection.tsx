@@ -293,6 +293,10 @@ export function CommentsSection({
                   key={member.user_id}
                   type="button"
                   role="option"
+                  // audit-8 a11y P2-4: options stay out of the tab order —
+                  // arrow keys on the textarea drive the active descendant
+                  // (Tab would walk focus out of the activedescendant flow).
+                  tabIndex={-1}
                   id={`comment-mention-option-${index}`}
                   aria-selected={index === mentionIndex}
                   className={cn(
@@ -365,6 +369,10 @@ export function CommentsSection({
                 submitDraft();
               }
             }}
+            // audit-8 a11y P2-3: combobox semantics for the @mention
+            // activedescendant listbox.
+            role="combobox"
+            aria-expanded={mentionOpen}
             aria-controls={mentionOpen ? "comment-mention-listbox" : undefined}
             aria-activedescendant={
               mentionOpen ? `comment-mention-option-${mentionIndex}` : undefined

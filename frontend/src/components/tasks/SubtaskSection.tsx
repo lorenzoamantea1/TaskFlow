@@ -53,8 +53,10 @@ export function SubtaskSection({
         <h2 className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
           Subtasks
         </h2>
+        {/* audit-8 a11y P3-8: aria-label on a generic span is ignored; the
+            visible text is the accessible name. */}
         {subtasksQuery.data !== undefined && subtasks.length > 0 && (
-          <span className="num font-mono text-micro text-ink-3" aria-label={`${doneCount} of ${subtasks.length} subtasks done`}>
+          <span className="num font-mono text-micro text-ink-3">
             {doneCount}/{subtasks.length} done
           </span>
         )}
@@ -62,7 +64,10 @@ export function SubtaskSection({
 
       <div className="mt-1">
         {subtasksQuery.isLoading && (
-          <div className="space-y-2 py-1" aria-label="Loading subtasks">
+          <div className="space-y-2 py-1" role="status">
+            {/* audit-8 a11y P3-8: a status live region actually announces
+                the loading state (aria-label on a div does not). */}
+            <span className="sr-only">Loading subtasks</span>
             <Skeleton className="h-6 w-2/3" />
             <Skeleton className="h-6 w-1/2" />
           </div>

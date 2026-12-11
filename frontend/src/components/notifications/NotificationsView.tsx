@@ -258,6 +258,10 @@ export function NotificationsView() {
                           item.is_read ? "font-medium text-ink-2" : "font-semibold text-ink-1",
                         )}
                       >
+                        {/* audit-8 a11y P3-15: mirror the popover's sr-only
+                            unread prefix (audit-6 F7) — here unread is
+                            otherwise signalled only by weight/tint/dot. */}
+                        {!item.is_read && <span className="sr-only">Unread: </span>}
                         {item.title}
                       </span>
                     </p>

@@ -26,14 +26,17 @@ const FOCUSABLE_SELECTOR = [
  * Cancel for confirm dialogs); it falls back to the first form field, then
  * the first focusable element in the panel.
  */
-function useDialogA11y({
+export function useDialogA11y({
   open,
   panelRef,
   onClose,
   getInitialFocus,
 }: {
   open: boolean;
-  panelRef: RefObject<HTMLDivElement | null>;
+  // HTMLElement (not HTMLDivElement) so non-dialog panels — e.g. the mobile
+  // navigation drawer's <aside> — can reuse the trap/restore (audit-8 a11y
+  // P2-2).
+  panelRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   getInitialFocus?: () => HTMLElement | null;
 }) {

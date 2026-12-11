@@ -110,6 +110,35 @@ describe("Sidebar", () => {
     expect(onClose.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("the open drawer is a labelled modal dialog on mobile (audit-8 P2-2)", async () => {
+    stubMatchMedia(true);
+    renderWithQueryClient(<Sidebar open onClose={vi.fn()} />);
+    const dialog = await screen.findByRole("dialog", { name: "Navigation" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    // Tab is trapped inside the drawer while it is open.
+    await userEvent.tab();
+    expect((dialog as HTMLElement).contains(document.activeElement)).toBe(true);
+  });
+
+  it("restores focus to the previously focused element when the drawer closes", async () => {
+    stubMatchMedia(true);
+    const outside = document.createElement("button");
+    outside.textContent = "outside";
+    document.body.append(outside);
+    outside.focus();
+
+    const { rerender } = renderWithQueryClient(
+      <Sidebar open onClose={vi.fn()} />,
+    );
+    await screen.findByRole("dialog", { name: "Navigation" });
+    // Focus moved into the drawer on open…
+    expect(document.activeElement).not.toBe(outside);
+    // …and comes back when it closes.
+    rerender(<Sidebar open={false} onClose={vi.fn()} />);
+    await waitFor(() => expect(document.activeElement).toBe(outside));
+    outside.remove();
+  });
+
   it("closing the drawer on mobile hides it from assistive tech", async () => {
     stubMatchMedia(true);
     const { container } = renderWithQueryClient(

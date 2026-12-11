@@ -83,7 +83,7 @@ export function EmptyState({
         className,
       )}
     >
-      <IconSquircle>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} />}</IconSquircle>
+      <IconSquircle>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}</IconSquircle>
       <div>
         <p className="text-body font-semibold text-ink-1">{title}</p>
         {description && (
@@ -117,7 +117,7 @@ export function ErrorState({
       )}
     >
       <IconSquircle tone="danger">
-        <AlertTriangle className="h-5 w-5" strokeWidth={1.75} />
+        <AlertTriangle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
       </IconSquircle>
       <div>
         <p className="text-body font-semibold text-ink-1">{title}</p>
@@ -158,7 +158,7 @@ export function InlineEmpty({
 }) {
   return (
     <div className={cn("flex flex-col items-center gap-2 px-4 py-8 text-center", className)}>
-      <IconSquircle>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} />}</IconSquircle>
+      <IconSquircle>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}</IconSquircle>
       <p className="text-body font-semibold text-ink-1">{title}</p>
       {description && <p className="max-w-sm text-ui text-ink-3">{description}</p>}
       {action}
@@ -185,7 +185,7 @@ export function InlineError({
       className={cn("flex flex-col items-center gap-2 px-4 py-8 text-center", className)}
     >
       <IconSquircle tone="danger">
-        <AlertTriangle className="h-5 w-5" strokeWidth={1.75} />
+        <AlertTriangle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
       </IconSquircle>
       <p className="text-body font-semibold text-ink-1">{title}</p>
       {message && <p className="max-w-sm text-ui text-ink-3">{message}</p>}

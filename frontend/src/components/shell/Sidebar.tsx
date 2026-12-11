@@ -9,6 +9,7 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { Icon } from "@/components/ui/Icon";
 import { useUnreadNotificationCount } from "@/hooks/useNotifications";
 import { useAuthStore } from "@/stores/auth";
+import { useDialogA11y } from "@/components/ui/Modal";
 import { cn } from "@/utils/cn";
 import { NAV, type NavItem } from "./nav";
 
@@ -46,25 +47,9 @@ export function Sidebar({
     onCloseRef.current();
   }, [pathname]);
 
-  // Drawer keyboard/scroll behaviour: Escape closes, focus lands inside on
-  // open, and the page behind stops scrolling while it covers the viewport.
-  useEffect(() => {
-    if (!open) return;
-    asideRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open]);
-
   // The off-canvas drawer must leave the tab order and the accessibility tree
-  // when closed (mobile only — on desktop it is always visible).
+  // when closed (mobile only — on desktop it is always visible). Declared
+  // before the dialog effect so the trap can key off it (audit-8 a11y P2-2).
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1023px)");
@@ -74,6 +59,24 @@ export function Sidebar({
     return () => media.removeEventListener("change", update);
   }, []);
   const hiddenFromAssistiveTech = !open && isMobile;
+
+  // audit-8 a11y P2-2: while the drawer is open on mobile it behaves as a
+  // modal dialog — Escape closes, Tab is trapped inside, focus moves in on
+  // open and returns to the trigger on close (shared implementation with
+  // ui/Modal). The body scroll lock stays here (the hook doesn't own it).
+  const drawerActive = open && isMobile;
+  // The hook keys off `open` (not drawerActive): Escape/trap/focus-restore
+  // must work the moment the drawer opens even if matchMedia hasn't reported
+  // mobile yet; only the dialog ROLE is gated on the mobile check below.
+  useDialogA11y({ open, panelRef: asideRef, onClose });
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
 
   return (
     <>
@@ -91,6 +94,9 @@ export function Sidebar({
         tabIndex={-1}
         inert={hiddenFromAssistiveTech}
         aria-hidden={hiddenFromAssistiveTech || undefined}
+        role={drawerActive ? "dialog" : undefined}
+        aria-modal={drawerActive ? true : undefined}
+        aria-label={drawerActive ? "Navigation" : undefined}
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-line bg-surface outline-none transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
@@ -108,7 +114,7 @@ export function Sidebar({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
+        <nav aria-label="Main" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
           {NAV.map((item, index) => {
             const active = isActive(pathname, item.href);
             const showGroup = index === 0 || NAV[index - 1].group !== item.group;

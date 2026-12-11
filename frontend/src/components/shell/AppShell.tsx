@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { KanbanSquare, Loader2 } from "lucide-react";
 import { CommandPalette } from "@/components/CommandPalette";
 import { Sidebar } from "@/components/shell/Sidebar";
@@ -19,6 +20,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useRequireAuth();
   const { connected, reconnecting } = useWebSocket(authenticated);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // audit-8 a11y P2-1: move focus to <main> on client-side navigation so
+  // keyboard/screen-reader users get an announcement that a new page loaded
+  // (the skip link already targets #main-content). Skipped on first mount so
+  // deep links don't fight the browser's own focus placement.
+  const pathname = usePathname();
+  const mainRef = useRef<HTMLElement | null>(null);
+  const skipFirstFocus = useRef(true);
+  useEffect(() => {
+    if (skipFirstFocus.current) {
+      skipFirstFocus.current = false;
+      return;
+    }
+    mainRef.current?.focus();
+  }, [pathname]);
 
   if (!ready || !authenticated) {
     return <ShellSplash />;
@@ -44,6 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         />
         <main
           id="main-content"
+          ref={mainRef}
           tabIndex={-1}
           className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
         >

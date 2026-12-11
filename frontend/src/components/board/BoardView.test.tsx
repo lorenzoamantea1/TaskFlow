@@ -177,7 +177,11 @@ describe("BoardView keyboard drag", () => {
     // The library makes the drag handle focusable (tabIndex 0, role button)
     // and stamps it with the handle attributes the keyboard sensor resolves
     // via closest() — the keyboard DnD entry point our restyle must not break.
-    const handle = card.closest<HTMLElement>('[tabindex="0"]');
+    // audit-8 a11y P2-8: the handle is now a dedicated grip that is a
+    // SIBLING of the card (not an ancestor wrapping its links/buttons).
+    const handle = card.parentElement?.querySelector<HTMLElement>(
+      '[data-testid="drag-handle"]',
+    );
     expect(handle).not.toBeNull();
     expect(handle!.getAttribute("role")).toBe("button");
     expect(handle!.getAttribute("data-rfd-drag-handle-draggable-id")).toBe("10");

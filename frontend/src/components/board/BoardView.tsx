@@ -16,7 +16,7 @@ import {
   Droppable,
   type DropResult,
 } from "@hello-pangea/dnd";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, GripVertical, Plus } from "lucide-react";
 import { PageHeader } from "@/components/shell/Blocks";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
@@ -420,13 +420,20 @@ export function BoardView() {
                   <section
                     ref={provided.innerRef}
                     {...provided.droppableProps}
+                    // audit-8 a11y P2-7: name each column region so SR users
+                    // can jump between them instead of hearing five anonymous
+                    // containers of cards.
+                    aria-labelledby={`board-col-title-${status}`}
                     className={cn(
                       "flex w-[85vw] shrink-0 snap-start flex-col rounded-md border border-line bg-surface-2 lg:w-72",
                       snapshot.isDraggingOver && "border-accent bg-accent-soft/50",
                     )}
                   >
                     <header className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
-                      <span className="flex items-center gap-2 text-ui font-semibold text-ink-1">
+                      <span
+                        id={`board-col-title-${status}`}
+                        className="flex items-center gap-2 text-ui font-semibold text-ink-1"
+                      >
                         <span className={cn("h-2 w-2 rounded-full", STATUS_DOT[status])} />
                         {COLUMN_TITLES[status]}
                       </span>
@@ -454,18 +461,52 @@ export function BoardView() {
                           index={index}
                           isDragDisabled={!canDrag}
                         >
-                          {(dragProvided, dragSnapshot) => (
+                          {(dragProvided, dragSnapshot) => {
+                            // audit-8 a11y P2-8: split the library's drag
+                            // handle in two. The sensors resolve drags via
+                            // closest('[data-rfd-drag-handle-*]'), so the
+                            // WRAPPER keeps only the data attributes +
+                            // HTML5-drag guard — whole-card pointer dragging
+                            // is preserved — while the semantic/focus parts
+                            // (role="button", tabIndex, aria-describedby)
+                            // move to a dedicated grip SIBLING of TaskCard.
+                            // Previously the role="button" wrapper contained
+                            // the card's focusable Link/Menu, which is invalid
+                            // ARIA; the split also keeps TaskCard's memo
+                            // contract (no fresh handle object passed in).
+                            const handle = dragProvided.dragHandleProps;
+                            const wrapperHandleAttrs = handle
+                              ? {
+                                  "data-rfd-drag-handle-draggable-id":
+                                    handle["data-rfd-drag-handle-draggable-id"],
+                                  "data-rfd-drag-handle-context-id":
+                                    handle["data-rfd-drag-handle-context-id"],
+                                  draggable: handle.draggable,
+                                  onDragStart: handle.onDragStart,
+                                }
+                              : undefined;
+                            return (
                             <div
                               ref={dragProvided.innerRef}
                               {...dragProvided.draggableProps}
-                              {...dragProvided.dragHandleProps}
+                              {...wrapperHandleAttrs}
                               className={cn(
-                                "rounded-md",
-                                canDrag &&
-                                  "cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                                "group/drag relative rounded-md",
+                                canDrag && "cursor-grab active:cursor-grabbing",
                                 dragSnapshot.isDragging && "shadow-e3 opacity-95",
                               )}
                             >
+                              {canDrag && handle && (
+                                <button
+                                  type="button"
+                                  {...handle}
+                                  data-testid="drag-handle"
+                                  aria-label={`Drag ${task.title}`}
+                                  className="absolute left-0.5 top-1/2 z-10 -translate-y-1/2 cursor-grab rounded p-1 text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing group-hover/drag:opacity-100"
+                                >
+                                  <GripVertical className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              )}
                               <TaskCard
                                 task={task}
                                 href={`/projects/${project.id}/tasks/${task.id}`}
@@ -474,7 +515,8 @@ export function BoardView() {
                                 onDuplicate={handleDuplicate}
                               />
                             </div>
-                          )}
+                            );
+                          }}
                         </Draggable>
                       ))}
                       {/* Drop slot indicator: the placeholder element keeps its
@@ -493,6 +535,7 @@ export function BoardView() {
                               [status]: !expanded,
                             }))
                           }
+                          aria-expanded={expanded}
                           className="btn btn-ghost h-8 shrink-0 justify-center text-caption text-ink-3 hover:text-ink-2"
                         >
                           {expanded ? "Show less" : `Show all (${columnTasks.length})`}

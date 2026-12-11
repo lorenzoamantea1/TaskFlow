@@ -1,12 +1,38 @@
 "use client";
 
-import type {
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
+import {
+  createContext,
+  useContext,
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from "react";
 import { cn } from "@/utils/cn";
+
+/**
+ * audit-8 a11y P2-6: Field publishes the ids of its error/hint paragraphs
+ * (and the required flag) through context; Input/Textarea/Select below pick
+ * them up and merge them into aria-describedby / aria-required. This fixes
+ * every form in the app at once — SR users hear *why* a field is invalid,
+ * not just that it is, and required state is announced.
+ */
+const FieldContext = createContext<{
+  describedBy?: string;
+  required?: boolean;
+} | null>(null);
+
+function useFieldA11y(own: { "aria-describedby"?: string }) {
+  const field = useContext(FieldContext);
+  const describedBy = [own["aria-describedby"], field?.describedBy]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    "aria-describedby": describedBy || undefined,
+    "aria-required": field?.required || undefined,
+  };
+}
 
 export function Field({
   label,
@@ -25,16 +51,29 @@ export function Field({
   children: ReactNode;
   className?: string;
 }) {
+  const errorId = useId();
+  const hintId = useId();
+  const describedBy = error ? errorId : hint ? hintId : undefined;
   return (
     <div className={className}>
       <label className="field-label" htmlFor={htmlFor}>
         {label}
-        {required && <span className="ml-1 text-danger-text">*</span>}
+        {required && (
+          <span aria-hidden="true" className="ml-1 text-danger-text">
+            *
+          </span>
+        )}
       </label>
-      {children}
-      {hint && !error && <p className="mt-1 text-caption text-ink-3">{hint}</p>}
+      <FieldContext.Provider value={{ describedBy, required }}>
+        {children}
+      </FieldContext.Provider>
+      {hint && !error && (
+        <p id={hintId} className="mt-1 text-caption text-ink-3">
+          {hint}
+        </p>
+      )}
       {error && (
-        <p className="field-error" role="alert">
+        <p id={errorId} className="field-error" role="alert">
           {error}
         </p>
       )}
@@ -52,6 +91,7 @@ export function Input({
   return (
     <input
       {...props}
+      {...useFieldA11y(props)}
       aria-invalid={invalid || undefined}
       className={cn("field-input", invalid && INVALID, className)}
     />
@@ -66,6 +106,7 @@ export function Textarea({
   return (
     <textarea
       {...props}
+      {...useFieldA11y(props)}
       aria-invalid={invalid || undefined}
       className={cn("field-input min-h-24 resize-y", invalid && INVALID, className)}
     />
@@ -81,6 +122,7 @@ export function Select({
   return (
     <select
       {...props}
+      {...useFieldA11y(props)}
       aria-invalid={invalid || undefined}
       className={cn("field-input select-chevron appearance-none pr-8", invalid && INVALID, className)}
     >

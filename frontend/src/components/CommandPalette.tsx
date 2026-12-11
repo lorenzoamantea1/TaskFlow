@@ -246,6 +246,11 @@ function PaletteDialog({
             onKeyDown={onKeyDown}
             placeholder="Search pages, projects, actions…"
             aria-label="Command palette search"
+            // audit-8 a11y P2-3: activedescendant pattern needs the combobox
+            // role + expanded state; the listbox below is always rendered
+            // while the palette is open.
+            role="combobox"
+            aria-expanded={true}
             aria-controls="command-palette-listbox"
             aria-activedescendant={
               results.length > 0 ? `command-palette-option-${activeIndex}` : undefined

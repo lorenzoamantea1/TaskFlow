@@ -77,7 +77,7 @@ describe("CommandPalette (Batch 6 §7)", () => {
     renderPalette();
     openPalette();
 
-    const input = screen.getByRole("textbox", { name: "Command palette search" });
+    const input = screen.getByRole("combobox", { name: "Command palette search" });
     await user.type(input, "atla");
     // "Atlas" (cached project) matches; navigation does not. Archived
     // projects stay out of the palette.
@@ -91,7 +91,7 @@ describe("CommandPalette (Batch 6 §7)", () => {
     renderPalette();
     openPalette();
 
-    const input = screen.getByRole("textbox", { name: "Command palette search" });
+    const input = screen.getByRole("combobox", { name: "Command palette search" });
     await user.type(input, "atla");
     await user.keyboard("{Enter}");
 
@@ -124,7 +124,7 @@ describe("CommandPalette (Batch 6 §7)", () => {
     renderPalette();
     openPalette();
 
-    const input = screen.getByRole("textbox", { name: "Command palette search" });
+    const input = screen.getByRole("combobox", { name: "Command palette search" });
     await user.type(input, "mark all");
     await user.keyboard("{Enter}");
 

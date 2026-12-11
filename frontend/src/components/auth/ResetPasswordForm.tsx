@@ -46,7 +46,7 @@ export function ResetPasswordForm() {
   if (done) {
     return (
       <div className="space-y-4">
-        <p className="rounded-md bg-success-tint p-3 text-ui text-success-text">
+        <p role="status" className="rounded-md bg-success-tint p-3 text-ui text-success-text">
           Your password has been updated. You can sign in with the new one.
         </p>
         <Link href="/login" className="btn btn-primary h-10 w-full">

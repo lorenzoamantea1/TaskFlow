@@ -36,7 +36,10 @@ export function ForgotPasswordForm() {
   if (sent) {
     return (
       <div className="space-y-4">
-        <p className="flex items-start gap-2 rounded-md bg-success-tint p-3 text-ui text-success-text">
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-md bg-success-tint p-3 text-ui text-success-text"
+        >
           <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           If an account exists for <strong>{email}</strong>, a reset link is on its
           way. The link expires after 24 hours.

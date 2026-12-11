@@ -60,6 +60,9 @@ export function VerifyEmailCard() {
   return (
     <div className="space-y-4">
       <p
+        // audit-8 a11y P3-2: announce the verification outcome when this
+        // result replaces the "Verifying…" state.
+        role={ok ? "status" : "alert"}
         className={`flex items-start gap-2 rounded-md p-3 text-ui ${
           ok ? "bg-success-tint text-success-text" : "bg-danger-tint text-danger-text"
         }`}

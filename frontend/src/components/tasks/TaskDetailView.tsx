@@ -158,7 +158,7 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
   return (
     <>
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <nav className="text-micro text-ink-3">
+        <nav aria-label="Breadcrumb" className="text-micro text-ink-3">
           <Link href="/projects" className="hover:text-accent-strong">
             Projects
           </Link>
@@ -343,7 +343,12 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
             </header>
             {canEdit && editingTags ? (
               <div className="mt-2 space-y-2">
-                <TagInput id="task-tags-edit" value={tags} onChange={setTags} />
+                <TagInput
+                  id="task-tags-edit"
+                  ariaLabel="Tags"
+                  value={tags}
+                  onChange={setTags}
+                />
                 <div className="flex items-center gap-2">
                   {tagsDirty && (
                     <button

@@ -54,7 +54,7 @@ export default function LandingPage() {
       <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
           <BrandMark />
-          <nav className="flex items-center gap-2">
+          <nav aria-label="Main" className="flex items-center gap-2">
             <Link href="/login" className="btn btn-ghost">
               Sign in
             </Link>

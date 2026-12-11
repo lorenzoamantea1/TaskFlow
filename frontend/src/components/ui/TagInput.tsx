@@ -15,12 +15,17 @@ export function TagInput({
   suggestions = [],
   id,
   placeholder = "Add a tag and press Enter",
+  ariaLabel,
 }: {
   value: string[];
   onChange: (tags: string[]) => void;
   suggestions?: string[];
   id: string;
   placeholder?: string;
+  /** audit-8 a11y P3-12: call sites without a visible <label> (e.g. the
+   *  task detail inline editor) pass this so the input has an accessible
+   *  name beyond the placeholder. */
+  ariaLabel?: string;
 }) {
   const [draft, setDraft] = useState("");
 
@@ -54,6 +59,7 @@ export function TagInput({
     <div className="space-y-2">
       <Input
         id={id}
+        aria-label={ariaLabel}
         value={draft}
         placeholder={placeholder}
         disabled={atCap}

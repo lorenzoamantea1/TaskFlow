@@ -128,6 +128,30 @@ Correctness & safety quick wins — improvement-plan Batch 1 (historical).
   comment); the hourly deadline scan selects five columns instead of full
   Task entities; the dead lazy-scan fallback (no callers since the
   read-only-list refactor) was deleted along with its stale doc comment.
+- **Accessibility pass on the frontend** (audit-8 a11y, 8 P2 findings fixed,
+  no P1s): route changes now move focus to `<main>` (AppShell); the mobile
+  nav drawer is a proper modal dialog — focus trap, Escape, focus restore to
+  the trigger (shared `useDialogA11y` with `ui/Modal`); the command palette
+  and @mention composer expose `role="combobox"` + `aria-expanded` and their
+  options leave the tab order; the account-menu trigger announces
+  "Account, <username>" and focuses its menu on open; `Field` now wires
+  `aria-describedby` to its error/hint paragraphs and `aria-required` to
+  required inputs (fixes every form at once); board columns are named
+  regions (`aria-labelledby`) and the show-all button exposes
+  `aria-expanded`; the board drag handle is a dedicated grip sibling of
+  `TaskCard` instead of a `role="button"` wrapper containing its links
+  (invalid ARIA) — whole-card pointer dragging and the memo contract are
+  preserved. Polish: error toasts use `role="alert"`, auth result states and
+  the WS connectivity pill are announced, breadcrumb/nav landmarks are
+  labelled, the avatar-group overflow chip says "and N more", decorative
+  state icons are hidden from AT, the task-detail tag input has an accessible
+  name, and the notifications list mirrors the popover's sr-only "Unread: "
+  prefix. Regression tests: `Field.test.tsx` (new), drawer dialog/trap/
+  restore tests, palette combobox queries, board grip test updated.
+  Deferred (documented, not ignored): result-count live regions, menu
+  focusout-close, inline title-edit focus, add/remove announcements — see
+  the audit notes; the 25%-opacity input focus ring stays because the
+  simultaneous border swap already meets the 3:1 focus-indicator contrast.
 - **Overdue/deadline "today" is UTC on every surface** (audit-8 P2-1): the
   server's `?overdue=true` filter, analytics counts, and notification scan
   all use the current UTC calendar day, but the frontend compared against the

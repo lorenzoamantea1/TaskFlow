@@ -18,7 +18,9 @@ export function PageHeader({
   return (
     <div className="mb-6">
       {breadcrumbs && (
-        <nav className="mb-1.5 text-micro text-ink-3">{breadcrumbs}</nav>
+        <nav aria-label="Breadcrumb" className="mb-1.5 text-micro text-ink-3">
+          {breadcrumbs}
+        </nav>
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">

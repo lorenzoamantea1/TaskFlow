@@ -105,7 +105,9 @@ export function AvatarGroup({
             stackSize,
           )}
         >
-          +{extra}
+          {/* audit-8 a11y P3-9: "+3" alone announces as "plus 3". */}
+          <span aria-hidden="true">+{extra}</span>
+          <span className="sr-only">and {extra} more</span>
         </span>
       )}
     </span>
