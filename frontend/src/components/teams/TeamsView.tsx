@@ -186,7 +186,7 @@ export function TeamsView() {
       <ConfirmDialog
         open={pendingDelete !== null}
         title={`Delete “${pendingDelete?.name ?? ""}”?`}
-        description="Members are removed; projects that used this team keep working."
+        description="Everyone loses their membership in this team. Projects and tasks are untouched — they just stop being linked to it."
         confirmLabel="Delete team"
         busy={deleteTeam.isPending}
         onCancel={() => setPendingDelete(null)}

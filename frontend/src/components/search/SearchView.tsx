@@ -336,7 +336,7 @@ export function SearchView() {
             value={dueAfter}
             aria-label="Due after"
             onChange={(event) => updateParams({ due_after: event.target.value || null })}
-            className="field-input h-8 w-auto py-0 text-caption"
+            className="field-input num h-8 w-auto py-0 text-caption"
           />
         </label>
         <label className="flex items-center gap-1.5 text-caption text-ink-3">
@@ -346,7 +346,7 @@ export function SearchView() {
             value={dueBefore}
             aria-label="Due before"
             onChange={(event) => updateParams({ due_before: event.target.value || null })}
-            className="field-input h-8 w-auto py-0 text-caption"
+            className="field-input num h-8 w-auto py-0 text-caption"
           />
         </label>
 
@@ -364,12 +364,12 @@ export function SearchView() {
           ))}
         </Select>
         <Select
-          aria-label="Sort order"
+          aria-label="Sort direction"
           value={order}
           onChange={(event) => updateParams({ order: event.target.value || null })}
           className="h-8 w-auto py-0 text-caption"
         >
-          <option value="">Order: default</option>
+          <option value="">Direction: default</option>
           <option value="asc">Ascending</option>
           <option value="desc">Descending</option>
         </Select>
@@ -410,7 +410,10 @@ export function SearchView() {
                     {projectNames.get(projectId) ?? `Project ${projectId}`}
                   </Link>
                 </h2>
-                <span className="num text-micro text-ink-3">{items.length}</span>
+                {/* Same "N shown" convention as the project-detail tab chips. */}
+                <span className="num text-micro text-ink-3">
+                  {items.length} shown
+                </span>
               </div>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 {items.map((task) => (

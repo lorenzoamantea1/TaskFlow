@@ -102,7 +102,7 @@ describe("CommentsSection", () => {
       commentFixture({ id: 250 }),
     ];
     renderSection({ comments: lastPage, total: 250 });
-    expect(await screen.findByText("250 comment(s)")).toBeInTheDocument();
+    expect(await screen.findByText("250 comments")).toBeInTheDocument();
     // Only the rendered page's rows show up (4 of 250).
     expect(screen.queryByText("No comments yet.")).not.toBeInTheDocument();
   });

@@ -17,6 +17,7 @@ import {
 import { ApiError } from "@/services/api";
 import type { Comment, ProjectMember } from "@/types/api";
 import { formatRelative } from "@/utils/dates";
+import { pluralize } from "@/utils/labels";
 import { cn } from "@/utils/cn";
 
 function CommentBody({ content }: { content: string }) {
@@ -166,7 +167,7 @@ export function CommentsSection({
       // (and the error branch must not sit behind a zero count) — audit-4 F-P3-9.
       description={
         commentsQuery.data !== undefined
-          ? `${commentsQuery.data.total} comment(s)`
+          ? pluralize(commentsQuery.data.total, "comment")
           : undefined
       }
     >

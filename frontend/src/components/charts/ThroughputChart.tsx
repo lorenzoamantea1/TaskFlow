@@ -60,7 +60,35 @@ export default function ThroughputChart({
             ticks={ticks}
             interval={0}
             tickFormatter={shortWeekLabel}
-            {...chartAxis}
+            axisLine={chartAxis.axisLine}
+            tickLine={chartAxis.tickLine}
+            // Edge-anchored ticks: the first/last labels would otherwise be
+            // centred on the plot edge and clipped by the container (the
+            // negative left margin tightens the grid to the card padding).
+            // Styling mirrors chartAxis.tick, which a plain spread can't
+            // carry alongside a custom renderer.
+            tick={(props) => {
+              const { x, y, payload, index } = props as {
+                x: number;
+                y: number;
+                payload: { value: string };
+                index: number;
+              };
+              const anchor =
+                index === 0 ? "start" : index === ticks.length - 1 ? "end" : "middle";
+              return (
+                <text
+                  x={x}
+                  y={y + 10}
+                  textAnchor={anchor}
+                  fontSize={11}
+                  fill="var(--ink-3)"
+                  fontFamily="var(--font-mono)"
+                >
+                  {shortWeekLabel(String(payload.value))}
+                </text>
+              );
+            }}
           />
           <YAxis allowDecimals={false} width={32} {...chartAxis} />
           <Tooltip

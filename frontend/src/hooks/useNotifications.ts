@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
 import { toast } from "@/stores/toast";
+import { pluralize } from "@/utils/labels";
 import type { NotificationListFilters } from "@/types/api";
 
 export function useNotifications(filters: NotificationListFilters = {}) {
@@ -42,7 +43,7 @@ export function useMarkAllNotificationsRead() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.notificationsAll });
       queryClient.invalidateQueries({ queryKey: queryKeys.unreadCount });
-      toast.success(`${data.updated} notification(s) marked as read`);
+      toast.success(`${pluralize(data.updated, "notification")} marked as read`);
     },
     onError: (error: ApiError) => toast.error("Could not mark all as read", error.message),
   });

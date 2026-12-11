@@ -283,7 +283,7 @@ describe("SearchView filter matrix (Batch 6 §1)", () => {
     expect(lastReplacedUrl()).toContain("sort=priority");
 
     routerReplaceMock.mockClear();
-    fireEvent.change(screen.getByLabelText("Sort order"), {
+    fireEvent.change(screen.getByLabelText("Sort direction"), {
       target: { value: "asc" },
     });
     expect(lastReplacedUrl()).toContain("order=asc");

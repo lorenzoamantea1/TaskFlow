@@ -203,7 +203,7 @@ export function DashboardView() {
                       className="relative flex h-11 items-center gap-3 overflow-hidden rounded-md border border-line px-3 transition-colors hover:border-line-strong hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <Avatar
-                        name={item.assignee?.username ?? "Unassigned"}
+                        name={item.assignee?.username ?? null}
                         avatarUrl={item.assignee?.avatar_url}
                         size="sm"
                       />

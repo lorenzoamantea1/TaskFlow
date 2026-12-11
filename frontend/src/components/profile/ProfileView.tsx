@@ -15,7 +15,7 @@ import { useProjects } from "@/hooks/useProjects";
 import { useTeams } from "@/hooks/useTeams";
 import { api, ApiError } from "@/services/api";
 import { toast } from "@/stores/toast";
-import { formatDateTime } from "@/utils/dates";
+import { formatDate } from "@/utils/dates";
 import { validateUsername } from "@/utils/validation";
 import type { ProfileUpdateInput, User } from "@/types/api";
 
@@ -144,7 +144,8 @@ export function ProfileView() {
             )}
           </div>
           <p className="num mt-2 text-micro text-ink-3">
-            Member since {formatDateTime(user.created_at)}
+            {/* Date only: hour/minute of joining is noise at this granularity. */}
+            Member since {formatDate(user.created_at)}
           </p>
         </div>
       </section>

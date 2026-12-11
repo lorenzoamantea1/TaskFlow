@@ -23,6 +23,7 @@ import { api, ApiError } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
 import { toast } from "@/stores/toast";
 import { effectiveTeamRole, canDeleteTeam, canEditTeam } from "@/utils/rbac";
+import { pluralize } from "@/utils/labels";
 import { resourceErrorMessage } from "@/utils/errors";
 import type { Role, TeamUpdateInput } from "@/types/api";
 
@@ -161,7 +162,7 @@ function TeamWorkspace({
     <>
       <PageHeader
         title={team.name}
-        description={`${team.members.length} member(s)`}
+        description={pluralize(team.members.length, "member")}
         breadcrumbs={
           <>
             <Link href="/teams" className="hover:text-accent-strong">
@@ -333,7 +334,8 @@ function TeamWorkspace({
             <section className="rounded-lg border border-line bg-surface p-4">
               <h2 className="text-body font-semibold text-ink-1">Danger zone</h2>
               <p className="mt-0.5 text-caption text-ink-3">
-                Deleting a team removes membership; linked projects keep working.
+                Deleting a team removes everyone&apos;s membership. Projects and
+                tasks are untouched — they just stop being linked to this team.
               </p>
               <button
                 type="button"
@@ -346,7 +348,7 @@ function TeamWorkspace({
               <ConfirmDialog
                 open={confirmDelete}
                 title={`Delete “${team.name}”?`}
-                description="Members are removed; projects that used this team keep working."
+                description="Everyone loses their membership in this team. Projects and tasks are untouched — they just stop being linked to it."
                 confirmLabel="Delete team"
                 busy={deleteTeam.isPending}
                 onCancel={() => setConfirmDelete(false)}

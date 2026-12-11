@@ -7,6 +7,54 @@ the pinned wire format in `API_CONTRACT.md`.
 
 Correctness & safety quick wins — improvement-plan Batch 1 (historical).
 
+### Fixed — visual polish audit
+
+Full-app screenshot audit (18 routes, both themes) plus a ranked subagent
+review; every finding implemented:
+
+- **Chart axis ticks no longer clip at the plot edges** (P1): the throughput
+  chart's first/last x labels were centred on the plot edge under the
+  negative left margin ("Sep 21" rendered as "ep 21"). Ticks are now
+  edge-anchored (`start`/`end` at the extremes, `middle` between), so long
+  labels survive at any width.
+- **Progress bars stop double-reporting counts** (P1): `ProgressBar` rendered
+  its label/percent row whenever a `label` was passed, so callers that draw
+  their own numbers beside the bar (project cards, project-detail meta
+  strip) showed the percent twice and wrapped long labels. `showLabel` now
+  solely gates the visible row; `label` remains the accessible name.
+- **Unassigned tasks get a quiet placeholder, not fake initials** (P2): the
+  dashboard deadline list fed the literal string "Unassigned" to `Avatar`,
+  painting a "UN" chip. `Avatar` now renders a dashed user-icon placeholder
+  for null/empty names in both themes.
+- **Real pluralization for counts** (P2): "2 comment(s)", "2 member(s)" and
+  "3 notification(s) marked as read" replaced by a `pluralize()` helper
+  ("2 comments", "1 member", …).
+- **Activity links look clickable at rest** (P2): project names and
+  "View task" in the activity meta line carried hover-only affordances;
+  they now keep a hairline underline that strengthens on hover.
+- **Disabled buttons are unambiguously inert** (P2): the blanket
+  `disabled:opacity-50` left btn-primary a faded solid slab that still read
+  as enabled in light mode and muddy in dark. `.btn:disabled` now uses a
+  neutral `surface-2`/`ink-3` chip in every variant.
+- **Team-delete copy matches backend semantics** (P2): deleting a team
+  cascades memberships and sets `projects.team_id` to NULL — the danger
+  zone and confirm dialogs now say exactly that ("Projects and tasks are
+  untouched — they just stop being linked to it") instead of the ambiguous
+  "removes membership; linked projects keep working".
+- **Search filters follow the app's data typography** (P3): due-date inputs
+  render in the mono `num` face and the page sets `color-scheme` per theme
+  so the native picker chrome tracks dark mode; "Order: default" is now
+  "Direction: default" (aria-label "Sort direction"); project group headers
+  use the same "N shown" convention as the project-detail tab chips.
+- **Profile "Member since" is date-only** (P3): hour:minute of joining was
+  noise at that granularity.
+- **Landing hero rhythm tightened** (P3): dropped the `lg:min-h-[520px]`
+  stretch that left a band of dead space under the hero CTA.
+- **Board edge fades signal horizontal overflow** (P3): at ~1440px the fifth
+  kanban column clipped with no affordance; the scroller now fades the edge
+  that has more columns behind it (and the trailing one once scrolled),
+  driven by scroll position + a `ResizeObserver`.
+
 ### Fixed
 
 - **Kanban moves reject non-finite positions** (1.1): `TaskMoveRequest.position`

@@ -112,7 +112,7 @@ export function ActivityView() {
                         log.project_id !== null && (
                           <Link
                             href={`/projects/${log.project_id}`}
-                            className="hover:text-accent-strong hover:underline"
+                            className="underline decoration-line underline-offset-2 transition-colors hover:text-accent-strong hover:decoration-accent"
                           >
                             {projectName}
                           </Link>
@@ -121,7 +121,7 @@ export function ActivityView() {
                       {log.task_id !== null && log.project_id !== null && (
                         <Link
                           href={`/projects/${log.project_id}/tasks/${log.task_id}`}
-                          className="hover:text-accent-strong hover:underline"
+                          className="underline decoration-line underline-offset-2 transition-colors hover:text-accent-strong hover:decoration-accent"
                         >
                           View task
                         </Link>

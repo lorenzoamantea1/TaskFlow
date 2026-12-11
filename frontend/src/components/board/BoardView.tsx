@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
 } from "react";
@@ -185,6 +186,30 @@ export function BoardView() {
     [tasksQuery.data, debouncedQ, priority, assigneeId, tag, overdueOnly],
   );
   const columns = useMemo(() => groupTasksByStatus(filtered), [filtered]);
+
+  // Edge-fade affordance for the horizontal scroller: each side fades only
+  // while content exists beyond it, so a clipped 5th column reads as "scroll
+  // me" instead of a layout bug. Recomputed on scroll, on scroller resize,
+  // and whenever the column set changes (filters, add/move/duplicate).
+  const boardScrollRef = useRef<HTMLDivElement>(null);
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
+  const updateScrollEdges = useCallback(() => {
+    const el = boardScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setScrollEdges({
+      left: el.scrollLeft > 4,
+      right: el.scrollLeft < maxScroll - 4,
+    });
+  }, []);
+  useEffect(() => {
+    updateScrollEdges();
+    const el = boardScrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(updateScrollEdges);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [updateScrollEdges, tasksQuery.data, columns]);
 
   const onDragEnd = (result: DropResult) => {
     const { source, destination } = result;
@@ -397,8 +422,15 @@ export function BoardView() {
 
       <DragDropContext onDragEnd={onDragEnd}>
         {/* Horizontal snap-scroll board: fixed 288px columns on desktop, 85vw
-            on mobile so the next column peeks (§6.1/§6.5). */}
-        <div className="flex snap-x snap-proximity items-start gap-3 overflow-x-auto pb-2">
+            on mobile so the next column peeks (§6.1/§6.5). Edge fades signal
+            that more columns exist off-screen — without them a clipped 5th
+            column at ~1440px looks like a rendering bug, not a scroll hint. */}
+        <div className="relative">
+        <div
+          ref={boardScrollRef}
+          onScroll={updateScrollEdges}
+          className="flex snap-x snap-proximity items-start gap-3 overflow-x-auto pb-2"
+        >
           {KANBAN_COLUMNS.map((status) => (
             <Droppable key={status} droppableId={status}>
               {(provided, snapshot) => {
@@ -560,6 +592,19 @@ export function BoardView() {
               }}
             </Droppable>
           ))}
+        </div>
+        {scrollEdges.right && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-linear-to-l from-canvas to-transparent"
+          />
+        )}
+        {scrollEdges.left && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-12 bg-linear-to-r from-canvas to-transparent"
+          />
+        )}
         </div>
       </DragDropContext>
 

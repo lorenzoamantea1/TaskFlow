@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { UserRound } from "lucide-react";
 import { initials } from "@/utils/labels";
 import { cn } from "@/utils/cn";
 
@@ -41,11 +42,33 @@ export function Avatar({
   size?: keyof typeof SIZES;
   className?: string;
 }) {
-  const label = name ?? "Unknown";
+  // A null/empty name means "no person here" (e.g. an unassigned task):
+  // render a quiet dashed placeholder instead of fabricating initials for
+  // the literal string "Unassigned".
+  const unassigned = name == null || name.trim() === "";
+  const label = unassigned ? "Unassigned" : name;
   const remote =
-    typeof avatarUrl === "string" && /^https?:\/\//i.test(avatarUrl)
+    !unassigned &&
+    typeof avatarUrl === "string" &&
+    /^https?:\/\//i.test(avatarUrl)
       ? avatarUrl
       : null;
+
+  if (unassigned && !remote) {
+    return (
+      <span
+        title={label}
+        aria-label={label}
+        className={cn(
+          "inline-flex shrink-0 select-none items-center justify-center rounded-full border border-dashed border-line-strong text-ink-3",
+          SIZES[size],
+          className,
+        )}
+      >
+        <UserRound className="h-3 w-3" aria-hidden="true" />
+      </span>
+    );
+  }
 
   return (
     <span

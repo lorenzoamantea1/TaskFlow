@@ -169,6 +169,9 @@
 }
 
 :root {
+  /* Native form controls (date pickers, scrollbars) follow the theme so UA
+     chrome never renders a white field inside the dark surface. */
+  color-scheme: light;
   /* surfaces — warm paper canvas under pure-white sheets */
   --canvas: #f6f6f4;
   --surface: #ffffff;
@@ -225,6 +228,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --canvas: #0f1113;
   --surface: #16191c;
   --surface-2: #1c2024;
@@ -399,7 +403,14 @@ html {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238D949B' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-ui font-medium transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-ui font-medium transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100;
+  }
+  /* Disabled = a quiet, clearly inert surface. A faded copy of the enabled
+     fill (old `opacity-50`) still read as "clickable grey" on btn-primary in
+     light and muddy in dark; the neutral chip is unambiguous in both themes. */
+  .btn:disabled,
+  .btn:disabled:hover {
+    @apply cursor-not-allowed border-line bg-surface-2 text-ink-3 shadow-none;
   }
   /* Ink primary: quiet, high-contrast, inverted per theme. The accent stays
      reserved for links/focus/data — never the primary button (plan §5.1). */

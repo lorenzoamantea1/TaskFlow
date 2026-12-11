@@ -67,7 +67,7 @@ export default function LandingPage() {
 
       <main className="flex-1">
         {/* Hero split: solid display headline + the product as artifact. */}
-        <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-24 lg:min-h-[520px] lg:grid-cols-2">
+        <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2">
           <div className="max-w-2xl">
             <span className="inline-flex items-center rounded-sm border border-line bg-surface px-2.5 py-1 text-micro font-medium text-ink-2">
               Projects · Tasks · Teams · Analytics

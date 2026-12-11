@@ -243,6 +243,14 @@ export function describeActivityParts(log: ActivityLog): ActivityParts {
   return { verb: sentence.slice(0, space), object: sentence.slice(space + 1) };
 }
 
+/**
+ * "1 comment" / "2 comments" — real pluralization for user-facing counts,
+ * replacing the "(s)" shorthand that read as template output.
+ */
+export function pluralize(count: number, singular: string, plural?: string): string {
+  return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
+}
+
 /** Quiet status dot per project status (plan §4.4 chip language). */
 export const PROJECT_STATUS_DOT: Record<ProjectStatus, string> = {
   active: "bg-status-in-progress-dot",

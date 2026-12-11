@@ -68,7 +68,7 @@ describe("useNotifications", () => {
     await waitFor(() =>
       expect(
         useToastStore.getState().toasts.map((t) => t.title),
-      ).toContain("3 notification(s) marked as read"),
+      ).toContain("3 notifications marked as read"),
     );
   });
 });

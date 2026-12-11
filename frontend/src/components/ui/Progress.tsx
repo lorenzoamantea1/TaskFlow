@@ -27,7 +27,11 @@ export function ProgressBar({
   };
   return (
     <div className={className}>
-      {(label || showLabel) && (
+      {/* `showLabel` gates the visible label/percent row; `label` always
+          names the bar for assistive tech even when the row is hidden (callers
+          that render their own counts/percent beside the bar set showLabel
+          false so the same numbers are not announced twice). */}
+      {showLabel && (
         <div className="mb-1 flex items-center justify-between text-caption text-ink-3">
           <span>{label ?? "Progress"}</span>
           <span className="num text-caption">{formatPercent(clamped)}</span>
