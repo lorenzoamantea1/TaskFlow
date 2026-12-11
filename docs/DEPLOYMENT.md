@@ -5,11 +5,12 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
 
 ## Images
 
-- `infrastructure/docker/backend.Dockerfile` — python:3.12-slim, deps from
+- `infrastructure/docker/backend.Dockerfile` — python:3.13-slim, deps from
   `requirements.txt`, non-root `appuser`, runtime-only file set (no tests /
   dev requirements / local env files), `HEALTHCHECK` probing `/api/health`,
   entrypoint runs `alembic upgrade head` then
-  `uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log`
+  `uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log
+  --proxy-headers`
   (the WS endpoint carries its access token in the query string; the access
   log would write it to disk — request logging is handled by
   RequestLogMiddleware, which never logs query strings; `--workers 1` is a

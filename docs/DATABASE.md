@@ -1,14 +1,20 @@
 # Database schema
 
 PostgreSQL 16, managed with Alembic (migration chain in
-`backend/migrations/versions/`: `c94e0ede329f_initial_schema.py` creates the
+`backend/migrations/versions/`, oldest → head): `c94e0ede329f` creates the
 base schema; `f72c43aa66c9` adds `activity_logs.team_id`,
-`notifications.is_dismissed` and `users.token_epoch`; `3d8b2f9a1c64` →
-`b1d5e8f30a92` shape the notification scan-dedup indexes; `a7c4e1f9d2b8`
+`notifications.is_dismissed` and `users.token_epoch`; `3d8b2f9a1c64` and
+`b1d5e8f30a92` shape the notification scan-dedup indexes (the latter narrows
+the unique index to the `deadline`/`overdue` types); `a7c4e1f9d2b8`
 normalizes usernames + adds notification indexes; `a7c2e9f41b83` adds the
 task search vector; `d6f8a1c37e92` (Batch 6) adds the `subtasks` table,
 `comments.edited_at` and the `activity_logs(task_id)` /
-`attachments(uploaded_by)` indexes). Models live in `backend/app/models/`;
+`attachments(uploaded_by)` indexes; `e7b3c9a24d15` adds `teams.description`;
+`c3f8a1e9d470` adds FK indexes, a token-expiry index and case-insensitive
+tag uniqueness; `d8e4a2b6c931` adds `projects.previous_status` (the
+unarchive restore behind `POST /projects/{id}/archive`); `ff158c8312c7`
+adds the audit-5 performance indexes (`activity_logs.created_at`,
+`tasks(project_id, created_at)`). Models live in `backend/app/models/`;
 the async engine uses `psycopg` + `greenlet`.
 
 ## Tables
@@ -17,7 +23,7 @@ the async engine uses `psycopg` + `greenlet`.
 |---|---|
 | `users` | id, email (unique), username (unique, stored lowercase since migration `a7c4e1f9d2b8`), password_hash (bcrypt), avatar_url, is_verified, token_epoch (bumped on password reset to revoke outstanding refresh tokens), created/updated_at |
 | `tokens` | hashed single-use tokens for email verification & password reset only (type, `used_at`, `expires_at`); refresh tokens are stateless JWTs revoked via Redis/memory, not stored here |
-| `projects` | id, name, description, owner_id → users, status (`active`/`archived`), priority, start_date, deadline, team_id → teams (nullable), timestamps |
+| `projects` | id, name, description, owner_id → users, status (`active`/`completed`/`archived`), `previous_status` (what archiving remembered, migration `d8e4a2b6c931`), priority, start_date, deadline, team_id → teams (nullable), timestamps |
 | `project_members` | project_id + user_id (unique pair), role ∈ owner/admin/member/viewer |
 | `teams` | id, name, description (nullable), owner_id |
 | `team_members` | team_id + user_id (unique pair), role ladder as above |

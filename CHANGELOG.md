@@ -5,7 +5,7 @@ the pinned wire format in `API_CONTRACT.md`.
 
 ## [Unreleased]
 
-Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
+Correctness & safety quick wins — improvement-plan Batch 1 (historical).
 
 ### Fixed
 
@@ -568,7 +568,7 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
 
 ## [0.4.0] — 2026-12-09
 
-UI redesign, "Drafting Table" language (spec: `docs/UI_REDESIGN_PLAN.md`).
+UI redesign, "Drafting Table" language (historical spec).
 Phases 1–4 complete.
 
 ### Added (phase 4)

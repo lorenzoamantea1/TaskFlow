@@ -27,7 +27,7 @@ tokens rotate on every `POST /auth/refresh` and are revoked on logout.
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/` | filters: `status` (`active`/`archived`), `priority`, `team_id`, `q`, paging |
+| GET | `/` | filters: `status` (`active`/`completed`/`archived`), `priority`, `team_id`, `q`, paging |
 | POST | `/` → 201 | `{name, description?, priority?, start_date?, deadline?, team_id?}`; creator becomes `owner` |
 | GET/PUT/DELETE | `/{id}` | RBAC: viewer / member+ / owner-only delete |
 | POST | `/{id}/archive` | `{archived: bool}` toggles the `archived` status |
@@ -73,7 +73,8 @@ in the envelope),
 `PATCH /{id}/read`, `PATCH /read-all`, `DELETE /{id}`. Types: `assignment`,
 `deadline`, `overdue`, `comment`, `invitation`, `status_change`, `mention`.
 Deadline/overdue notifications are materialized by an hourly in-process
-scheduler sweep and idempotently re-scanned (lazily) on list — see
+scheduler sweep; the list endpoint is read-only (freshness comes from the
+sweep, so a task can be up to ~1 h stale) — see
 [DEVIATIONS](../backend/DEVIATIONS.md) #1.
 
 ## Attachments `/api/tasks/{id}/attachments` · `/api/attachments/{id}`
@@ -109,7 +110,9 @@ Server pushes `{type, project_id?, payload}` events: `task.created`,
 `notification.updated`, `notification.deleted` (directed events via internal
 `_user_id`).
 Client sends `{"type":"ping"}`; server replies `pong`. Socket scopes are the
-project ids visible at connect time.
+project ids the client can access — re-resolved every 30 s and on every
+frame, so membership changes propagate to open sockets without a reconnect
+([DEVIATIONS](../backend/DEVIATIONS.md) #13).
 
 ## Kanban ordering rule
 

@@ -3,7 +3,7 @@
 These are intentional, documented deviations. None break the contract's
 observable JSON shape unless noted.
 
-1. **Deadline/overdue notifications are scheduled, with a lazy fallback.**
+1. **Deadline/overdue notifications are scheduled; the list endpoint is read-only.**
    An in-process APScheduler interval job (hourly, `notification_scheduler.py`,
    wired into the app lifespan) sweeps **every** user's eligible tasks and
    materializes `deadline`/`overdue` notifications idempotently: a unique

@@ -3,7 +3,7 @@
 ## Requirements
 
 - Docker + Docker Compose v2+ (any recent engine)
-- For local dev instead of containers: Python 3.12+, Node 20+ (22+ recommended), `uv` (optional, for the scenario script)
+- For local dev instead of containers: Python 3.13+, Node 20+ (22+ recommended), `uv` (optional, for the scenario script)
 
 ## 1 · Configure environment
 

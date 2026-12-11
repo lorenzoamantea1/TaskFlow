@@ -2,7 +2,7 @@
 
 Four complementary layers, all runnable from a clean checkout.
 
-## 1 · Backend — pytest (216 tests)
+## 1 · Backend — pytest (240 tests)
 
 ```bash
 cd backend && .venv/bin/python -m pytest tests/ -q
@@ -34,7 +34,7 @@ idiom).
   password limit, null-on-update 422s, LIKE wildcard escaping, reset
   session revocation, and activity-feed visibility gating.
 
-## 2 · Frontend — vitest (340 tests)
+## 2 · Frontend — vitest (494 tests)
 
 ```bash
 cd frontend && npm run test          # single run

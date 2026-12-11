@@ -160,6 +160,9 @@ def main() -> int:
     moved2 = bob.call("PATCH", f"/api/tasks/{hero['id']}/move",
                       json={"status": "in_progress", "position": hero["position"] + 50})
     check("bob (member) can move tasks", moved2["status"] == "in_progress")
+    # The server-recomputed landing position — the refetch below must show
+    # exactly this (audit-5 P2-3: the old check was a tautology).
+    hero_moved_pos = moved2["position"]
 
     print("\n== 5. Comments + attachment ==")
     cmt = bob.call("POST", f"/api/tasks/{hero['id']}/comments",
@@ -174,10 +177,14 @@ def main() -> int:
     check("attachment registered", att["filename"] == "hero.pdf" and att["file_size"] == len(pdf))
     blob = bob.call("GET", f"/api/attachments/{att['id']}/download")
     check("attachment download bytes match", blob == pdf)
+    # The magic-byte gate rejects executables with 415 (attachment_service);
+    # pin the exact status — a tuple of "anything rejected" is not a gate
+    # (audit-5 P2-3).
     bad = alice.call("POST", f"/api/tasks/{hero['id']}/attachments",
-                     expect=(413, 415, 422),
+                     expect=(415,),
                      files={"file": ("virus.exe", io.BytesIO(b"MZ" * 10), "application/x-msdownload")})
-    check("exe upload rejected with 413/415", bad is None or isinstance(bad, dict))
+    check("exe upload rejected with 415 + detail",
+          isinstance(bad, dict) and "detail" in bad, f"body={bad!r}")
 
     print("\n== 6. Notifications triggered ==")
     note_data = bob.call("GET", "/api/notifications")
@@ -194,6 +201,10 @@ def main() -> int:
 
     print("\n== 7. WebSocket real-time sync (two sessions) ==")
 
+    # Server-recomputed landing position of the concurrency-test move —
+    # §12 refetches and must still show exactly this (audit-5 P2-3).
+    nav_move_result: dict = {}
+
     async def ws_test():
         got = []
         async with websockets.connect(f"{WS_URL}?token={bob.access}") as ws_b, \
@@ -204,8 +215,9 @@ def main() -> int:
             check("ws ping/pong works", pong.get("type") == "pong")
 
             def _move():
-                return alice.call("PATCH", f"/api/tasks/{nav['id']}/move",
-                                  json={"status": "completed", "position": 5000.5})
+                nav_move_result["data"] = alice.call(
+                    "PATCH", f"/api/tasks/{nav['id']}/move",
+                    json={"status": "completed", "position": 5000.5})
             await asyncio.to_thread(_move)
 
             async def listen(ws, who):
@@ -240,8 +252,19 @@ def main() -> int:
     check("overview counts are sane", ov["total_projects"] >= 1 and ov["active_tasks"] >= 1)
     check(f"analytics sees {completed} completed task(s) in project", completed == 4,
           f"completed={completed}")
-    check("overview overdue count includes the due-past task from earlier move",
-          ov["overdue_tasks"] >= 0)
+    # Real invariant (audit-5 P2-3: the old `>= 0` could never fail): the
+    # overview's overdue count must equal the overdue, non-completed tasks
+    # the project data actually contains — completed tasks (both due-past
+    # ones were completed by now) must NOT be counted.
+    today_str = today().isoformat()
+    expected_overdue = sum(
+        1 for t in proj_tasks["items"]
+        if t["due_date"] is not None and t["due_date"] < today_str
+        and t["status"] != "completed"
+    )
+    check("overview overdue count matches the project data",
+          ov["overdue_tasks"] == expected_overdue,
+          f"overview={ov['overdue_tasks']} expected={expected_overdue}")
     atasks = alice.call("GET", "/api/analytics/tasks")
     weeks = atasks["completed_per_week"]
     check("completed_per_week zero-filled 12 weeks", len(weeks) == 12, f"len={len(weeks)}")
@@ -289,8 +312,14 @@ def main() -> int:
 
     print("\n== 12. Persistence sanity (kanban reload order) ==")
     items = alice.call("GET", f"/api/projects/{pid}/tasks")["items"]
-    hero_pos = next(t for t in items if t["id"] == hero["id"])["position"]
-    check("positions persisted across refetch", hero_pos == 5000.0 + 0.5 or hero_pos is not None)
+    # Uses the nav move (last write before this refetch). hero is not used:
+    # it was completed via PATCH /status after its move, and status changes
+    # re-append at the destination column (DEVIATIONS #26) — its position
+    # legitimately changed between the two reads.
+    nav_pos = next(t for t in items if t["id"] == nav["id"])["position"]
+    expected = nav_move_result["data"]["position"]
+    check("positions persisted across refetch", nav_pos == expected,
+          f"got={nav_pos} expected={expected}")
 
     print("\n== 13. WS session revocation on logout (audit-3 F2) ==")
 

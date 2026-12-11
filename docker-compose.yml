@@ -144,6 +144,14 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-TaskFlow <no-reply@taskflow.local>}
       SMTP_TLS: ${SMTP_TLS:-true}
+      # Deployment knobs (.env.example): without these passthroughs the
+      # container never sees them — behind a TLS proxy uvicorn would ignore
+      # X-Forwarded-For and every client would share the proxy's rate-limit
+      # bucket (audit-5 P2-2).
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS-}
+      MAX_USER_UPLOAD_BYTES: ${MAX_USER_UPLOAD_BYTES-}
+      RATE_LIMIT_AUTH_PER_MIN: ${RATE_LIMIT_AUTH_PER_MIN-}
+      RATE_LIMIT_WRITE_PER_MIN: ${RATE_LIMIT_WRITE_PER_MIN-}
     depends_on:
       postgres:
         condition: service_healthy
