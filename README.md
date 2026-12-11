@@ -7,6 +7,27 @@ activity trails and analytics — with real-time sync over WebSockets.
 Built to the specification in [`TASKFLOW.md`](TASKFLOW.md); the exact JSON wire
 format is pinned in [`API_CONTRACT.md`](API_CONTRACT.md).
 
+## Screenshots
+
+![Landing page](docs/screenshots/01-landing.png)
+*Landing page — the public face of the app.*
+
+![Dashboard](docs/screenshots/02-dashboard.png)
+*Dashboard — workload stats, weekly completion trend, upcoming deadlines and
+the recent-activity feed.*
+
+![Kanban board](docs/screenshots/03-board.png)
+*Kanban board — drag-and-drop columns with tags, priorities, assignees and
+overdue badges.*
+
+![Task detail](docs/screenshots/04-task.png)
+*Task detail — properties sidebar, subtasks, @mention comments and
+attachments.*
+
+![Analytics](docs/screenshots/05-analytics.png)
+*Analytics — completion trend, priority mix, pipeline by status and 30-day
+throughput.*
+
 | Layer     | Stack                                                        |
 |-----------|--------------------------------------------------------------|
 | Frontend  | Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind CSS 4 · TanStack Query · Zustand · @hello-pangea/dnd · Recharts |
@@ -104,7 +125,7 @@ backend/            FastAPI app, Alembic migrations, pytest suite
 frontend/           Next.js App Router app, vitest suite
 infrastructure/docker/  backend.Dockerfile · frontend.Dockerfile
 scripts/scenario.py     end-to-end acceptance script
-docs/               API · database · setup · testing · deployment · MCP
+docs/               API · database · setup · testing · deployment · MCP · screenshots
 API_CONTRACT.md     pinned JSON contract (snake_case, ISO-8601 UTC, page envelopes)
 TASKFLOW.md         original product spec
 ```
