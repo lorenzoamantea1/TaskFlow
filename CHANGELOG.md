@@ -419,6 +419,16 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   `project_repo.team_members`, a stale noqa); `utcnow` has one definition;
   the projects list validates `priority` and uses the standard envelope.
   216 backend tests, ruff + mypy clean.
+- **Phase-2 loop (frontend, batch 1)**: activity phrasing has one source —
+  `activitySentence` moved into `utils/labels.ts` and `describeActivityParts`
+  now derives from it, so Activity, Dashboard and Project detail tell the
+  same story (audit D1); the actor+sentence run is a shared `ActivitySentence`
+  component (D2). Detail views share `resourceErrorMessage` /
+  `isMissingOrForbidden` for the 404/403 access-neutral message (D5).
+  TeamDetailView gained the synced-form resync the other detail views kept
+  (a stale local copy could overwrite a teammate's rename) and renders an
+  ErrorState instead of a blank page when a refetch 404s (D4/W4), with new
+  unit tests for both plus the errors helper (347 vitest tests).
 - **Phase-1 cleanup (frontend)**: single nav source (`shell/nav.ts`) fixing
   command-palette drift (it had lost /activity and /mcp); `useDebouncedValue`
   hook (with an imperative flush for the Clear-filters buttons) replaces three

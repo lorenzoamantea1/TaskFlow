@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
@@ -23,6 +23,7 @@ import { api, ApiError } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
 import { toast } from "@/stores/toast";
 import { effectiveTeamRole, canDeleteTeam, canEditTeam } from "@/utils/rbac";
+import { resourceErrorMessage } from "@/utils/errors";
 import type { Role, TeamUpdateInput } from "@/types/api";
 
 export function TeamDetailView() {
@@ -56,11 +57,7 @@ export function TeamDetailView() {
       <ErrorState
         title="Team unavailable"
         message={
-          teamQuery.error instanceof ApiError
-            ? teamQuery.error.status === 404 || teamQuery.error.status === 403
-              ? "This team does not exist or you do not have access."
-              : teamQuery.error.message
-            : undefined
+          resourceErrorMessage(teamQuery.error, "team")
         }
         onRetry={() => void teamQuery.refetch()}
         retrying={teamQuery.isFetching}
@@ -107,6 +104,25 @@ function TeamWorkspace({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pendingLeave, setPendingLeave] = useState(false);
 
+  // Follow server-side renames/description edits until the user types in the
+  // form — the same synced-form contract the project and task detail views
+  // keep, which this view was missing (audit D4): a stale local copy would
+  // otherwise overwrite a teammate's rename on the next save.
+  const syncedRef = useRef({
+    name: team?.name ?? "",
+    description: team?.description ?? "",
+  });
+  useEffect(() => {
+    if (!team) return;
+    const prev = syncedRef.current;
+    const next = { name: team.name, description: team.description ?? "" };
+    syncedRef.current = next;
+    setName((current) => (current === prev.name ? next.name : current));
+    setDescription(
+      (current) => (current === prev.description ? next.description : current),
+    );
+  }, [team]);
+
   // Self-leave (Batch 6 §6): DELETE /api/teams/{id}/members/{me} — the same
   // endpoint shape as removeMember, addressed at ourselves. The owner never
   // sees the action (MemberTable gates on role + currentUserId).
@@ -122,7 +138,18 @@ function TeamWorkspace({
       toast.error("Could not leave team", error.message),
   });
 
-  if (!team) return null;
+  if (!team) {
+    // A refetch that now 404s (team deleted elsewhere) must not blank the
+    // page (audit W4): surface the same ErrorState the parent uses.
+    return (
+      <ErrorState
+        title="Team unavailable"
+        message={resourceErrorMessage(teamQuery.error, "team")}
+        onRetry={() => void teamQuery.refetch()}
+        retrying={teamQuery.isFetching}
+      />
+    );
+  }
 
   const nameDirty = name.trim() !== team.name;
   const nameValid = name.trim().length >= 2;

@@ -37,6 +37,7 @@ import {
   canUpload,
 } from "@/utils/rbac";
 import { COLUMN_TITLES } from "@/utils/kanban";
+import { resourceErrorMessage } from "@/utils/errors";
 import { formatFileSize } from "@/utils/files";
 import { formatDateTime, formatRelative } from "@/utils/dates";
 import {
@@ -97,11 +98,7 @@ export function TaskDetailView() {
       <ErrorState
         title="Task unavailable"
         message={
-          taskQuery.error instanceof ApiError
-            ? taskQuery.error.status === 404 || taskQuery.error.status === 403
-              ? "This task does not exist or you do not have access."
-              : taskQuery.error.message
-            : undefined
+          resourceErrorMessage(taskQuery.error, "task")
         }
         onRetry={() => void taskQuery.refetch()}
         retrying={taskQuery.isFetching}

@@ -10,12 +10,12 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { PageHeader, SectionCard, StatCard } from "@/components/shell/Blocks";
+import { ActivitySentence } from "@/components/activity/ActivitySentence";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, InlineError, Skeleton, SkeletonStats } from "@/components/ui/States";
 import { useAnalyticsOverview, useAnalyticsTasks } from "@/hooks/useAnalytics";
 import { useAuthStore } from "@/stores/auth";
-import { describeActivityParts } from "@/utils/labels";
 import {
   daysUntil,
   formatDate,
@@ -256,7 +256,6 @@ export function DashboardView() {
         ) : (
           <ul>
             {overview.recent_activity.map((log) => {
-              const { verb, object } = describeActivityParts(log);
               return (
                 <li
                   key={log.id}
@@ -264,9 +263,7 @@ export function DashboardView() {
                 >
                   <Avatar name={log.actor.username} avatarUrl={log.actor.avatar_url} size="sm" />
                   <span className="min-w-0 flex-1 truncate text-ui">
-                    <span className="font-medium text-ink-1">{log.actor.username}</span>{" "}
-                    <span className="text-ink-2">{verb}</span>
-                    {object && <span className="font-medium text-ink-1"> {object}</span>}
+                    <ActivitySentence log={log} />
                     {log.task_id && log.project_id && (
                       <Link
                         href={`/projects/${log.project_id}/tasks/${log.task_id}`}

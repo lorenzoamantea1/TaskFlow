@@ -27,8 +27,8 @@ import { useProject, useProjectTags } from "@/hooks/useProjects";
 import { useDuplicateTask, useMoveTask, useProjectTasks } from "@/hooks/useTasks";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAuthStore } from "@/stores/auth";
-import { ApiError } from "@/services/api";
 import { effectiveProjectRole, canEditTasks } from "@/utils/rbac";
+import { resourceErrorMessage } from "@/utils/errors";
 import {
   COLUMN_TITLES,
   KANBAN_COLUMNS,
@@ -231,11 +231,7 @@ export function BoardView() {
       <ErrorState
         title="Board unavailable"
         message={
-          projectQuery.error instanceof ApiError
-            ? projectQuery.error.status === 404 || projectQuery.error.status === 403
-              ? "This project does not exist or you do not have access."
-              : projectQuery.error.message
-            : undefined
+          resourceErrorMessage(projectQuery.error, "project")
         }
         onRetry={() => void projectQuery.refetch()}
         retrying={projectQuery.isFetching}

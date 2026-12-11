@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Archive, ArchiveRestore, KanbanSquare, Plus, Trash2 } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/shell/Blocks";
+import { ActivitySentence } from "@/components/activity/ActivitySentence";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { ConfirmDialog } from "@/components/ui/Modal";
@@ -24,7 +25,6 @@ import {
 import { useProjectTasks } from "@/hooks/useTasks";
 import { useTeams } from "@/hooks/useTeams";
 import { useAuthStore } from "@/stores/auth";
-import { ApiError } from "@/services/api";
 import {
   effectiveProjectRole,
   canDeleteProject,
@@ -33,7 +33,7 @@ import {
   canManageMembers,
 } from "@/utils/rbac";
 import { filterBoardTasks } from "@/utils/kanban";
-import { describeActivityParts } from "@/utils/labels";
+import { resourceErrorMessage } from "@/utils/errors";
 import { formatDateTime, formatDate, formatPercent } from "@/utils/dates";
 import {
   PRIORITIES,
@@ -108,11 +108,7 @@ export function ProjectDetailView() {
       <ErrorState
         title="Project unavailable"
         message={
-          projectQuery.error instanceof ApiError
-            ? projectQuery.error.status === 404 || projectQuery.error.status === 403
-              ? "This project does not exist or you do not have access."
-              : projectQuery.error.message
-            : undefined
+          resourceErrorMessage(projectQuery.error, "project")
         }
         onRetry={() => void projectQuery.refetch()}
         retrying={projectQuery.isFetching}
@@ -690,7 +686,6 @@ function ActivityTab({ projectId }: { projectId: number }) {
     <SectionCard title="Recent activity">
       <ul>
         {items.map((log) => {
-          const { verb, object } = describeActivityParts(log);
           return (
             <li
               key={log.id}
@@ -698,9 +693,7 @@ function ActivityTab({ projectId }: { projectId: number }) {
             >
               <Avatar name={log.actor?.username} avatarUrl={log.actor?.avatar_url} size="sm" />
               <p className="min-w-0 flex-1 truncate text-ui">
-                <span className="font-medium text-ink-1">{log.actor?.username}</span>{" "}
-                <span className="text-ink-2">{verb}</span>
-                {object && <span className="font-medium text-ink-1"> {object}</span>}
+                <ActivitySentence log={log} />
               </p>
               <span className="num whitespace-nowrap text-micro text-ink-3">
                 {formatDateTime(log.created_at)}

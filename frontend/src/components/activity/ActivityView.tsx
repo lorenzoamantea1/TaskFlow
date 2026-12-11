@@ -13,109 +13,11 @@ import { useProjects } from "@/hooks/useProjects";
 import { api } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
 import { formatRelative } from "@/utils/dates";
-import { STATUS_LABELS } from "@/utils/labels";
-import type { ActivityLog, TaskStatus } from "@/types/api";
+import { ActivitySentence } from "@/components/activity/ActivitySentence";
 
 /** First page size; "Load more" grows it (the API is limit-based, newest
  *  first, so a bigger limit is a superset of the previous page). */
 const PAGE_SIZE = 25;
-
-/** `in_progress` -> "In Progress" via the shared labels; unknown values are
- *  humanised rather than dropped (metadata is free-form server-side). */
-function statusName(value: unknown): string | null {
-  if (typeof value !== "string" || !value) return null;
-  return STATUS_LABELS[value as TaskStatus] ?? value.replace(/_/g, " ");
-}
-
-function quoted(value: unknown): string | null {
-  return typeof value === "string" && value ? `“${value}”` : null;
-}
-
-function str(value: unknown): string | null {
-  return typeof value === "string" && value ? value : null;
-}
-
-/** Last-resort label for actions we don't know: "task.status_changed" ->
- *  "task status changed". */
-function humanizeAction(action: string): string {
-  return action.replace(/\./g, " ").replace(/_/g, " ").trim();
-}
-
-/**
- * One human-readable sentence per log row (spec Batch 6 §2): metadata is
- * woven in when present (task title, from/to status, member name/role);
- * everything falls back to a readable generic phrase.
- */
-export function activitySentence(log: ActivityLog): string {
-  const meta = log.metadata ?? {};
-  const title = quoted(meta.title);
-  const name = quoted(meta.name);
-  const what = title ?? name;
-
-  switch (log.action) {
-    case "task.status_changed": {
-      const from = statusName(meta.from);
-      const to = statusName(meta.to);
-      const subject = title ?? "a task";
-      return from && to
-        ? `moved ${subject} from ${from} to ${to}`
-        : `changed the status of ${subject}`;
-    }
-    case "task.created":
-      return what ? `created ${what}` : "created a task";
-    case "task.updated":
-      return what ? `updated ${what}` : "updated a task";
-    case "task.deleted":
-      return what ? `deleted ${what}` : "deleted a task";
-    case "task.moved":
-      return what ? `moved ${what} on the board` : "moved a task on the board";
-    case "task.assigned":
-      return what ? `assigned ${what}` : "assigned a task";
-    case "task.unassigned":
-      return what ? `unassigned ${what}` : "unassigned a task";
-    case "comment.added":
-      return title ? `commented on ${title}` : "added a comment";
-    case "comment.updated":
-      return "updated a comment";
-    case "comment.deleted":
-      return "deleted a comment";
-    case "attachment.uploaded":
-      return title ? `uploaded an attachment to ${title}` : "uploaded an attachment";
-    case "attachment.deleted":
-      return "deleted an attachment";
-    case "project.created":
-      return name ? `created the project ${name}` : "created a project";
-    case "project.updated":
-      return name ? `updated the project ${name}` : "updated a project";
-    case "project.deleted":
-      return name ? `deleted the project ${name}` : "deleted a project";
-    case "project.archived":
-      return name ? `archived the project ${name}` : "archived a project";
-    case "project.unarchived":
-      return name ? `restored the project ${name}` : "restored a project";
-    case "member.invited": {
-      const who = str(meta.username);
-      return who ? `invited ${who}` : "invited a member";
-    }
-    case "member.removed": {
-      const who = str(meta.username);
-      return who ? `removed ${who}` : "removed a member";
-    }
-    case "member.role_changed": {
-      const who = str(meta.username);
-      const role = str(meta.role);
-      return who && role ? `changed ${who}'s role to ${role}` : "changed a member role";
-    }
-    case "team.created":
-      return name ? `created the team ${name}` : "created a team";
-    case "team.updated":
-      return name ? `renamed the team to ${name}` : "updated a team";
-    case "team.deleted":
-      return name ? `deleted the team ${name}` : "deleted a team";
-    default:
-      return humanizeAction(log.action);
-  }
-}
 
 export function ActivityView() {
   const [projectId, setProjectId] = useState("");
@@ -200,10 +102,7 @@ export function ActivityView() {
                   />
                   <div className="min-w-0 flex-1">
                     <p className="text-ui text-ink-2">
-                      <span className="font-semibold text-ink-1">
-                        {log.actor.username}
-                      </span>{" "}
-                      {activitySentence(log)}
+                      <ActivitySentence log={log} />
                     </p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-micro text-ink-3">
                       <span className="num">{formatRelative(log.created_at)}</span>

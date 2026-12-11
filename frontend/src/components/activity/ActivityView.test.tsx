@@ -91,17 +91,20 @@ describe("ActivityView (Batch 6 §2)", () => {
 
     renderView();
 
-    // Actor is bold; the sentence weaves in metadata.
+    // Shared ActivitySentence markup: actor medium, verb quiet, the object
+    // (with woven metadata) medium again.
     await waitFor(() =>
       expect(
-        screen.getByText(/moved “Fix login” from To Do to In Progress/),
+        screen.getByText(/“Fix login” from To Do to In Progress/),
       ).toBeInTheDocument(),
     );
-    expect(screen.getByText("alice")).toBeInTheDocument();
-    expect(screen.getByText("alice").className).toContain("font-semibold");
+    const alice = screen.getByText("alice");
+    expect(alice).toBeInTheDocument();
+    expect(alice.className).toContain("font-medium");
+    expect(alice.parentElement).toHaveTextContent(/^alice moved/);
 
     // Team action: labeled, no project link.
-    expect(screen.getByText(/created the team “Platform crew”/)).toBeInTheDocument();
+    expect(screen.getByText(/the team “Platform crew”/)).toBeInTheDocument();
     expect(screen.getByText("Team")).toBeInTheDocument();
 
     // Project + task links for the task row.
@@ -125,7 +128,9 @@ describe("ActivityView (Batch 6 §2)", () => {
     renderView();
 
     await waitFor(() =>
-      expect(screen.getByText(/integration synced/)).toBeInTheDocument(),
+      expect(screen.getByText("integration").parentElement).toHaveTextContent(
+        /integration synced/,
+      ),
     );
   });
 
