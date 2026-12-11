@@ -289,22 +289,32 @@ async def attach_info_for(db: AsyncSession, tasks: list[Task]) -> tuple[dict[int
     if not task_ids:
         return assignees, comment_counts, attach_counts, tag_map
 
-    user_ids = {t.assigned_user_id for t in tasks if t.assigned_user_id is not None}
-    if user_ids:
-        rows = await db.execute(select(User).where(User.id.in_(user_ids)))
-        assignees = {u.id: u for u in rows.scalars().all()}
-
-    rows = await db.execute(
-        select(Comment.task_id, func.count(Comment.id)).where(Comment.task_id.in_(task_ids)).group_by(Comment.task_id)
+    # Assignee + both counts ride ONE statement (LEFT JOIN + two correlated
+    # scalar subqueries — audit-5 P3-5/P2-2): three round-trips per request
+    # collapsed into one, which also shrinks the advisory-lock window that
+    # spans build_task_out on every task write.
+    comment_count_sq = (
+        select(func.count(Comment.id))
+        .where(Comment.task_id == Task.id)
+        .scalar_subquery()
     )
-    count_pairs = cast("list[tuple[Any, Any]]", rows.tuples().all())
-    comment_counts = {int(a): int(b) for a, b in count_pairs}
-
-    rows = await db.execute(
-        select(Attachment.task_id, func.count(Attachment.id)).where(Attachment.task_id.in_(task_ids)).group_by(Attachment.task_id)
+    attach_count_sq = (
+        select(func.count(Attachment.id))
+        .where(Attachment.task_id == Task.id)
+        .scalar_subquery()
     )
-    count_pairs = cast("list[tuple[Any, Any]]", rows.tuples().all())
-    attach_counts = {int(a): int(b) for a, b in count_pairs}
+    rows = await db.execute(
+        select(Task.id, User, comment_count_sq, attach_count_sq)
+        .outerjoin(User, User.id == Task.assigned_user_id)
+        .where(Task.id.in_(task_ids))
+    )
+    for task_id, user, comment_count, attach_count in cast(
+        "list[tuple[Any, Any, Any, Any]]", rows.tuples().all()
+    ):
+        comment_counts[int(task_id)] = int(comment_count)
+        attach_counts[int(task_id)] = int(attach_count)
+        if user is not None:
+            assignees[int(cast(User, user).id)] = user
 
     rows = await db.execute(
         select(TaskTag.task_id, Tag.name)
@@ -352,9 +362,14 @@ async def next_subtask_position(db: AsyncSession, task_id: int) -> float:
     return float(top) + POSITION_GAP if top is not None else POSITION_GAP
 
 
-async def comments_for_task(db: AsyncSession, task_id: int) -> list[tuple[int, int]]:
-    """(comment_id, user_id) for a task."""
+async def commenter_ids_for_task(db: AsyncSession, task_id: int) -> list[int]:
+    """Distinct user ids that commented on a task (notification fan-out).
+
+    ``DISTINCT`` instead of loading every comment row: busy tasks would
+    otherwise transfer one row per comment just to build a target set
+    (audit-5 runner-up).
+    """
     rows = await db.execute(
-        select(Comment.id, Comment.user_id).where(Comment.task_id == task_id).order_by(Comment.id)
+        select(Comment.user_id).where(Comment.task_id == task_id).distinct()
     )
-    return [(int(r[0]), int(r[1])) for r in rows.all()]
+    return [int(r[0]) for r in rows.all()]

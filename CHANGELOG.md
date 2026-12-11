@@ -116,6 +116,18 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   `useDeleteComment` invalidates the project task list so the board's
   comment-count chip stops sitting stale; the comments section no longer
   flashes "0 comment(s)" while loading.
+- **Performance batch** (audit-5): the global activity feed and the default
+  task-list sort gained supporting indexes (`ix_activity_created`,
+  `ix_tasks_project_created` — migration `ff158c8312c7`); `attach_info_for`
+  collapsed three round-trips into one statement (LEFT JOIN + correlated
+  scalar subqueries), shrinking the advisory-lock window that spans every
+  task write's response build; `mark_all_read` caps its event snapshot at
+  500 rows (the UPDATE still covers all unread rows); the retention job and
+  the comment fan-out query were batched/distinct-ed (one status lookup per
+  sweep instead of one per row; `DISTINCT user_id` instead of loading every
+  comment); the hourly deadline scan selects five columns instead of full
+  Task entities; the dead lazy-scan fallback (no callers since the
+  read-only-list refactor) was deleted along with its stale doc comment.
 
 ### Added
 

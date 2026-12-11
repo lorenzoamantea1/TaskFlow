@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import date, timedelta
-from typing import cast
+from typing import NamedTuple, cast
 
 from sqlalchemy import CursorResult, func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -152,13 +152,18 @@ async def mark_all_read(db: AsyncSession, user_id: int) -> int:
     # bulk marker the client would have to special-case. The SELECT/UPDATE
     # race is harmless: events are a best-effort broadcast and every client
     # invalidates the list/unread queries on receipt anyway.
+    # The snapshot is capped (audit-5 P2-3): the UPDATE below still covers
+    # every unread row, but a heavy fan-out history must not load thousands
+    # of ORM objects and flood the WS dispatch queue with one event per row.
     affected = (
         await db.execute(
-            select(Notification).where(
+            select(Notification)
+            .where(
                 Notification.user_id == user_id,
                 Notification.is_read.is_(False),
                 Notification.is_dismissed.is_(False),
             )
+            .limit(_MARK_ALL_READ_EVENT_CAP)
         )
     ).scalars().all()
     result = await db.execute(
@@ -188,6 +193,7 @@ async def mark_all_read(db: AsyncSession, user_id: int) -> int:
 
 # Types the lazy deadline scan can regenerate — deleting one of these must
 # stick, so they are soft-dismissed rather than hard-deleted.
+_MARK_ALL_READ_EVENT_CAP = 500
 _SCANNED_TYPES = ("deadline", "overdue")
 
 
@@ -227,8 +233,19 @@ async def delete(db: AsyncSession, user_id: int, notification_id: int) -> bool:
 _DEADLINE_WINDOW_DAYS = 3
 
 
+class _ScanTask(NamedTuple):
+    """Column projection of a due-dated task — the scan never needs the
+    full ORM entity (audit-5 P3-8: loading every eligible Task row in one
+    unbounded SELECT wasted memory and transfer on large backlogs)."""
+
+    id: int
+    title: str
+    project_id: int
+    due_date: date | None
+
+
 def _classify_due_task(
-    task: Task, today: date, soon: date
+    task: _ScanTask, today: date, soon: date
 ) -> tuple[str, str, str, str] | None:
     """Return ``(type, title, message, link)`` for a task inside the
     deadline/overdue window, or ``None`` when it is not (yet) eligible."""
@@ -350,56 +367,6 @@ async def _create_scan_notification(
     return created
 
 
-async def run_deadline_scan(db: AsyncSession, user_id: int, accessible_ids: set[int]) -> None:
-    """Lazily generate `deadline` / `overdue` notifications (spec 3.7).
-
-    Fallback path: the scheduled scan (app.services.notification_scheduler)
-    covers every user proactively; this keeps users current when they GET
-    the list endpoint. Scoped to tasks assigned to the user inside
-    accessible, **non-archived** projects; deduplicated against existing
-    notifications of the same type+link — including soft-dismissed ones, so
-    a notification the user deleted stays deleted — and inserted through
-    conflict-safe SQL, so repeated/concurrent GETs never multiply rows.
-    """
-    if not accessible_ids:
-        return
-    today = utcnow().date()
-    soon = today + timedelta(days=_DEADLINE_WINDOW_DAYS)
-    tasks = (
-        await db.execute(
-            select(Task)
-            .join(Project, Project.id == Task.project_id)
-            .where(
-                Task.project_id.in_(accessible_ids),
-                Project.status != "archived",
-                Task.assigned_user_id == user_id,
-                Task.status != "completed",
-                Task.due_date.is_not(None),
-            )
-        )
-    ).scalars().all()
-    existing = {
-        (t, link)
-        for t, link in (
-            await db.execute(
-                select(Notification.type, Notification.link).where(
-                    Notification.user_id == user_id,
-                    Notification.type.in_(_SCANNED_TYPES),
-                )
-            )
-        ).all()
-    }
-    for t in tasks:
-        spec = _classify_due_task(t, today, soon)
-        if spec is None:
-            continue
-        ntype, title, msg, link = spec
-        if (ntype, link) in existing:
-            continue
-        if await _create_scan_notification(db, user_id, ntype, title, msg, link):
-            existing.add((ntype, link))
-
-
 async def scan_all_users(db: AsyncSession) -> int:
     """Scheduled deadline/overdue sweep covering **all** users
     (IMPROVEMENT_PLAN 2.3).
@@ -413,9 +380,12 @@ async def scan_all_users(db: AsyncSession) -> int:
     """
     today = utcnow().date()
     soon = today + timedelta(days=_DEADLINE_WINDOW_DAYS)
-    tasks = (
+    rows = (
         await db.execute(
-            select(Task)
+            select(
+                Task.id, Task.title, Task.project_id, Task.due_date,
+                Task.assigned_user_id,
+            )
             .join(Project, Project.id == Task.project_id)
             .where(
                 Project.status != "archived",
@@ -424,7 +394,7 @@ async def scan_all_users(db: AsyncSession) -> int:
                 Task.due_date.is_not(None),
             )
         )
-    ).scalars().all()
+    ).all()
     existing = {
         (uid, t, link)
         for uid, t, link in (
@@ -436,11 +406,14 @@ async def scan_all_users(db: AsyncSession) -> int:
         ).all()
     }
     created = 0
-    for t in tasks:
-        assignee_id = t.assigned_user_id
+    for task_id, title, project_id, due_date, assignee_id in rows:
         if assignee_id is None:
             continue
-        spec = _classify_due_task(t, today, soon)
+        spec = _classify_due_task(
+            _ScanTask(int(task_id), str(title), int(project_id), due_date),
+            today,
+            soon,
+        )
         if spec is None:
             continue
         ntype, title, msg, link = spec

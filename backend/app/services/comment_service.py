@@ -97,7 +97,7 @@ async def create_comment(db: AsyncSession, task_id: int, user: User, content: st
     targets: set[int] = set()
     if task.assigned_user_id:
         targets.add(task.assigned_user_id)
-    targets.update(uid for _, uid in await task_repo.comments_for_task(db, task.id) if uid != user.id)
+    targets.update(uid for uid in await task_repo.commenter_ids_for_task(db, task.id) if uid != user.id)
     targets.discard(user.id)
     link = f"/projects/{project.id}/tasks/{task.id}"
     await notification_service.create_many(

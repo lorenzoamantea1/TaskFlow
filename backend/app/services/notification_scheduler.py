@@ -117,20 +117,27 @@ async def run_cleanup_job(session_factory=None) -> None:
                     )
                 )
             ).all()
+            # Resolve every candidate's task/project status in ONE query
+            # (audit-5 P3-7): the old per-row SELECT meant hundreds of point
+            # queries in one transaction after heavy dismissal periods.
             keep: set[int] = set()
+            ids_by_task: dict[int, list[int]] = {}
             for n_id, link in stale:
                 task_id = _task_id_from_link(link)
                 if task_id is None:
                     continue  # unparseable/legacy row: safe to purge
-                row = (
+                ids_by_task.setdefault(task_id, []).append(n_id)
+            if ids_by_task:
+                rows = (
                     await session.execute(
-                        select(Task.status, Project.status)
+                        select(Task.id, Task.status, Project.status)
                         .join(Project, Project.id == Task.project_id)
-                        .where(Task.id == task_id)
+                        .where(Task.id.in_(ids_by_task.keys()))
                     )
-                ).first()
-                if row is not None and row[0] != "completed" and row[1] != "archived":
-                    keep.add(n_id)
+                ).all()
+                for task_id, task_status, project_status in rows:
+                    if task_status != "completed" and project_status != "archived":
+                        keep.update(ids_by_task[int(task_id)])
             dismissed_delete = delete(Notification).where(
                 Notification.is_dismissed.is_(True),
                 Notification.created_at < cutoff,

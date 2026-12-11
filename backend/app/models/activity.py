@@ -14,6 +14,11 @@ class ActivityLog(Base):
         # Per-task activity history (task detail page) + ?task_id= feed filter
         # (migration d6f8a1c37e92).
         Index("ix_activity_task", "task_id"),
+        # Global feed (GET /api/activity) sorts across all three scope
+        # branches — without a plain created_at index Postgres seq-scans +
+        # top-N sorts the fastest-growing table on every dashboard load
+        # (audit-5 P2-1).
+        Index("ix_activity_created", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

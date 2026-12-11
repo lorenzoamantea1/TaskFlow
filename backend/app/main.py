@@ -46,7 +46,8 @@ async def lifespan(app: FastAPI):
     Path(settings.MEDIA_DIR).mkdir(parents=True, exist_ok=True)
     logger.info("TaskFlow API starting (DEBUG=%s)", settings.DEBUG)
     # Background deadline/overdue notification scan for ALL users
-    # (IMPROVEMENT_PLAN 2.3); the lazy endpoint scan remains a fallback.
+    # (IMPROVEMENT_PLAN 2.3). The notifications list endpoint is read-only
+    # (DEVIATIONS #1), so the scheduled sweep is the only scan path.
     from app.services.notification_scheduler import start_scheduler, stop_scheduler
 
     start_scheduler()

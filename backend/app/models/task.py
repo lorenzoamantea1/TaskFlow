@@ -21,6 +21,10 @@ class Task(Base, TimestampMixin):
         Index("ix_tasks_due_date", "due_date"),
         # FK index (audit M2): user deletion must not seq-scan tasks.
         Index("ix_tasks_created_by", "created_by_id"),
+        # GET /tasks default sort is created_at DESC within the accessible-
+        # project filter; the (project_id, status, position) composite only
+        # serves the filter, not the sort (audit-5 P3-6).
+        Index("ix_tasks_project_created", "project_id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
