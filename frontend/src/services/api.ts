@@ -327,7 +327,9 @@ export function qs(params: Record<string, unknown>): string {
   return query ? `?${query}` : "";
 }
 
-/** Every endpoint of API_CONTRACT.md, typed. */
+/** Typed client for the API_CONTRACT.md surface the app consumes.
+ *  Deliberately not consumed here: `/api/health` (ops probe) and
+ *  `/api/tags` (global tag list — the UI uses per-project `/{id}/tags`). */
 export const api = {
   auth: {
     register: (input: {

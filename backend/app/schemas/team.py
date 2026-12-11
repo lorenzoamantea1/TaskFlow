@@ -10,7 +10,9 @@ class TeamMemberInvite(BaseModel):
 
 class TeamCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    description: str | None = None
+    # audit-7 F4: descriptions were uncapped (unbounded Text column); 64 KiB
+    # matches the comment precedent's spirit while staying roomy for specs.
+    description: str | None = Field(default=None, max_length=65536)
     members: list[TeamMemberInvite] | None = None
 
 
@@ -23,7 +25,9 @@ class TeamUpdate(BaseModel):
     """
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
-    description: str | None = None
+    # audit-7 F4: descriptions were uncapped (unbounded Text column); 64 KiB
+    # matches the comment precedent's spirit while staying roomy for specs.
+    description: str | None = Field(default=None, max_length=65536)
 
     # NOT NULL column: explicit null → clean 422, not an IntegrityError 409
     # (audit-4 B-P3-2; same convention as TaskUpdate/ProjectUpdate).

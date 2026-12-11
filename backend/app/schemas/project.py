@@ -7,7 +7,9 @@ from app.schemas.common import MemberRole, Priority, ProjectStatus, reject_expli
 
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=160)
-    description: str | None = None
+    # audit-7 F4: descriptions were uncapped (unbounded Text column); 64 KiB
+    # matches the comment precedent's spirit while staying roomy for specs.
+    description: str | None = Field(default=None, max_length=65536)
     priority: Priority | None = None
     start_date: date | None = None
     deadline: date | None = None
@@ -16,7 +18,9 @@ class ProjectCreate(BaseModel):
 
 class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
-    description: str | None = None
+    # audit-7 F4: descriptions were uncapped (unbounded Text column); 64 KiB
+    # matches the comment precedent's spirit while staying roomy for specs.
+    description: str | None = Field(default=None, max_length=65536)
     priority: Priority | None = None
     start_date: date | None = None
     deadline: date | None = None

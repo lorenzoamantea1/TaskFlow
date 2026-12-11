@@ -2,7 +2,7 @@
 
 Four complementary layers, all runnable from a clean checkout.
 
-## 1 · Backend — pytest (240 tests)
+## 1 · Backend — pytest (245 tests)
 
 ```bash
 cd backend && .venv/bin/python -m pytest tests/ -q

@@ -1,6 +1,6 @@
 """Fixed-window rate limiting: 10 req/min/IP on auth endpoints,
-120 req/min/user on write endpoints. Redis-backed when REDIS_URL is set,
-otherwise in-memory."""
+120 req/min/user on write endpoints, 600 req/min/user on read endpoints
+(audit-7 F6). Redis-backed when REDIS_URL is set, otherwise in-memory."""
 from __future__ import annotations
 
 import json
@@ -120,6 +120,14 @@ class RateLimitMiddleware:
             bucket = "write"
             key = _user_from_headers(scope) or f"ip:{_client_ip(scope)}"
             limit = settings.RATE_LIMIT_WRITE_PER_MIN
+        elif (
+            method == "GET"
+            and path.startswith("/api/")
+            and path != "/api/health"  # ops probe stays free
+        ):
+            bucket = "read"
+            key = _user_from_headers(scope) or f"ip:{_client_ip(scope)}"
+            limit = settings.RATE_LIMIT_READ_PER_MIN
 
         if bucket is not None and key is not None:
             allowed = await _hit(bucket, key, limit)

@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     # Rate limits (per minute)
     RATE_LIMIT_AUTH_PER_MIN: int = 10
     RATE_LIMIT_WRITE_PER_MIN: int = 120
+    # audit-7 F6: generous per-user (fallback per-IP) cap on GET /api/* —
+    # stops runaway clients and cheap read amplification (FTS `q`, unbounded
+    # board reads) without touching normal interactive use.
+    RATE_LIMIT_READ_PER_MIN: int = 600
 
     # SMTP (optional; console logging used when unset)
     SMTP_HOST: str | None = None

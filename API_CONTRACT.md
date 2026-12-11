@@ -10,7 +10,11 @@ If either side needs a deviation, it is recorded in that side's `DEVIATIONS.md` 
 - Errors: standard FastAPI shape `{"detail": ...}` with appropriate HTTP status (401 unauthenticated, 403 forbidden, 404 not found, 409 conflict, 422 validation, 429 rate limit).
 - List endpoints that paginate accept `page` (1-based, default 1) and `page_size` (default 20, max 100) and return:
   `{"items": [...], "total": <int>, "page": <int>, "page_size": <int>}`.
-- Rate limiting: auth endpoints 10 req/min/IP; write endpoints 120 req/min/user. Return 429.
+- Rate limiting: auth endpoints 10 req/min/IP; write endpoints 120 req/min/user;
+  read endpoints (`GET /api/*`, except `/api/health`) 600 req/min/user. Return 429.
+- Text caps: task/project/team descriptions 65 536 chars; comment content
+  10 000; task titles 255; project names 160; team names 120; usernames
+  3–60. Overlong values → 422.
 
 ## Enums
 - Task status: `backlog`, `todo`, `in_progress`, `in_review`, `completed`
@@ -44,7 +48,7 @@ restores writes immediately.
 - `POST /api/auth/reset-password` `{token, password}` → `{"ok": true}`; bad/expired token → 400.
 - `GET /api/auth/verify-email?token=<t>` → `{"ok": true, "email": ...}`; sets `is_verified=true`.
 - `GET /api/auth/me` (auth) → user.
-- `PATCH /api/auth/me` (auth, Batch 6) `{username?, avatar_url?}` → user. Username follows the registration rules (3–30 chars, lowercased); clash with another account → 409. `avatar_url: null` clears; >500 chars → 422. Both fields missing → 422.
+- `PATCH /api/auth/me` (auth, Batch 6) `{username?, avatar_url?}` → user. Username follows the registration rules (3–60 chars, lowercased); clash with another account → 409. `avatar_url: null` clears; >500 chars → 422. Both fields missing → 422.
 - `POST /api/auth/resend-verification` (auth, Batch 6) → `{"ok": true}` always (no user enumeration). Verified users are a no-op; unverified users get a fresh single-use hashed token + email (same 24 h expiry as registration). The auth rate limit applies.
 
 Token emails: verification and reset tokens are single-use, 24 h expiry, stored hashed.
@@ -64,8 +68,8 @@ Project object:
 - `POST /api/projects` `{name, description?, priority?, start_date?, deadline?, team_id?}` → 201 project (creator becomes `owner` in `project_members`).
 - `GET /api/projects/{id}` → project (403 if no access).
 - `PUT /api/projects/{id}` — same fields as POST plus `status`. Requires admin+ (owner can always). `status: "archived"` is rejected with 422 — archiving is only available via the `/archive` endpoint below (it records `previous_status` and logs `project.archived`).
-- `DELETE /api/projects/{id}` — owner or admin. Cascades tasks/comments/attachments.
-- `POST /api/projects/{id}/archive` `{archived: true|false}` → project with status `archived` or back to `active`.
+- `DELETE /api/projects/{id}` — owner only (admins get 403; see DEVIATIONS #5). Cascades tasks/comments/attachments.
+- `POST /api/projects/{id}/archive` `{archived: true|false}` → project with status `archived`, or back to its pre-archive status (`previous_status`, default `active`) on restore.
 - `POST /api/projects/{id}/members` `{email, role}` → project; adds an **existing** user by email (404 if the email has no account — pending invitations for account-less people are not supported, see DEVIATIONS #19), sends `invitation` notification. `DELETE /api/projects/{id}/members/{user_id}` → `{"ok": true}`. `PATCH /api/projects/{id}/members/{user_id}` `{role}` → project.
 - `GET /api/projects/{id}/activity` (auth) → paginated ActivityLog objects for that project.
 

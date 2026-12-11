@@ -287,6 +287,8 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
                     className="min-h-32"
+                    // Server cap (audit-7 F4).
+                    maxLength={65536}
                   />
                   <div className="flex items-center gap-2">
                     {descriptionDirty && (

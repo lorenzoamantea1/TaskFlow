@@ -8,7 +8,9 @@ from app.schemas.common import Priority, TaskStatus, reject_explicit_null
 class TaskCreate(BaseModel):
     project_id: int
     title: str = Field(min_length=1, max_length=255)
-    description: str | None = None
+    # audit-7 F4: descriptions were uncapped (unbounded Text column); 64 KiB
+    # matches the comment precedent's spirit while staying roomy for specs.
+    description: str | None = Field(default=None, max_length=65536)
     status: TaskStatus | None = None
     priority: Priority | None = None
     due_date: date | None = None
@@ -20,7 +22,9 @@ class TaskCreate(BaseModel):
 
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = None
+    # audit-7 F4: descriptions were uncapped (unbounded Text column); 64 KiB
+    # matches the comment precedent's spirit while staying roomy for specs.
+    description: str | None = Field(default=None, max_length=65536)
     status: TaskStatus | None = None
     priority: Priority | None = None
     due_date: date | None = None

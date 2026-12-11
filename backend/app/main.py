@@ -32,6 +32,7 @@ from app.core.config import settings
 from app.core.database import engine, shutdown_outbox
 from app.core.log_sanitizing import install_log_scrubbing
 from app.middleware import RateLimitMiddleware, RequestLogMiddleware, SecurityHeadersMiddleware
+from app.services.attachment_service import MAX_SIZE as _ATTACHMENT_MAX_SIZE
 
 logging.basicConfig(level=logging.DEBUG if settings.DEBUG else logging.INFO)
 logger = logging.getLogger("taskflow")
@@ -45,6 +46,16 @@ install_log_scrubbing()
 async def lifespan(app: FastAPI):
     Path(settings.MEDIA_DIR).mkdir(parents=True, exist_ok=True)
     logger.info("TaskFlow API starting (DEBUG=%s)", settings.DEBUG)
+    if settings.DEBUG:
+        # audit-7 F2: DEBUG mode returns raw password-reset / verification
+        # tokens in API responses (the test suites rely on it). That is an
+        # unauthenticated account-takeover vector if ever enabled in
+        # production — make the exposure impossible to miss at startup.
+        logger.warning(
+            "DEBUG mode is ON: forgot-password and resend-verification "
+            "responses include raw reset/verification tokens. Never run "
+            "with DEBUG=true in production (docs/DEPLOYMENT.md)."
+        )
     # Background deadline/overdue notification scan for ALL users
     # (IMPROVEMENT_PLAN 2.3). The notifications list endpoint is read-only
     # (DEVIATIONS #1), so the scheduled sweep is the only scan path.
@@ -72,7 +83,22 @@ async def lifespan(app: FastAPI):
     logger.info("TaskFlow API stopped")
 
 
-app = FastAPI(title="TaskFlow API", version="1.0.0", lifespan=lifespan)
+# audit-7 F1: hard request-body cap at the ASGI level. FastAPI's
+# max_body_size wraps `receive` and counts STREAMED bytes, so even a
+# chunked multi-GB multipart body is cut off (413) before Starlette's
+# parser spools it to disk — the in-handler 413 in _stream_to_temp alone
+# fired only after the whole body had already been written to a temp
+# file. Sized for the largest legitimate body: one 10 MiB attachment +
+# multipart envelope + margin. Derived from the upload cap so the two
+# can't drift apart.
+_MAX_REQUEST_BODY_BYTES = _ATTACHMENT_MAX_SIZE + 1024 * 1024
+
+app = FastAPI(
+    title="TaskFlow API",
+    version="1.0.0",
+    lifespan=lifespan,
+    max_body_size=_MAX_REQUEST_BODY_BYTES,
+)
 
 # Middleware order — added later = runs first (outermost). Desired execution:
 #   CORS → request log → security headers → rate limit → app

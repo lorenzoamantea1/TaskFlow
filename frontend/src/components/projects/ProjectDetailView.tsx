@@ -531,6 +531,8 @@ function SettingsTab({
                 setDescription(event.target.value);
                 setSaved(false);
               }}
+              // Server cap (audit-7 F4): Field(max_length=65536).
+              maxLength={65536}
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">

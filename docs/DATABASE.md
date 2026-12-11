@@ -3,11 +3,11 @@
 PostgreSQL 16, managed with Alembic (migration chain in
 `backend/migrations/versions/`, oldest → head): `c94e0ede329f` creates the
 base schema; `f72c43aa66c9` adds `activity_logs.team_id`,
-`notifications.is_dismissed` and `users.token_epoch`; `3d8b2f9a1c64` and
-`b1d5e8f30a92` shape the notification scan-dedup indexes (the latter narrows
-the unique index to the `deadline`/`overdue` types); `a7c4e1f9d2b8`
-normalizes usernames + adds notification indexes; `a7c2e9f41b83` adds the
-task search vector; `d6f8a1c37e92` (Batch 6) adds the `subtasks` table,
+`notifications.is_dismissed` and `users.token_epoch`; `3d8b2f9a1c64` shapes
+the notification scan-dedup index; `a7c4e1f9d2b8` normalizes usernames + adds
+notification indexes; `a7c2e9f41b83` adds the task search vector;
+`b1d5e8f30a92` narrows the scan-dedup unique index to the `deadline`/`overdue`
+types; `d6f8a1c37e92` (Batch 6) adds the `subtasks` table,
 `comments.edited_at` and the `activity_logs(task_id)` /
 `attachments(uploaded_by)` indexes; `e7b3c9a24d15` adds `teams.description`;
 `c3f8a1e9d470` adds FK indexes, a token-expiry index and case-insensitive
@@ -45,7 +45,8 @@ the async engine uses `psycopg` + `greenlet`.
 - `notifications(user_id, is_read)` — unread queries;
   `notifications(user_id, type)` + `notifications(user_id, is_dismissed,
   created_at)` — scan dedup + listing (migration `a7c4e1f9d2b8`)
-- unique: `users(username)`, `users(email)`, `tags(name)`; unique pairs
+- unique: `users(username)`, `users(email)`, `tags(name)` — later replaced by
+  the case-insensitive `tags(lower(name))` (migration `c3f8a1e9d470`); unique pairs
   `project_members(project_id, user_id)`, `team_members(team_id, user_id)`;
   PARTIAL unique `notifications(user_id, type, link) WHERE type IN
   ('deadline', 'overdue')` — scan idempotency only, repeatable types
@@ -55,10 +56,12 @@ the async engine uses `psycopg` + `greenlet`.
   `activity_logs(team_id)`, `activity_logs(task_id)` (Batch 6 — per-task
   history), `activity_logs(user_id)`, `attachments(uploaded_by)` (Batch 6 —
   upload quota scans) — feed & audit queries
-- `tokens(token_hash, type)`, `tokens(user_id)` — token lookups
+- `tokens(token_hash, type)`, `tokens(user_id)`, `tokens(expires_at)`
+  (migration `c3f8a1e9d470`) — token lookups + expiry purge scans
 - plus FK-support indexes on the join/child tables (`project_members`,
   `team_members`, `attachments`, `task_tags`, `subtasks(task_id)`,
-  `projects(owner_id, status, team_id)`, `teams(owner_id)`)
+  `projects(owner_id, status, team_id)`, `teams(owner_id)`,
+  `comments(user_id)`, `tasks(created_by_id)`)
 
 ## Design notes
 

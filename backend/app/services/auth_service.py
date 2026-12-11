@@ -93,9 +93,19 @@ async def register(db: AsyncSession, email: str, username: str, password: str) -
     return result
 
 
+# audit-7 F3: verifying against this fixed dummy hash when the email is
+# unknown keeps the bcrypt cost — and thus the response timing — equal to a
+# known-email login, closing the account-existence timing oracle. The result
+# is always discarded (the hash is of a random string nobody knows).
+_DUMMY_PASSWORD_HASH = "$2b$12$ofdzHqmJsqi0i3TFh/JHSe6/YZiiuwxlnTbM7sqw.M/oAJdtqOAx2"
+
+
 async def login(db: AsyncSession, email: str, password: str) -> dict:
     user = await user_repo.get_by_email(db, email)
-    if user is None or not verify_password(password, user.password_hash):
+    if user is None:
+        verify_password(password, _DUMMY_PASSWORD_HASH)  # timing equalizer
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    if not verify_password(password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     access = create_access_token(user.id, user.token_epoch)
     refresh, _, _ = create_refresh_token(user.id, user.token_epoch)

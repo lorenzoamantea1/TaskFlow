@@ -128,6 +128,41 @@ Correctness & safety quick wins — improvement-plan Batch 1 (historical).
   comment); the hourly deadline scan selects five columns instead of full
   Task entities; the dead lazy-scan fallback (no callers since the
   read-only-list refactor) was deleted along with its stale doc comment.
+- **Request bodies are capped at the ASGI level** (audit-7 F1): FastAPI's
+  `max_body_size` (11 MiB — the 10 MiB attachment cap plus margin) wraps the
+  request stream and counts bytes as they arrive, so a multi-gigabyte chunked
+  upload is rejected with 413 *before* Starlette spools it to a temp file —
+  the in-handler size check alone only fired after the whole body had already
+  been written to disk.
+- **Login no longer leaks account existence via timing** (audit-7 F3): an
+  unknown-email login now still pays the bcrypt cost against a fixed dummy
+  hash, so response timing matches a wrong-password login for a real account.
+- **DEBUG mode warns loudly at startup** (audit-7 F2): DEBUG returns raw
+  password-reset/verification tokens in API responses (the test suites rely
+  on it), so the app now logs an explicit never-in-production warning on
+  boot, and DEPLOYMENT.md states the requirement.
+- **Descriptions are capped at 64 KiB** (audit-7 F4): task/project/team
+  descriptions were unbounded `Text` columns with no schema cap; they now
+  carry `Field(max_length=65536)` (422 on overflow) and the five frontend
+  textareas mirror the cap with `maxLength`.
+- **Read endpoints are rate-limited** (audit-7 F6): `GET /api/*` (except
+  `/api/health`) is capped at 600 req/min/user — generous for interactive
+  use, but it stops runaway clients and cheap read amplification (FTS `q`,
+  unbounded board reads). New `RATE_LIMIT_READ_PER_MIN` knob wired through
+  config, `.env.example`, and compose.
+- **WS-token proxy hygiene documented** (audit-7 F5): the access token rides
+  in the WS query string; DEPLOYMENT.md now requires any external proxy to
+  avoid logging query strings (the app already disables uvicorn's access
+  log, logs paths only, and scrubs `token=` from records).
+- **Contract/doc drift fixed** (audit-7 contract audit): the authoritative
+  contract no longer promises admin project-deletion (owner-only, matching
+  the code, tests, and DEVIATIONS #5); username cap corrected to 3–60;
+  archive-restore now documents the `previous_status` target; DATABASE.md
+  migration order corrected and four real indexes added; docs/API.md board
+  ordering made precise; README rate-limiting described as fixed-window
+  counters; the stale `1000 * count` position comment in kanban.ts replaced;
+  the api.ts header no longer claims every contract endpoint is consumed
+  (`/api/tags` and `/api/health` are not).
 - **"Clear filters" clears the text query** (audit-6 F1): on the search page
   the pending debounce resurrected the cleared query into the URL (and the
   input) — `useDebouncedValue` gained a `reset(next)` that commits

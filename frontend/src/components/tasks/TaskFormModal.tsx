@@ -113,6 +113,8 @@ export function TaskFormModal({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Markdown-ish details…"
+            // Server cap (audit-7 F4): descriptions are Field(max_length=65536).
+            maxLength={65536}
           />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">

@@ -177,6 +177,8 @@ export function TeamsView() {
             onChange={(event) => setDescription(event.target.value)}
             rows={3}
             placeholder="What does this team own? (optional)"
+            // Server cap (audit-7 F4): Field(max_length=65536).
+            maxLength={65536}
           />
         </Field>
       </Modal>

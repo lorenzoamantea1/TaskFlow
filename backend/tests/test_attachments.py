@@ -75,6 +75,22 @@ async def test_oversized_upload_rejected(client):
     assert up.status_code == 413
 
 
+async def test_oversized_body_capped_before_parsing(client):
+    # audit-7 F1: FastAPI's max_body_size wraps `receive` and counts streamed
+    # bytes, so a body far past the 10 MiB file cap is rejected at the ASGI
+    # level (413 "Content Too Large") BEFORE Starlette spools it to disk —
+    # the in-handler streaming check alone only fired after a full write.
+    owner, _viewer, task = await _task(client, "bigbody")
+    huge = b"x" * (13 * 1024 * 1024)  # > the 11 MiB request-body cap
+    up = await client.post(
+        f"/api/tasks/{task['id']}/attachments",
+        files={"file": ("big.png", io.BytesIO(huge), "image/png")},
+        headers=owner["headers"],
+    )
+    assert up.status_code == 413
+    assert "too large" in up.text.lower()
+
+
 async def test_attachment_count_bumps_on_task(client):
     owner, _viewer, task = await _task(client, "e")
     up = await client.post(

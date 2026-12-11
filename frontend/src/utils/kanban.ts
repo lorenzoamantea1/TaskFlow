@@ -5,7 +5,9 @@
  * client sends `position = (before.position + after.position) / 2`
  * (or `first - 100` at the top / `last + 100` at the bottom) together with the
  * new `status` via `PATCH /api/tasks/{id}/move`.
- * New tasks get `position = 1000 * existing_count_in_column`.
+ * New tasks are appended server-side at max(position)+1000 under a
+ * per-column advisory lock — the client never computes that position; the
+ * values above are slot hints for optimistic moves only.
  */
 import { TASK_STATUSES, type Task, type TaskStatus } from "@/types/api";
 import { isOverdueDate } from "@/utils/dates";

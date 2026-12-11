@@ -34,7 +34,7 @@ tokens rotate on every `POST /auth/refresh` and are revoked on logout.
 | POST | `/{id}/members` → 201 | `{email, role}`; admin+ only; 404 unknown email, 409 duplicate |
 | PATCH | `/{id}/members/{user_id}` | change role (owner row immutable → 400) |
 | DELETE | `/{id}/members/{user_id}` | remove member |
-| GET | `/{id}/tasks` | full board, sorted by `position` (no paging) |
+| GET | `/{id}/tasks` | full board, sorted by status-column order, then `position` (no paging) |
 | GET | `/{id}/tags` | tags used in the project |
 | GET | `/api/tags` | all tags used across accessible projects (Batch 6); optional `?project_id=` |
 | GET | `/{id}/activity` | paged activity log |

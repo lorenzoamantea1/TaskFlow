@@ -77,6 +77,11 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
     Uvicorn's access log is disabled (WS tokens in query strings); HTTP
     requests are logged by RequestLogMiddleware (method, path, status,
     duration — no query strings) and rate-limited (429) responses included.
+    The app also scrubs `token=` from any log record (install_log_scrubbing).
+    **Any external proxy in front of the stack must likewise avoid logging
+    query strings** — the WS access token rides in `?token=` (audit-7 F5);
+    with `--proxy-headers` + `TRUSTED_PROXY_CIDRS` set, the proxy's own
+    access log is the remaining place a token could leak.
 
 ## Compose hardening & supply chain
 

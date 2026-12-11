@@ -14,6 +14,7 @@ os.environ["MEDIA_DIR"] = "/tmp/taskflow-test-media"
 os.environ["REDIS_URL"] = ""  # force in-memory fallback (pools leak across pytest loops)
 os.environ["RATE_LIMIT_AUTH_PER_MIN"] = "1000000"
 os.environ["RATE_LIMIT_WRITE_PER_MIN"] = "1000000"
+os.environ["RATE_LIMIT_READ_PER_MIN"] = "1000000"
 
 import pytest  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
