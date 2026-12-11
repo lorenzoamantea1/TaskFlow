@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, UserCircle } from "lucide-react";
+import { menuRovingKeyDown, useMenuDismiss } from "@/hooks/useMenuBehavior";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { NotificationsPopover } from "@/components/shell/NotificationsPopover";
@@ -103,42 +104,11 @@ export function Topbar({
     return () => media.removeEventListener("change", update);
   }, []);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-        menuTriggerRef.current?.focus();
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [menuOpen]);
+  useMenuDismiss(menuRef, menuOpen, () => setMenuOpen(false), menuTriggerRef);
 
   // Roving focus inside the account menu (plan §5.7 / IMPROVEMENT_PLAN §5.5d).
-  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
-    if (!keys.includes(event.key)) return;
-    const items = Array.from(
-      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
-    );
-    if (items.length === 0) return;
-    event.preventDefault();
-    const current = items.indexOf(document.activeElement as HTMLElement);
-    let next = current;
-    if (event.key === "ArrowDown") next = (current + 1) % items.length;
-    if (event.key === "ArrowUp") next = (current - 1 + items.length) % items.length;
-    if (event.key === "Home") next = 0;
-    if (event.key === "End") next = items.length - 1;
-    items[next]?.focus();
-  };
+  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) =>
+    menuRovingKeyDown(event, menuRef);
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();

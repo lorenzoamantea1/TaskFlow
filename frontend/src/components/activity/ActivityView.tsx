@@ -9,7 +9,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { PillBadge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Field";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui/States";
-import { useProjects } from "@/hooks/useProjects";
+import { useProjectNames, useProjects } from "@/hooks/useProjects";
 import { api } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
 import { formatRelative } from "@/utils/dates";
@@ -34,9 +34,7 @@ export function ActivityView() {
   });
 
   const items = activityQuery.data?.items ?? [];
-  const projectNames = new Map(
-    (projectsQuery.data?.items ?? []).map((project) => [project.id, project.name]),
-  );
+  const projectNames = useProjectNames();
 
   return (
     <>

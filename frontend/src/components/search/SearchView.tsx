@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, SkeletonCard } from "@/components/ui/States";
 import { Icon } from "@/components/ui/Icon";
 import { Pagination } from "@/components/ui/Tabs";
 import { Select } from "@/components/ui/Field";
-import { useProjects } from "@/hooks/useProjects";
+import { useProjectNames, useProjects } from "@/hooks/useProjects";
 import { useTasks } from "@/hooks/useTasks";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { cn } from "@/utils/cn";
@@ -133,9 +133,7 @@ export function SearchView() {
   const tasks = tasksQuery.data?.items ?? [];
   const total = tasksQuery.data?.total ?? 0;
   const projectItems = projectsQuery.data?.items;
-  const projectNames = new Map(
-    (projectItems ?? []).map((p) => [p.id, p.name]),
-  );
+  const projectNames = useProjectNames();
 
   // Assignee candidates: there is no user-directory endpoint, so derive them
   // from the union of members across the user's accessible projects (deduped

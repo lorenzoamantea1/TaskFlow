@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
@@ -9,6 +10,20 @@ export function useProjects(filters: ProjectListFilters = {}) {
     queryKey: queryKeys.projects(filters),
     queryFn: () => api.projects.list(filters),
   });
+}
+
+/**
+ * id → name map for chip labels (audit D11). Memoized on the query data so
+ * the Map identity is stable across renders; TanStack dedupes this with any
+ * other useProjects({ page_size: 100 }) call in the same tree, so views that
+ * also need the option list keep their own query without a second fetch.
+ */
+export function useProjectNames(): Map<number, string> {
+  const { data } = useProjects({ page_size: 100 });
+  return useMemo(
+    () => new Map((data?.items ?? []).map((project) => [project.id, project.name])),
+    [data],
+  );
 }
 
 export function useProject(projectId: number | null) {

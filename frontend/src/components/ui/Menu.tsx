@@ -7,6 +7,11 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
+import {
+  menuRovingKeyDown,
+  useMenuAutoFocus,
+  useMenuDismiss,
+} from "@/hooks/useMenuBehavior";
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
@@ -52,46 +57,12 @@ export function Menu({
     onOpenChange?.(open);
   }, [open, onOpenChange]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    // ARIA menu pattern: on open, land on the first enabled menuitem.
-    containerRef.current
-      ?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')
-      ?.focus();
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  useMenuDismiss(containerRef, open, () => setOpen(false), triggerRef);
+  // ARIA menu pattern: on open, land on the first enabled menuitem.
+  useMenuAutoFocus(containerRef, open);
 
-  // Roving focus inside the menu (plan §9.5 / IMPROVEMENT_PLAN §5.5d).
-  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
-    if (!keys.includes(event.key)) return;
-    const menuItems = Array.from(
-      containerRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [],
-    );
-    if (menuItems.length === 0) return;
-    event.preventDefault();
-    const current = menuItems.indexOf(document.activeElement as HTMLElement);
-    let next = current;
-    if (event.key === "ArrowDown") next = (current + 1) % menuItems.length;
-    if (event.key === "ArrowUp") next = (current - 1 + menuItems.length) % menuItems.length;
-    if (event.key === "Home") next = 0;
-    if (event.key === "End") next = menuItems.length - 1;
-    menuItems[next]?.focus();
-  };
+  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) =>
+    menuRovingKeyDown(event, containerRef);
 
   const select = (item: MenuItem) => {
     setOpen(false);
