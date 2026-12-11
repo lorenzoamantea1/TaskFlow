@@ -75,14 +75,15 @@ export function ProjectDetailView() {
   const role = effectiveProjectRole(project, user?.id);
   const tasksQuery = useProjectTasks(safeProjectId);
 
-  const [tab, setTab] = useState<Tab>("tasks");
+  // Deep links (?tab=settings from the project card's gear icon): seed the tab
+  // from the URL and follow later ?tab= changes; unknown values are ignored.
+  // The initializer seeds the first paint for client-side renders where the
+  // param is already present; the render-time adjustment below catches
+  // ?tab= changes after mount (the "state from props" pattern, not an effect).
+  const [tab, setTab] = useState<Tab>(() => parseTab(tabParam) ?? "tasks");
   const [taskModal, setTaskModal] = useState(false);
   const [taskFilter, setTaskFilter] = useState("");
 
-  // Deep links (?tab=settings from the project card's gear icon): seed the tab
-  // from the URL and follow later ?tab= changes; unknown values are ignored.
-  // Adjusted during render (the "state from props" pattern, not an effect) so
-  // the very first paint already shows the linked tab.
   const [seenTabParam, setSeenTabParam] = useState(tabParam);
   if (seenTabParam !== tabParam) {
     setSeenTabParam(tabParam);
