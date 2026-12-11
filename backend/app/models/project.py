@@ -30,6 +30,9 @@ class Project(Base, TimestampMixin):
         ForeignKey("teams.id", ondelete="SET NULL"), nullable=True
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    # Status to restore on unarchive (audit L5): archiving a completed
+    # project used to bring it back as "active", silently losing its state.
+    previous_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     priority: Mapped[str] = mapped_column(String(10), nullable=False, default="medium")
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)

@@ -72,8 +72,8 @@ async def register_user(client: AsyncClient, email: str, password: str = "sup3rs
     return data
 
 
-async def make_project(client: AsyncClient, headers: dict, name: str = "Alpha") -> dict:
-    resp = await client.post("/api/projects", json={"name": name}, headers=headers)
+async def make_project(client: AsyncClient, headers: dict, name: str = "Alpha", **fields) -> dict:
+    resp = await client.post("/api/projects", json={"name": name, **fields}, headers=headers)
     assert resp.status_code == 201, resp.text
     return resp.json()
 

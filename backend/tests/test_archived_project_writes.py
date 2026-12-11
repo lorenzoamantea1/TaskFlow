@@ -81,6 +81,25 @@ async def test_archived_project_blocks_task_writes(client, name, call):
     assert got.json()["title"] == "Frozen task"
 
 
+async def test_unarchive_restores_previous_status(client):
+    """A project archived from "completed" comes back completed (audit L5)."""
+    owner, _member, project, _task = await _setup(client)
+
+    done = await client.put(f"/api/projects/{project['id']}", json={"status": "completed"},
+                            headers=owner["headers"])
+    assert done.status_code == 200, done.text
+
+    arch = await client.post(f"/api/projects/{project['id']}/archive",
+                             json={"archived": True}, headers=owner["headers"])
+    assert arch.status_code == 200
+    assert arch.json()["status"] == "archived"
+
+    unarch = await client.post(f"/api/projects/{project['id']}/archive",
+                               json={"archived": False}, headers=owner["headers"])
+    assert unarch.status_code == 200
+    assert unarch.json()["status"] == "completed"
+
+
 async def test_unarchive_restores_writes(client):
     owner, _member, project, task = await _setup(client)
 

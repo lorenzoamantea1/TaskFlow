@@ -177,6 +177,13 @@ async def upload_attachment(
             )
         )
     ).scalar_one()
+    # Serialize the quota check+insert per user (audit M4): two concurrent
+    # uploads from the same account could otherwise both pass the sum and
+    # collectively exceed MAX_USER_UPLOAD_BYTES. Same advisory-lock pattern
+    # as the board position locks; a no-op on SQLite.
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        await db.execute(task_repo.column_lock_statement(f"taskflow:quota:{user.id}"))
+
     if int(used) + size > settings.MAX_USER_UPLOAD_BYTES:
         raise HTTPException(
             status_code=413, detail="Storage quota exceeded for your account"

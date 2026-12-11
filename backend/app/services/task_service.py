@@ -389,6 +389,7 @@ async def create_subtask(
     db: AsyncSession, task_id: int, user: User, data: dict[str, Any]
 ) -> SubtaskOut:
     task = await _subtask_task_for_write(db, task_id, user)
+    await task_repo.lock_subtask_positions(db, task.id)
     position = await task_repo.next_subtask_position(db, task.id)
     subtask = Subtask(task_id=task.id, title=data["title"], position=position)
     db.add(subtask)

@@ -102,6 +102,23 @@ async def lock_task_column(db: AsyncSession, project_id: int, status: str) -> No
     await db.execute(column_lock_statement(_column_lock_key(project_id, status)))
 
 
+async def lock_subtask_positions(db: AsyncSession, task_id: int) -> None:
+    """Serialize subtask position writes for one task.
+
+    Same pattern as ``lock_task_column``: a transaction-scoped advisory lock,
+    a no-op on dialects without advisory locks (SQLite serializes writers at
+    the database level). Concurrent subtask creates previously computed the
+    same max+gap position — harmless ordering-wise thanks to the id tiebreak,
+    but inconsistent with the board's rigor (audit L6).
+    """
+    bind = db.bind
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    await db.execute(
+        column_lock_statement(f"taskflow:subtask_position:{task_id}")
+    )
+
+
 async def column_tasks(
     db: AsyncSession, project_id: int, status: str, exclude_task_id: int | None = None
 ) -> list[Task]:

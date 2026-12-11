@@ -113,7 +113,14 @@ async def archive_project(
     db: AsyncSession, project: Project, user: User, archived: bool
 ) -> dict[str, Any]:
     await require_project_role(db, project, user.id, "admin")
-    project.status = "archived" if archived else "active"
+    if archived:
+        project.previous_status = project.status
+        project.status = "archived"
+    else:
+        # Restore the pre-archive status (audit L5); "active" is the fallback
+        # for rows archived before previous_status existed.
+        project.status = project.previous_status or "active"
+        project.previous_status = None
     await db.flush()
     await activity_repo.log(
         db, user.id, project.id, None, "project.archived" if archived else "project.unarchived", {}
