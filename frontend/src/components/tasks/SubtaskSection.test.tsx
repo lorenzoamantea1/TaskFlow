@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTestQueryClient, wrapperFor } from "@/test/utils";
 import {  } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SubtaskSection } from "@/components/tasks/SubtaskSection";
 import { fetchCalls, mockFetch } from "@/test/fetchMock";
@@ -120,6 +120,12 @@ describe("SubtaskSection", () => {
     });
 
     await user.click(await screen.findByRole("button", { name: "Delete subtask: Doomed" }));
+
+    // Audit-3 F7: deletion is confirmed first — nothing is sent until then.
+    expect(fetchCalls.find((call) => call.method === "DELETE")).toBeUndefined();
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Delete this subtask?");
+    await user.click(within(dialog).getByRole("button", { name: "Delete subtask" }));
 
     await waitFor(() => {
       const del = fetchCalls.find((call) => call.method === "DELETE");

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download, Paperclip, Trash2, Upload } from "lucide-react";
 import { SectionCard } from "@/components/shell/Blocks";
 import { ConfirmDialog } from "@/components/ui/Modal";
+import { InlineError } from "@/components/ui/States";
 import { Icon } from "@/components/ui/Icon";
 import {
   useAttachments,
@@ -78,7 +79,8 @@ export function AttachmentsSection({
   ) : undefined;
 
   const attachments = attachmentsQuery.data ?? [];
-  const isEmpty = attachmentsQuery.data !== undefined && attachments.length === 0;
+  const isEmpty =
+    attachmentsQuery.data !== undefined && attachments.length === 0;
 
   return (
     <SectionCard
@@ -86,50 +88,73 @@ export function AttachmentsSection({
       description="Up to 10 MiB — pdf, images, text, archives."
       // The slim empty state carries its own inline Upload, so the header
       // action only shows when there is something to upload next to.
-      actions={isEmpty ? undefined : uploadButton}
+      actions={isEmpty || attachmentsQuery.isError ? undefined : uploadButton}
     >
-      {isEmpty && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line-strong px-3 py-2">
-          <p className="text-ui text-ink-3">No attachments yet.</p>
-          {uploadButton}
-        </div>
-      )}
-      <ul className="divide-y divide-line">
-        {attachments.map((attachment) => (
-          <li key={attachment.id} className="flex items-center gap-3 py-2">
-            <Icon icon={Paperclip} className="h-4 w-4 shrink-0 text-ink-3" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-ui font-medium text-ink-1">
-                {attachment.filename}
-              </p>
-              <p className="text-caption text-ink-3">
-                <span className="num">{formatFileSize(attachment.file_size)}</span> ·{" "}
-                {attachment.uploader.username} ·{" "}
-                {formatRelative(attachment.created_at)}
-              </p>
+      {attachmentsQuery.isError ? (
+        /* A failed fetch must be distinguishable from "no attachments yet"
+           (audit-3 F8) — same treatment SubtaskSection already has. */
+        <InlineError
+          title="Attachments could not be loaded"
+          message={
+            attachmentsQuery.error instanceof ApiError
+              ? attachmentsQuery.error.message
+              : undefined
+          }
+          onRetry={() => void attachmentsQuery.refetch()}
+          retrying={attachmentsQuery.isFetching}
+        />
+      ) : (
+        <>
+          {isEmpty && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line-strong px-3 py-2">
+              <p className="text-ui text-ink-3">No attachments yet.</p>
+              {uploadButton}
             </div>
-            <button
-              type="button"
-              className="btn btn-ghost h-7 w-7 p-0"
-              aria-label={`Download ${attachment.filename}`}
-              disabled={downloading === attachment.id}
-              onClick={() => void download(attachment)}
-            >
-              <Icon icon={Download} className="h-4 w-4" />
-            </button>
-            {(attachment.uploaded_by === currentUserId || isAdminOrAbove) && (
-              <button
-                type="button"
-                className="btn btn-ghost h-7 w-7 p-0 text-ink-3 hover:text-danger-text"
-                aria-label={`Delete ${attachment.filename}`}
-                onClick={() => setConfirmDeleteId(attachment.id)}
-              >
-                <Icon icon={Trash2} className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+          )}
+          <ul className="divide-y divide-line">
+            {attachments.map((attachment) => (
+              <li key={attachment.id} className="flex items-center gap-3 py-2">
+                <Icon
+                  icon={Paperclip}
+                  className="h-4 w-4 shrink-0 text-ink-3"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-ui font-medium text-ink-1">
+                    {attachment.filename}
+                  </p>
+                  <p className="text-caption text-ink-3">
+                    <span className="num">
+                      {formatFileSize(attachment.file_size)}
+                    </span>{" "}
+                    · {attachment.uploader.username} ·{" "}
+                    {formatRelative(attachment.created_at)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost h-7 w-7 p-0"
+                  aria-label={`Download ${attachment.filename}`}
+                  disabled={downloading === attachment.id}
+                  onClick={() => void download(attachment)}
+                >
+                  <Icon icon={Download} className="h-4 w-4" />
+                </button>
+                {(attachment.uploaded_by === currentUserId ||
+                  isAdminOrAbove) && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost h-7 w-7 p-0 text-ink-3 hover:text-danger-text"
+                    aria-label={`Delete ${attachment.filename}`}
+                    onClick={() => setConfirmDeleteId(attachment.id)}
+                  >
+                    <Icon icon={Trash2} className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <ConfirmDialog
         open={confirmDeleteId !== null}

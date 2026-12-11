@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { SectionCard } from "@/components/shell/Blocks";
 import { ConfirmDialog } from "@/components/ui/Modal";
+import { InlineError } from "@/components/ui/States";
 import { Icon } from "@/components/ui/Icon";
 import { Avatar } from "@/components/ui/Avatar";
 import {
@@ -13,6 +14,7 @@ import {
   useUpdateComment,
 } from "@/hooks/useTaskDetail";
 
+import { ApiError } from "@/services/api";
 import type { Comment, ProjectMember } from "@/types/api";
 import { formatRelative } from "@/utils/dates";
 import { cn } from "@/utils/cn";
@@ -94,7 +96,8 @@ export function CommentsSection({
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (composerRef.current?.contains(target)) return;
-      if (document.getElementById("comment-mention-listbox")?.contains(target)) return;
+      if (document.getElementById("comment-mention-listbox")?.contains(target))
+        return;
       setMention(null);
     };
     document.addEventListener("mousedown", onPointerDown);
@@ -145,14 +148,33 @@ export function CommentsSection({
   const saveEdit = (id: number) => {
     const trimmed = editDraft.trim();
     if (!trimmed || updateComment.isPending) return;
-    updateComment.mutate({ id, content: trimmed }, { onSuccess: () => setEditingId(null) });
+    updateComment.mutate(
+      { id, content: trimmed },
+      { onSuccess: () => setEditingId(null) },
+    );
   };
 
   const mentionOpen = mention !== null && mentionCandidates.length > 0;
 
   return (
-    <SectionCard title="Comments" description={`${commentsQuery.data?.length ?? 0} comment(s)`}>
-      {(commentsQuery.data ?? []).length === 0 ? (
+    <SectionCard
+      title="Comments"
+      description={`${commentsQuery.data?.length ?? 0} comment(s)`}
+    >
+      {commentsQuery.isError ? (
+        /* A failed fetch must be distinguishable from "no comments yet"
+           (audit-3 F8) — same treatment SubtaskSection already has. */
+        <InlineError
+          title="Comments could not be loaded"
+          message={
+            commentsQuery.error instanceof ApiError
+              ? commentsQuery.error.message
+              : undefined
+          }
+          onRetry={() => void commentsQuery.refetch()}
+          retrying={commentsQuery.isFetching}
+        />
+      ) : (commentsQuery.data ?? []).length === 0 ? (
         <p className="py-2 text-ui text-ink-3">No comments yet.</p>
       ) : (
         <ul>
@@ -193,7 +215,9 @@ export function CommentsSection({
                         <button
                           type="button"
                           className="btn btn-primary"
-                          disabled={!editDraft.trim() || updateComment.isPending}
+                          disabled={
+                            !editDraft.trim() || updateComment.isPending
+                          }
                           onClick={() => saveEdit(comment.id)}
                         >
                           {updateComment.isPending ? "Saving…" : "Save"}
@@ -290,26 +314,34 @@ export function CommentsSection({
             value={draft}
             onChange={(event) => {
               setDraft(event.target.value);
-              syncMention(event.target.value, event.target.selectionStart ?? event.target.value.length);
+              syncMention(
+                event.target.value,
+                event.target.selectionStart ?? event.target.value.length,
+              );
             }}
             onKeyDown={(event) => {
               if (mentionOpen && mention) {
                 if (event.key === "ArrowDown") {
                   event.preventDefault();
-                  setMentionIndex((current) => (current + 1) % mentionCandidates.length);
+                  setMentionIndex(
+                    (current) => (current + 1) % mentionCandidates.length,
+                  );
                   return;
                 }
                 if (event.key === "ArrowUp") {
                   event.preventDefault();
                   setMentionIndex(
                     (current) =>
-                      (current - 1 + mentionCandidates.length) % mentionCandidates.length,
+                      (current - 1 + mentionCandidates.length) %
+                      mentionCandidates.length,
                   );
                   return;
                 }
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
-                  insertMention(mentionCandidates[mentionIndex]?.username ?? "");
+                  insertMention(
+                    mentionCandidates[mentionIndex]?.username ?? "",
+                  );
                   return;
                 }
                 if (event.key === "Escape" || event.key === "Tab") {

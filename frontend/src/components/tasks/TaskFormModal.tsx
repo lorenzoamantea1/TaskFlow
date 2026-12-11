@@ -102,7 +102,8 @@ export function TaskFormModal({
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Design the landing page"
-            maxLength={200}
+            // API_CONTRACT task title limit (1-255) (audit-3 F9): UI caps match the contract.
+            maxLength={255}
             invalid={Boolean(error)}
           />
         </Field>

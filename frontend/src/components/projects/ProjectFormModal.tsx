@@ -97,7 +97,8 @@ export function ProjectFormModal({
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Website relaunch"
-            maxLength={120}
+            // API_CONTRACT project name limit (1-160) (audit-3 F9): UI caps match the contract.
+            maxLength={160}
             invalid={Boolean(errors.name)}
           />
         </Field>

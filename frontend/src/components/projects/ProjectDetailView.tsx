@@ -516,7 +516,7 @@ function SettingsTab({
                 setName(event.target.value);
                 setSaved(false);
               }}
-              maxLength={120}
+              maxLength={160}
             />
           </Field>
           <Field label="Description" htmlFor="settings-description">
@@ -536,11 +536,17 @@ function SettingsTab({
                 value={status}
                 onChange={(event) => setStatus(event.target.value as ProjectStatus)}
               >
-                {PROJECT_STATUSES.map((value) => (
-                  <option key={value} value={value}>
-                    {PROJECT_STATUS_LABELS[value]}
-                  </option>
-                ))}
+                {/* "archived" is deliberately absent (audit-3 F4): archiving
+                    records previous_status and logs project.archived, so it
+                    only happens through the danger-zone Archive button — the
+                    backend rejects status="archived" on PUT with 422. */}
+                {PROJECT_STATUSES.filter((value) => value !== "archived").map(
+                  (value) => (
+                    <option key={value} value={value}>
+                      {PROJECT_STATUS_LABELS[value]}
+                    </option>
+                  ),
+                )}
               </Select>
             </Field>
             <Field label="Priority" htmlFor="settings-priority">

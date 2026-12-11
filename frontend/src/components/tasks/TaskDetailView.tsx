@@ -35,7 +35,6 @@ import { formatDateTime, formatRelative } from "@/utils/dates";
 import {
   PRIORITIES,
   TASK_STATUSES,
-  Comment,
   Priority,
   TaskStatus,
 } from "@/types/api";
@@ -224,7 +223,7 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
                 aria-label="Task title"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                maxLength={200}
+                maxLength={255}
               />
               <div className="flex items-center gap-2">
                 {titleDirty && (
@@ -571,5 +570,3 @@ function TimelineRow({ label, children }: { label: string; children: ReactNode }
     </div>
   );
 }
-
-/** Comment body with @mentions rendered as accent-soft chips (§4.7). */

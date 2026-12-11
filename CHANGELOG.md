@@ -56,6 +56,8 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   `previous_status` and logs `project.archived`, which a plain field write
   bypassed (a later restore would lose the real pre-archive status). The
   `/archive` endpoint remains the only path.
+  The project settings status dropdown no longer offers "archived" either —
+  the danger-zone Archive button is the only path there too.
 
 ### Added
 
@@ -80,6 +82,20 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
 - **resend-verification coverage** (audit-3 F5): fresh single-use token is
   actually usable, verified users get an ok-only no-op (state never leaks),
   and the endpoint requires authentication.
+- **Subtask deletion asks first** (audit-3 F7): the checklist delete button
+  opens the same confirm dialog the comments and attachments sections use —
+  previously one click removed the item for everyone — and toggling one row
+  no longer freezes the whole checklist (per-row pending flag).
+- **Comments/Attachments show load errors** (audit-3 F8): a failed fetch now
+  renders the inline error + retry (SubtaskSection's existing pattern) instead
+  of silently looking like an empty section.
+- **Input caps match the API contract** (audit-3 F9): task title 200 → 255,
+  project name 120 → 160 in the create/edit forms — the UI no longer rejects
+  values the backend accepts.
+- **Comment mutations invalidate only what they affect** (audit-3 F11):
+  `useAddComment` refreshed the raw `["tasks"]` prefix (every cached board in
+  the app); it now scopes to the task's own project board plus the global
+  list keys.
 
 ### Changed
 

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/Modal";
 import { InlineError, Skeleton } from "@/components/ui/States";
 import { Icon } from "@/components/ui/Icon";
 import {
@@ -29,6 +30,12 @@ export function SubtaskSection({
   const update = useUpdateSubtask(taskId);
   const remove = useDeleteSubtask(taskId);
   const [draft, setDraft] = useState("");
+  // Per-row pending flags so one in-flight toggle never freezes the whole
+  // checklist (audit-3 F7, mirroring the members table), and a confirm step
+  // for the irreversible delete (both sibling sections confirm first).
+  const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
 
   const subtasks = subtasksQuery.data ?? [];
   const doneCount = subtasks.filter((subtask) => subtask.done).length;
@@ -86,10 +93,14 @@ export function SubtaskSection({
                   type="checkbox"
                   aria-label={`${subtask.done ? "Mark unfinished" : "Mark done"}: ${subtask.title}`}
                   checked={subtask.done}
-                  disabled={!canEdit || update.isPending}
-                  onChange={() =>
-                    update.mutate({ subtaskId: subtask.id, done: !subtask.done })
-                  }
+                  disabled={!canEdit || togglingId === subtask.id}
+                  onChange={() => {
+                    setTogglingId(subtask.id);
+                    update.mutate(
+                      { subtaskId: subtask.id, done: !subtask.done },
+                      { onSettled: () => setTogglingId(null) },
+                    );
+                  }}
                   className="h-4 w-4 shrink-0 cursor-pointer rounded-sm border-line-strong accent-accent disabled:cursor-not-allowed"
                 />
                 <span
@@ -104,8 +115,8 @@ export function SubtaskSection({
                   <button
                     type="button"
                     aria-label={`Delete subtask: ${subtask.title}`}
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(subtask.id)}
+                    disabled={pendingDeleteId !== null}
+                    onClick={() => setConfirmDeleteId(subtask.id)}
                     className="btn btn-ghost h-7 w-7 shrink-0 p-0 text-ink-3 hover:text-danger-text"
                   >
                     <Icon icon={Trash2} className="h-3.5 w-3.5" />
@@ -138,6 +149,26 @@ export function SubtaskSection({
           </form>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title="Delete this subtask?"
+        description="The checklist item is removed for everyone."
+        confirmLabel="Delete subtask"
+        busy={pendingDeleteId !== null}
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          if (confirmDeleteId === null) return;
+          const id = confirmDeleteId;
+          setPendingDeleteId(id);
+          remove.mutate(id, {
+            onSettled: () => {
+              setPendingDeleteId(null);
+              setConfirmDeleteId(null);
+            },
+          });
+        }}
+      />
     </section>
   );
 }

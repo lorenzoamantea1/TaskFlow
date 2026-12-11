@@ -3,7 +3,7 @@ import { api, ApiError } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
 import { toast } from "@/stores/toast";
 import { validateAttachment } from "@/utils/files";
-import type { Attachment, Comment } from "@/types/api";
+import type { Attachment, Comment, Task } from "@/types/api";
 
 /** Contract maximum for the comments endpoint (API_CONTRACT.md §comments). */
 const COMMENT_PAGE_SIZE = 100;
@@ -46,7 +46,17 @@ export function useAddComment(taskId: number) {
           ? current
           : [...current, comment];
       });
-      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      // Only invalidate what a new comment actually affects (audit-3 F11):
+      // the board of THIS project (comment_count chips) and the global list
+      // keys. The old raw ["tasks"] literal invalidated every cached board in
+      // the app — every project ever visited — just to refresh one counter.
+      const task = queryClient.getQueryData<Task>(queryKeys.task(taskId));
+      if (task) {
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.projectTasks(task.project_id),
+        });
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.tasksListAll });
     },
     onError: (error: ApiError) => toast.error("Could not post comment", error.message),
   });
