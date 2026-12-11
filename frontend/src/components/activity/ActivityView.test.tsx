@@ -130,12 +130,13 @@ describe("ActivityView (Batch 6 §2)", () => {
 
   it("load more grows the limit and appends the next batch", async () => {
     // First page: exactly PAGE_SIZE (25) items -> the button must appear.
-    // The limit=50 route is registered FIRST so the specific pattern wins.
-    mockFetch("GET", /\/api\/activity\?[^&]*limit=50/, {
-      json: { items: Array.from({ length: 40 }, (_, index) => logItem(index + 1)) },
-    });
+    // Routes resolve last-registered-first, so the specific limit=50 pattern
+    // is registered AFTER the generic one to win.
     mockFetch("GET", /\/api\/activity/, {
       json: { items: Array.from({ length: 25 }, (_, index) => logItem(index + 1)) },
+    });
+    mockFetch("GET", /\/api\/activity\?[^&]*limit=50/, {
+      json: { items: Array.from({ length: 40 }, (_, index) => logItem(index + 1)) },
     });
     mockFetch("GET", /\/api\/projects/, { json: projectsResponse });
 

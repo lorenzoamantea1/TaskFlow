@@ -40,7 +40,7 @@ export function installFetchMock(): void {
       body: init?.body ?? null,
       headers: (init?.headers ?? {}) as Record<string, string>,
     });
-    const route = routes.find(
+    const route = routes.findLast(
       (candidate) => candidate.method === method && candidate.pattern.test(url),
     );
     if (!route) throw new Error(`Unmocked fetch: ${method} ${url}`);
