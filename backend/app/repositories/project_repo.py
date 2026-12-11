@@ -71,11 +71,27 @@ async def teams_for_user(db: AsyncSession, user_id: int) -> list[Team]:
     return list(seen.values())
 
 
-async def team_members(db: AsyncSession, team_id: int) -> list[tuple[int, str, str, str | None, str, object]]:
-    rows = await db.execute(
-        select(TeamMember.user_id, TeamMember.role, TeamMember.joined_at, User.username, User.email, User.avatar_url)
-        .join(User, User.id == TeamMember.user_id)
-        .where(TeamMember.team_id == team_id)
-        .order_by(TeamMember.id)
+async def teams_page(
+    db: AsyncSession, user_id: int, page: int, page_size: int
+) -> tuple[list[Team], int]:
+    """One page of the teams the user owns or belongs to, plus the total.
+
+    SQL-side pagination (the list endpoint used to slice in memory after
+    fetching every team). The union dedupes teams reached via both ownership
+    and membership, and keeps the ORDER BY stable so pages never overlap.
+    """
+    ids = (
+        select(TeamMember.team_id.label("team_id"))
+        .where(TeamMember.user_id == user_id)
+        .union(select(Team.id.label("team_id")).where(Team.owner_id == user_id))
+        .subquery()
     )
-    return [(int(uid), str(un), str(em), av, str(role), ja) for uid, role, ja, un, em, av in rows.all()]
+    total = (await db.execute(select(func.count()).select_from(ids))).scalar_one()
+    rows = await db.execute(
+        select(Team)
+        .where(Team.id.in_(select(ids.c.team_id)))
+        .order_by(Team.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    return list(rows.scalars().all()), int(total)

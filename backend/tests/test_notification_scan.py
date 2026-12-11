@@ -127,18 +127,31 @@ async def test_scan_all_users_is_idempotent(client, session_factory):
     assert counts == {"overdue": 1, "deadline": 1}
 
 
-async def test_lazy_list_endpoint_is_idempotent(client, session_factory):
-    """(c) The lazy fallback (GET /api/notifications) stays idempotent:
-    repeated GETs must not multiply rows."""
+async def test_list_endpoint_is_read_only_and_scan_is_idempotent(client, session_factory):
+    """(c) GET /api/notifications is read-only (backend audit M9): polling
+    must not materialize rows. The scan itself stays idempotent — repeated
+    sweeps must not multiply rows."""
     _owner, member, _project, _a, _b = await _setup(client)
+
+    resp = await client.get("/api/notifications", headers=member["headers"])
+    assert resp.status_code == 200, resp.text
+    # Setup created assignment notices; a GET must NOT add scan rows.
+    assert not [n for n in resp.json()["items"] if n["type"] in ("deadline", "overdue")]
+
+    resp = await client.get("/api/notifications", headers=member["headers"])
+    assert resp.status_code == 200, resp.text
+    assert not [n for n in resp.json()["items"] if n["type"] in ("deadline", "overdue")]
+
+    async with session_factory() as session:
+        await notification_service.scan_all_users(session)
+        await session.commit()
+        await notification_service.scan_all_users(session)
+        await session.commit()
 
     resp = await client.get("/api/notifications", headers=member["headers"])
     assert resp.status_code == 200, resp.text
     types = [n["type"] for n in resp.json()["items"]]
     assert "overdue" in types and "deadline" in types
-
-    resp = await client.get("/api/notifications", headers=member["headers"])
-    assert resp.status_code == 200, resp.text
 
     async with session_factory() as session:
         counts = await _scanned_counts(session, member["user"]["id"])

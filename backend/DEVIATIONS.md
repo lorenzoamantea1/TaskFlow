@@ -8,10 +8,11 @@ observable JSON shape unless noted.
    wired into the app lifespan) sweeps **every** user's eligible tasks and
    materializes `deadline`/`overdue` notifications idempotently: a unique
    index on `(user_id, type, link)` (migration `3d8b2f9a1c64`) plus
-   dialect-aware `INSERT … ON CONFLICT DO NOTHING`, so concurrent scans or
-   GETs cannot multiply rows. The lazy scan behind `GET /api/notifications`
-   remains as a per-user fallback for immediate freshness and is idempotent
-   the same way. The scan is scoped to **non-archived** projects, and
+   dialect-aware `INSERT … ON CONFLICT DO NOTHING`, so concurrent scans
+   cannot multiply rows. `GET /api/notifications` is deliberately
+   **read-only** (backend audit M9): freshness comes from the sweep, so
+   polling never writes and the GET stays safely cacheable and retriable.
+   The scan is scoped to **non-archived** projects, and
    deduplication also considers soft-dismissed notifications (see item 9),
    so a notification the user deleted never reappears. With multiple backend
    workers every process sweeps; the unique index keeps the outcome
@@ -62,8 +63,10 @@ observable JSON shape unless noted.
 
 9. **Dismissed deadline/overdue notifications stay dismissed.** Deleting a
    `deadline`/`overdue` notification soft-dismisses it (hidden from listings
-   and from the scan's dedup) instead of hard-deleting, so the lazy scan
+   and from the scan's dedup) instead of hard-deleting, so a later scan
    cannot resurrect it. Other notification types are hard-deleted as before.
+   Dismissed rows older than `DISMISSED_RETENTION_DAYS` (30) are purged by
+   the retention job (item 11).
 
 10. **`DEBUG=true` verification token in the register response.** Register
     returns `debug_verification_token` when `DEBUG=true`, mirroring the
@@ -170,3 +173,10 @@ observable JSON shape unless noted.
     /api/tasks/{id}/duplicate` copies the task fields but never
     comments/attachments/subtasks, and drops the assignee when that user is no
     longer a project member.
+
+11. **Retention cleanup for write-only tables.** Consumed/expired tokens,
+    dismissed notifications older than 30 days and activity logs older than
+    180 days are purged by a daily APScheduler job (`run_cleanup_job`,
+    03:23 local, `notification_scheduler.py`). The contract guarantees
+    nothing about their lifetimes, and no listing ever shows purged rows, so
+    the purge is invisible except for the history window it bounds.

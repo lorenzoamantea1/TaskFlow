@@ -1,8 +1,8 @@
 from datetime import date
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
-from app.schemas.common import MemberRole, Priority, ProjectStatus
+from app.schemas.common import MemberRole, Priority, ProjectStatus, reject_explicit_null
 
 
 class ProjectCreate(BaseModel):
@@ -23,15 +23,10 @@ class ProjectUpdate(BaseModel):
     team_id: int | None = None
     status: ProjectStatus | None = None
 
-    @field_validator("name", "priority", "status")
-    @classmethod
-    def _reject_explicit_null(cls, value):
-        # NOT NULL columns: an explicit null must surface as a clean 422, not
-        # as an IntegrityError 409. Omitted keys never reach this validator
-        # (pydantic skips defaults), so partial updates keep working.
-        if value is None:
-            raise ValueError("must not be null")
-        return value
+    # NOT NULL columns: an explicit null must surface as a clean 422, not an
+    # IntegrityError 409. Omitted keys never reach this validator (pydantic
+    # skips defaults), so partial updates keep working.
+    _reject_explicit_null = reject_explicit_null("name", "priority", "status")
 
 
 class ArchiveRequest(BaseModel):

@@ -24,11 +24,9 @@ async def list_teams(
     user: User = Depends(get_current_user),
 ):
     page, page_size = paginate_params(page, page_size)
-    teams = await team_service.list_teams(db, user)
-    total = len(teams)
-    chunk = teams[(page - 1) * page_size : page * page_size]
+    teams, total = await team_service.list_teams(db, user, page, page_size)
     # One grouped member query for the whole page (no per-team N+1).
-    items = await team_service.build_team_outs(db, chunk)
+    items = await team_service.build_team_outs(db, teams)
     return envelope(items, total, page, page_size)
 
 

@@ -10,9 +10,13 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import bcrypt
-import jwt  # noqa: F401  (used in _create_token/decode_token)
+import jwt
 
 from app.core.config import settings
+
+# Re-export: the single utcnow definition lives with the models; existing
+# import paths (api/, services/) keep resolving through this module.
+from app.models.base import utcnow  # noqa: F401
 
 logger = logging.getLogger("taskflow.security")
 
@@ -24,11 +28,6 @@ TOKEN_TYPE_PASSWORD_RESET = "password_reset"
 
 class TokenError(Exception):
     """Raised for invalid/expired/revoked JWTs."""
-
-
-def utcnow() -> datetime:
-    """Naive UTC now (portable across SQLite/Postgres)."""
-    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def hash_password(password: str) -> str:

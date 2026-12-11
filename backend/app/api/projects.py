@@ -7,7 +7,7 @@ from app.core.deps import get_current_user
 from app.models import ActivityLog, User
 from app.repositories import activity_repo, tag_repo
 from app.schemas.builders import activity_out
-from app.schemas.common import PROJECT_STATUSES
+from app.schemas.common import PRIORITIES, PROJECT_STATUSES, envelope
 from app.schemas.project import (
     ArchiveRequest,
     MemberAddRequest,
@@ -34,10 +34,12 @@ async def list_projects(
 ):
     if status is not None and status not in PROJECT_STATUSES:
         raise HTTPException(status_code=422, detail=f"invalid status '{status}'")
+    if priority is not None and priority not in PRIORITIES:
+        raise HTTPException(status_code=422, detail=f"invalid priority '{priority}'")
     items, total = await project_service.list_projects(
         db, user, status, priority, team_id, q, page, page_size
     )
-    return {"items": items, "total": total, "page": page, "page_size": page_size}
+    return envelope(items, total, page, page_size)
 
 
 @router.post("", status_code=201)
@@ -191,4 +193,4 @@ async def project_activity(
         activity_out(a, actors.get(a.user_id) if a.user_id is not None else None)
         for a in logs
     ]
-    return {"items": items, "total": int(total), "page": page, "page_size": page_size}
+    return envelope(items, int(total), page, page_size)

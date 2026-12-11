@@ -402,6 +402,23 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   tagline and chevron — collapsing its native config behind a click
   (aria-expanded/controls, app focus-visible styling). +1 frontend test
   (338 total); logo loading and both states verified in a real browser.
+- **Phase-1 cleanup (backend)**: missing FK indexes added
+  (`tasks.created_by_id`, `comments.user_id`) plus `tokens.expires_at` and a
+  case-insensitive unique index on `lower(tags.name)` — tag lookups were seq
+  scans, and case-variant duplicates are merged first (migration
+  `c3f8a1e9d470`). The rate limiter now logs its Redis fail-open fallback
+  (throttled) and answers 429 with `Retry-After`; a daily retention job purges
+  consumed/expired tokens, dismissed notifications >30d and activity logs
+  >180d. `GET /api/notifications` is read-only again (the lazy scan is gone;
+  DEVIATIONS #1/#9 updated). Team invites are validated before the team row
+  exists (422 lists every unknown email); the teams list paginates in SQL.
+  Shared helpers replace copy-paste: `services/guards.require_project_active`
+  (3 verbatim copies), the `reject_explicit_null` validator factory (3),
+  `api/_filters.parse_csv_enum` (3 hand-rolled CSV parsers),
+  `project_repo.teams_page`. Dead code removed (`Role`, `TSVECTOR_EXPRESSION`,
+  `project_repo.team_members`, a stale noqa); `utcnow` has one definition;
+  the projects list validates `priority` and uses the standard envelope.
+  216 backend tests, ruff + mypy clean.
 - **Phase-1 cleanup (frontend)**: single nav source (`shell/nav.ts`) fixing
   command-palette drift (it had lost /activity and /mcp); `useDebouncedValue`
   hook (with an imperative flush for the Clear-filters buttons) replaces three

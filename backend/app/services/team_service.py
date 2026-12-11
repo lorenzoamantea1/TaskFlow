@@ -89,20 +89,34 @@ async def build_team_outs(db: AsyncSession, teams: list[Team]) -> list[dict[str,
 
 
 async def create_team(db: AsyncSession, user: User, name: str, invites: list[dict[str, Any]] | None, description: str | None = None) -> dict[str, Any]:
+    # Validate every invitee BEFORE creating the team: a bad email must not
+    # roll back the request after the row exists, and the 422 lists all unknown
+    # addresses at once instead of failing one invite at a time.
+    targets: list[tuple[User, str]] = []
+    unknown: list[str] = []
+    for invite in invites or []:
+        target = await user_repo.get_by_email(db, invite["email"])
+        if target is None:
+            unknown.append(invite["email"])
+        else:
+            targets.append((target, invite.get("role", "member")))
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=f"No account for: {', '.join(sorted(set(unknown)))}",
+        )
+
     team = Team(name=name, description=description, owner_id=user.id)
     db.add(team)
     await db.flush()
     db.add(TeamMember(team_id=team.id, user_id=user.id, role="owner"))
 
     seen_emails = {user.email}
-    for invite in invites or []:
-        target = await user_repo.get_by_email(db, invite["email"])
-        if target is None:
-            raise HTTPException(status_code=404, detail=f"No user with email {invite['email']}")
+    for target, role in targets:
         if target.email in seen_emails:
             continue
         seen_emails.add(target.email)
-        db.add(TeamMember(team_id=team.id, user_id=target.id, role=invite.get("role", "member")))
+        db.add(TeamMember(team_id=team.id, user_id=target.id, role=role))
         await notification_service.create(
             db,
             target.id,
@@ -116,8 +130,11 @@ async def create_team(db: AsyncSession, user: User, name: str, invites: list[dic
     return await build_team_out(db, team)
 
 
-async def list_teams(db: AsyncSession, user: User) -> list[Team]:
-    return await project_repo.teams_for_user(db, user.id)
+async def list_teams(
+    db: AsyncSession, user: User, page: int, page_size: int
+) -> tuple[list[Team], int]:
+    """One page of the user's teams with the total (SQL-side pagination)."""
+    return await project_repo.teams_page(db, user.id, page, page_size)
 
 
 async def get_team(db: AsyncSession, team: Team, user: User) -> dict[str, Any]:

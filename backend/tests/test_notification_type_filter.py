@@ -68,10 +68,17 @@ async def test_type_filter_without_param_returns_everything(client, engine):
 async def test_unknown_type_returns_422(client, engine):
     user = await register_user(client, "nf-carol@example.test")
     await _seed(engine, user["user"]["id"], [("comment", False)])
-    for bad in ("bogus", "comment,bogus", "COMMENT", ""):
+    for bad in ("bogus", "comment,bogus", "COMMENT"):
         resp = await client.get("/api/notifications", params={"type": bad},
                                 headers=user["headers"])
         assert resp.status_code == 422, bad
+
+    # An empty value means "no filter" (unified with the task status/priority
+    # filters via parse_csv_enum), not a client error.
+    empty = await client.get("/api/notifications", params={"type": ""},
+                             headers=user["headers"])
+    assert empty.status_code == 200
+    assert empty.json()["total"] == 1
 
 
 async def test_type_filter_combines_with_unread_only(client, engine):

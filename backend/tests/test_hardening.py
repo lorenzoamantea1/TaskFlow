@@ -19,6 +19,7 @@ from datetime import timedelta
 import jwt
 from conftest import make_project, make_task, register_user
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -26,6 +27,7 @@ from app.core.config import settings
 from app.core.security import utcnow
 from app.main import app
 from app.middleware import rate_limit
+from app.services import notification_service
 
 # ---------------------------------------------------------------------------
 # team_id RBAC
@@ -195,7 +197,7 @@ async def test_auth_rate_limit_returns_429(client: AsyncClient, monkeypatch):
 # deadline/overdue scan
 # ---------------------------------------------------------------------------
 
-async def test_overdue_notification_generated_then_stays_deleted(client: AsyncClient):
+async def test_overdue_notification_generated_then_stays_deleted(client: AsyncClient, engine):
     alice = await register_user(client, "scan-alice@test.dev", username="scanicalice")
     project = await make_project(client, alice["headers"], "Scan")
     # UTC-consistent: the scan classifies with utcnow().date(); a local
@@ -205,6 +207,13 @@ async def test_overdue_notification_generated_then_stays_deleted(client: AsyncCl
         client, alice["headers"], project["id"],
         title="Overdue thing", due_date=yesterday, assigned_user_id=alice["user"]["id"],
     )
+
+    # The list endpoint is read-only (backend audit M9): materialize via the
+    # scan, exactly like the scheduler does hourly.
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        await notification_service.scan_all_users(session)
+        await session.commit()
 
     items = (await client.get("/api/notifications", headers=alice["headers"])).json()["items"]
     overdue = [n for n in items if n["type"] == "overdue"]

@@ -17,6 +17,7 @@ logger = logging.getLogger("taskflow.rate_limit")
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _redis_client = None
 _buckets: dict[str, tuple[int, int]] = {}  # key -> (window_ts, count)
+_last_fallback_log = 0.0
 
 
 def _window() -> int:
@@ -56,7 +57,7 @@ async def _hit(bucket: str, key: str, limit: int) -> bool:
             count = (await pipe.execute())[0]
             return int(count) <= limit
         except Exception:
-            pass  # fall through to in-memory
+            _log_redis_fallback()  # fall through to in-memory buckets
     ck = f"{bucket}:{key}:{win}"
     if len(_buckets) > 20000:  # basic pruning
         for k in [k for k, (w, _) in _buckets.items() if w != win]:
@@ -64,6 +65,20 @@ async def _hit(bucket: str, key: str, limit: int) -> bool:
     w, c = _buckets.get(ck, (win, 0))
     _buckets[ck] = (w, c + 1)
     return c + 1 <= limit
+
+
+def _log_redis_fallback() -> None:
+    """Redis is configured but unreachable: log the fail-open fallback at most
+    once a minute. The buckets stay per-worker in that mode, so an outage that
+    silently disables cross-worker write limits must be visible in the logs
+    (the refresh-token store fails CLOSED for comparison, security.py)."""
+    global _last_fallback_log
+    now = time.monotonic()
+    if now - _last_fallback_log >= 60:
+        _last_fallback_log = now
+        logger.warning(
+            "rate-limit Redis unreachable; falling back to per-worker in-memory buckets"
+        )
 
 
 def _client_ip(scope: Scope) -> str:
@@ -110,6 +125,8 @@ class RateLimitMiddleware:
             allowed = await _hit(bucket, key, limit)
             if not allowed:
                 body = json.dumps({"detail": "Rate limit exceeded, try again later"}).encode()
+                # Fixed 60 s windows: tell the client when the window rolls over.
+                retry_after = max(1, 60 - int(time.time()) % 60)
                 await send(
                     {
                         "type": "http.response.start",
@@ -117,6 +134,7 @@ class RateLimitMiddleware:
                         "headers": [
                             (b"content-type", b"application/json"),
                             (b"content-length", str(len(body)).encode()),
+                            (b"retry-after", str(retry_after).encode()),
                         ],
                     }
                 )

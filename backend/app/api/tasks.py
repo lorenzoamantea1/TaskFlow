@@ -3,6 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api._filters import parse_csv_enum
 from app.core.database import commit_and_outbox, get_db
 from app.core.deps import get_current_user
 from app.core.security import utcnow
@@ -46,18 +47,8 @@ async def list_tasks(
         raise HTTPException(status_code=422, detail=f"invalid sort '{sort}'")
     if order not in {"asc", "desc"}:
         raise HTTPException(status_code=422, detail=f"invalid order '{order}'")
-    status_values: list[str] = []
-    if status:
-        status_values = [s.strip() for s in status.split(",") if s.strip()]
-        bad = [s for s in status_values if s not in TASK_STATUSES]
-        if bad:
-            raise HTTPException(status_code=422, detail=f"invalid status values: {bad}")
-    priority_values: list[str] = []
-    if priority:
-        priority_values = [p.strip() for p in priority.split(",") if p.strip()]
-        bad = [p for p in priority_values if p not in PRIORITIES]
-        if bad:
-            raise HTTPException(status_code=422, detail=f"invalid priority values: {bad}")
+    status_values = parse_csv_enum(status, TASK_STATUSES, "status") or []
+    priority_values = parse_csv_enum(priority, PRIORITIES, "priority") or []
 
     assignee_none = assignee_id == "none"
     assignee_val: int | None = None

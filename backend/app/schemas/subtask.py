@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_serializer, field_validator
 
-from app.schemas.common import iso_utc
+from app.schemas.common import iso_utc, reject_explicit_null
 
 
 class SubtaskCreate(BaseModel):
@@ -30,15 +30,10 @@ class SubtaskUpdate(BaseModel):
             return value.strip()
         return value
 
-    @field_validator("title", "done")
-    @classmethod
-    def _reject_explicit_null(cls, value):
-        # NOT NULL columns: explicit null → clean 422, not an IntegrityError
-        # 409 (same convention as TaskUpdate). Omitted keys never reach this
-        # validator (defaults are skipped).
-        if value is None:
-            raise ValueError("must not be null")
-        return value
+    # NOT NULL columns: explicit null → clean 422, not an IntegrityError 409
+    # (same convention as TaskUpdate). Omitted keys never reach this
+    # validator (defaults are skipped).
+    _reject_explicit_null = reject_explicit_null("title", "done")
 
 
 class SubtaskOut(BaseModel):

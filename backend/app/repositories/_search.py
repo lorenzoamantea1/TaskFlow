@@ -44,11 +44,6 @@ def like_pattern(query: str) -> str:
 
 SEARCH_VECTOR_COLUMN = "search_vector"
 
-TSVECTOR_EXPRESSION = (
-    "setweight(to_tsvector('english', coalesce(title, '')), 'A') || "
-    "setweight(to_tsvector('english', coalesce(description, '')), 'B')"
-)
-
 _FTS_PARAM = "fts_q"
 
 

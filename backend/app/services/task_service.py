@@ -14,6 +14,7 @@ from app.repositories import activity_repo, project_repo, tag_repo, task_repo
 from app.schemas.builders import task_out
 from app.schemas.subtask import SubtaskOut
 from app.services import notification_service
+from app.services.guards import require_project_active
 from app.services.outbox import enqueue
 from app.services.permissions import get_project_role, has_role, require_project_role
 
@@ -31,22 +32,6 @@ async def task_access(db: AsyncSession, task: Task, user: User, minimum: str = "
         raise HTTPException(status_code=404, detail="Task not found")
     await require_project_role(db, project, user.id, minimum)
     return project
-
-
-#: Batch 6: archived projects are read-only in the tasks domain (DEVIATIONS.md
-#: item 6 keeps history reachable; only writes are blocked). The other agent's
-#: domains (comments/attachments) enforce the same rule on their side.
-ARCHIVED_DETAIL = "This project is archived — unarchive it to make changes."
-
-
-def _require_project_active(project: Project) -> None:
-    """409 for every task-domain write when the project is archived.
-
-    Called after the RBAC check (a non-member must not learn the project is
-    archived) and always where the project row is already loaded.
-    """
-    if project.status == "archived":
-        raise HTTPException(status_code=409, detail=ARCHIVED_DETAIL)
 
 
 async def build_task_out(db: AsyncSession, task: Task) -> dict[str, Any]:
@@ -112,7 +97,7 @@ async def create_task(db: AsyncSession, user: User, data: dict[str, Any]) -> dic
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
     await require_project_role(db, project, user.id, "member")
-    _require_project_active(project)
+    require_project_active(project)
 
     status = data.get("status") or "todo"
     assignee_id = data.get("assigned_user_id")
@@ -158,7 +143,7 @@ async def update_task(
     db: AsyncSession, task: Task, user: User, data: dict[str, Any], changed: set[str]
 ) -> dict[str, Any]:
     project = await task_access(db, task, user, "member")
-    _require_project_active(project)
+    require_project_active(project)
 
     status_changed = False
     old_status = task.status
@@ -211,7 +196,7 @@ async def update_task(
 
 async def delete_task(db: AsyncSession, task: Task, user: User) -> None:
     project = await task_access(db, task, user, "member")
-    _require_project_active(project)
+    require_project_active(project)
     if not has_role(await get_project_role(db, project, user.id), "admin"):
         if task.created_by_id != user.id and task.assigned_user_id != user.id:
             raise HTTPException(
@@ -229,7 +214,7 @@ async def delete_task(db: AsyncSession, task: Task, user: User) -> None:
 
 async def set_status(db: AsyncSession, task: Task, user: User, status: str) -> dict[str, Any]:
     project = await task_access(db, task, user, "member")
-    _require_project_active(project)
+    require_project_active(project)
     old_status = task.status
     changed = _apply_status(task, status)
     await db.flush()
@@ -246,7 +231,7 @@ async def set_status(db: AsyncSession, task: Task, user: User, status: str) -> d
 
 async def assign(db: AsyncSession, task: Task, user: User, user_id: int | None) -> dict[str, Any]:
     project = await task_access(db, task, user, "member")
-    _require_project_active(project)
+    require_project_active(project)
     if user_id is not None:
         await _validate_assignee(db, project, user_id)
     if user_id != task.assigned_user_id:
@@ -271,7 +256,7 @@ async def move(db: AsyncSession, task: Task, user: User, status: str, position: 
     if not math.isfinite(position):
         raise HTTPException(status_code=422, detail="position must be a finite number")
     project = await task_access(db, task, user, "member")
-    _require_project_active(project)
+    require_project_active(project)
     old_status = task.status
     changed = _apply_status(task, status)
     # IMPROVEMENT_PLAN 4.4: the client float is a *hint* for slot selection
@@ -321,7 +306,7 @@ async def duplicate_task(db: AsyncSession, task: Task, user: User) -> dict[str, 
     ``duplicated_from`` metadata.
     """
     project = await task_access(db, task, user, "member")
-    _require_project_active(project)
+    require_project_active(project)
 
     suffix = " (copy)"
     # Truncate the base so title + suffix still fits the 255-char column.
@@ -389,7 +374,7 @@ async def _subtask_task_for_write(
     """Load the task, enforce member+ RBAC and the archived rule."""
     task = await get_task_or_404(db, task_id)
     project = await task_access(db, task, user, "member")
-    _require_project_active(project)
+    require_project_active(project)
     return task
 
 

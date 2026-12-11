@@ -13,9 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import after_commit, on_rollback
-from app.models import Attachment, Project, User
+from app.models import Attachment, User
 from app.repositories import activity_repo, task_repo
 from app.schemas.builders import attachment_out
+from app.services.guards import require_project_active
 from app.services.permissions import get_project_role, has_role
 from app.services.task_service import task_access
 
@@ -43,17 +44,6 @@ ALLOWED_MIME = {
     ".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
     ".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
 }
-
-# Archived projects are read-only (Batch 6): every attachment write fails
-# with 409. Duplicated verbatim in comment_service.py — kept independent
-# rather than cross-importing.
-ARCHIVED_DETAIL = "This project is archived — unarchive it to make changes."
-
-
-def _ensure_not_archived(project: Project) -> None:
-    if project.status == "archived":
-        raise HTTPException(status_code=409, detail=ARCHIVED_DETAIL)
-
 
 def _media_root() -> Path:
     root = Path(settings.MEDIA_DIR)
@@ -148,7 +138,7 @@ async def upload_attachment(
     project = await task_access(db, task, user, "member")
     # Read-only check BEFORE any file I/O: an archived project accepts no
     # uploads at all, so no temp file is streamed or cleaned up.
-    _ensure_not_archived(project)
+    require_project_active(project)
 
     ext = _safe_ext(file.filename or "")
     mime = (file.content_type or "").split(";")[0].strip().lower()
@@ -244,7 +234,7 @@ async def delete_attachment(db: AsyncSession, attachment_id: int, user: User) ->
     if task is None:
         raise HTTPException(status_code=404, detail="Attachment not found")
     project = await task_access(db, task, user, "viewer")
-    _ensure_not_archived(project)
+    require_project_active(project)
     if attachment.uploaded_by != user.id and not has_role(
         await get_project_role(db, project, user.id), "admin"
     ):
