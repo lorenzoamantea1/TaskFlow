@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // partialPrefetching REQUIRES cacheComponents on Next 16 — the production
+  // build fails without it. Keep the two together.
+  cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
     rules: {

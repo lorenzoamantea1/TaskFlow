@@ -44,6 +44,9 @@ describe("useDebouncedValue", () => {
     act(() => {
       result.current[1]();
     });
+    act(() => {
+      vi.advanceTimersByTime(1);  // flush commits on the next tick
+    });
     expect(result.current[0]).toBe("abc");
   });
 });

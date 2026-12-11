@@ -22,12 +22,13 @@ export function useDebouncedValue<T>(
   const [flushToken, setFlushToken] = useState(0);
 
   useEffect(() => {
-    if (flushToken > 0) {
-      // An explicit flush: commit now, skip the delay.
-      setDebounced(value);
-      return;
-    }
-    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    // An explicit flush commits on the next tick (0 ms) instead of
+    // synchronously: the react-hooks lint rule bans setState in the effect
+    // body, and a zero-delay timer is imperceptible in practice.
+    const timer = window.setTimeout(
+      () => setDebounced(value),
+      flushToken > 0 ? 0 : delayMs,
+    );
     return () => window.clearTimeout(timer);
   }, [value, delayMs, flushToken]);
 

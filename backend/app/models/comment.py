@@ -13,7 +13,11 @@ if TYPE_CHECKING:
 
 class Comment(Base):
     __tablename__ = "comments"
-    __table_args__ = (Index("ix_comments_task", "task_id"),)
+    __table_args__ = (
+        Index("ix_comments_task", "task_id"),
+        # FK index (audit M2): cascade on user deletion must not seq-scan comments.
+        Index("ix_comments_user", "user_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     task_id: Mapped[int] = mapped_column(

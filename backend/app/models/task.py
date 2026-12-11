@@ -19,6 +19,8 @@ class Task(Base, TimestampMixin):
         Index("ix_tasks_project_status_position", "project_id", "status", "position"),
         Index("ix_tasks_assignee", "assigned_user_id"),
         Index("ix_tasks_due_date", "due_date"),
+        # FK index (audit M2): user deletion must not seq-scan tasks.
+        Index("ix_tasks_created_by", "created_by_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
