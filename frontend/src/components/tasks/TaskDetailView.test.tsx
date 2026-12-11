@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { type ReactNode } from "react";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
+import {  } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TaskDetailView } from "@/components/tasks/TaskDetailView";
 import { queryKeys } from "@/services/queryKeys";
 import { fetchCalls, mockFetch } from "@/test/fetchMock";
@@ -121,9 +121,7 @@ function commentFixture(overrides: Partial<Comment> = {}): Comment {
  * provider with retries off and the three section endpoints routed.
  */
 function renderDetail(options: { comments?: Comment[] } = {}) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   mockFetch("GET", /\/api\/tasks\/3\/comments/, {
     json: {
       items: options.comments ?? [],
@@ -135,9 +133,7 @@ function renderDetail(options: { comments?: Comment[] } = {}) {
   mockFetch("GET", /\/api\/tasks\/3\/attachments/, { json: { items: [] } });
   mockFetch("GET", /\/api\/tasks\/3\/subtasks/, { json: { items: [] } });
 
-  function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  }
+  const Wrapper = wrapperFor(client);
   return { ...render(<TaskDetailView />, { wrapper: Wrapper }), client };
 }
 

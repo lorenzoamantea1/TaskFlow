@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ProfileView } from "@/components/profile/ProfileView";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
@@ -23,14 +23,8 @@ function userFixture(overrides: Partial<User> = {}): User {
 const EMPTY_PROJECTS = { items: [], total: 0, page: 1, page_size: 100 };
 
 function renderView() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ProfileView />
-    </QueryClientProvider>,
-  );
+  const queryClient = createTestQueryClient();
+  return render(<ProfileView />, { wrapper: wrapperFor(queryClient) });
 }
 
 function mockCommonEndpoints() {

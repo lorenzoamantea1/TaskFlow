@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
+import { QueryClient } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useComments } from "@/hooks/useTaskDetail";
@@ -24,16 +24,6 @@ function envelope(items: Comment[], total: number, page: number) {
   return { items, total, page, page_size: COMMENT_PAGE_SIZE };
 }
 
-function freshClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
-}
-
-function wrapperFor(client: QueryClient) {
-  function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  }
-  return Wrapper;
-}
 
 /** Mount useComments, wait for the (possibly two-fetch) query to settle,
  *  and return the hook's result ref. */
@@ -53,7 +43,7 @@ function commentCalls() {
 describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
   it("returns an empty list in ONE fetch when total is 0", async () => {
     mockFetch("GET", /\/api\/tasks\/42\/comments/, { json: envelope([], 0, 1) });
-    const client = freshClient();
+    const client = createTestQueryClient();
     const result = await loadComments(client);
 
     expect(result.current.data).toEqual([]);
@@ -63,7 +53,7 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
   it("does not over-fetch when every comment fits the first page (total ≤ 100)", async () => {
     const items = Array.from({ length: 87 }, (_, index) => commentFixture(index + 1));
     mockFetch("GET", /\/api\/tasks\/42\/comments/, { json: envelope(items, 87, 1) });
-    const client = freshClient();
+    const client = createTestQueryClient();
     const result = await loadComments(client);
 
     expect(result.current.data?.map((comment) => comment.id)).toEqual(
@@ -77,7 +67,7 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
       commentFixture(index + 1),
     );
     mockFetch("GET", /\/api\/tasks\/42\/comments/, { json: envelope(items, 100, 1) });
-    const client = freshClient();
+    const client = createTestQueryClient();
     const result = await loadComments(client);
 
     expect(result.current.data).toHaveLength(COMMENT_PAGE_SIZE);
@@ -97,7 +87,7 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
     });
     mockFetch("GET", /page=3/, { json: envelope(lastPage, 250, 3) });
 
-    const client = freshClient();
+    const client = createTestQueryClient();
     const result = await loadComments(client);
 
     const calls = commentCalls();
@@ -117,7 +107,7 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
     });
     mockFetch("GET", /page=2/, { json: envelope(lastPage, 101, 2) });
 
-    const client = freshClient();
+    const client = createTestQueryClient();
     const result = await loadComments(client);
 
     const calls = commentCalls();
@@ -127,7 +117,7 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
   });
 
   it("stays disabled without a task id (no fetch at all)", () => {
-    const client = freshClient();
+    const client = createTestQueryClient();
     const { result } = renderHook(() => useComments(null), { wrapper: wrapperFor(client) });
 
     // A disabled query never leaves "idle" — no request is ever made.

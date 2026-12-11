@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { queryKeys } from "@/services/queryKeys";
@@ -43,25 +42,13 @@ const VARS = {
   },
 };
 
-function freshClient() {
-  return new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-}
-
-function wrapperFor(client: QueryClient) {
-  function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  }
-  return Wrapper;
-}
 
 describe("useMoveTask", () => {
   it("PATCHes the DRAGGED task, not the neighbour (regression: double planning)", async () => {
     mockFetch("PATCH", /\/api\/tasks\/\d+\/move/, {
       json: { ...ALPHA, status: "in_progress", position: 1000 },
     });
-    const client = freshClient();
+    const client = createTestQueryClient();
     client.setQueryData<Task[]>(queryKeys.projectTasks(7), [ALPHA, BETA]);
     const { result } = renderHook(() => useMoveTask(), { wrapper: wrapperFor(client) });
 
@@ -85,7 +72,7 @@ describe("useMoveTask", () => {
     mockFetch("PATCH", /\/api\/tasks\/\d+\/move/, {
       json: { ...ALPHA, status: "in_progress", position: 1000 },
     });
-    const client = freshClient();
+    const client = createTestQueryClient();
     client.setQueryData<Task[]>(queryKeys.projectTasks(7), [ALPHA]);
     const { result } = renderHook(() => useMoveTask(), { wrapper: wrapperFor(client) });
 
@@ -107,7 +94,7 @@ describe("useMoveTask undo toast (Batch 6 §5)", () => {
     mockFetch("PATCH", /\/api\/tasks\/\d+\/move/, {
       json: { ...ALPHA, status: "in_progress", position: 1000 },
     });
-    const client = freshClient();
+    const client = createTestQueryClient();
     client.setQueryData<Task[]>(queryKeys.projectTasks(7), [ALPHA, BETA]);
     const { result } = renderHook(() => useMoveTask(), { wrapper: wrapperFor(client) });
 

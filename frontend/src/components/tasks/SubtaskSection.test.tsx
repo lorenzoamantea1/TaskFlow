@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { type ReactNode } from "react";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
+import {  } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SubtaskSection } from "@/components/tasks/SubtaskSection";
 import { fetchCalls, mockFetch } from "@/test/fetchMock";
 import type { Subtask } from "@/types/api";
@@ -23,9 +23,7 @@ function renderSection(options: {
   items?: Subtask[];
   canEdit?: boolean;
 } = {}) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   mockFetch("GET", /\/api\/tasks\/4\/subtasks$/, {
     json: { items: options.items ?? [] },
   });
@@ -37,9 +35,7 @@ function renderSection(options: {
   });
   mockFetch("DELETE", /\/api\/tasks\/4\/subtasks\/\d+$/, { json: { ok: true } });
 
-  function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  }
+  const Wrapper = wrapperFor(client);
   return render(<SubtaskSection taskId={4} canEdit={options.canEdit ?? true} />, {
     wrapper: Wrapper,
   });

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NotificationsView } from "@/components/notifications/NotificationsView";
 import { fetchCalls, mockFetch } from "@/test/fetchMock";
 import type { AppNotification } from "@/types/api";
@@ -24,14 +24,8 @@ function notification(
 }
 
 function renderView() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <NotificationsView />
-    </QueryClientProvider>,
-  );
+  const queryClient = createTestQueryClient();
+  return render(<NotificationsView />, { wrapper: wrapperFor(queryClient) });
 }
 
 /** GET calls to /api/notifications, decoded. */

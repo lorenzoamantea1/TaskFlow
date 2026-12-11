@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { type ReactNode } from "react";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
+import {  } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CommandPalette } from "@/components/CommandPalette";
 import { queryKeys } from "@/services/queryKeys";
 import { fetchCalls, mockFetch } from "@/test/fetchMock";
@@ -36,9 +36,7 @@ function projectFixture(overrides: Partial<Project> = {}): Project {
 }
 
 function renderPalette() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   // The palette reads projects from the CACHED projects query only.
   client.setQueryData<Paginated<Project>>(queryKeys.projects(), {
     items: [projectFixture(), projectFixture({ id: 12, name: "Zeppelin", status: "archived" })],
@@ -50,9 +48,7 @@ function renderPalette() {
     json: { ok: true, updated: 2 },
   });
 
-  function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  }
+  const Wrapper = wrapperFor(client);
   return render(<CommandPalette />, { wrapper: Wrapper });
 }
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SearchView } from "@/components/search/SearchView";
 import { fetchCalls, mockFetch } from "@/test/fetchMock";
 import type { Project, Task } from "@/types/api";
@@ -61,14 +61,8 @@ function taskFixture(overrides: Partial<Task> & Pick<Task, "id" | "project_id" |
 }
 
 function renderView() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <SearchView />
-    </QueryClientProvider>,
-  );
+  const queryClient = createTestQueryClient();
+  return render(<SearchView />, { wrapper: wrapperFor(queryClient) });
 }
 
 /** Decoded URL of the most recent router.replace call. */

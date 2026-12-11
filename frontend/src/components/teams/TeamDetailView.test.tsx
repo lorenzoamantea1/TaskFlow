@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { TeamDetailView } from "@/components/teams/TeamDetailView";
 import { useAuthStore } from "@/stores/auth";
 import { mockFetch } from "@/test/fetchMock";
@@ -56,14 +57,8 @@ function envelope<T>(items: T[]) {
 let queryClient: QueryClient;
 
 function renderView() {
-  queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <TeamDetailView />
-    </QueryClientProvider>,
-  );
+  queryClient = createTestQueryClient();
+  return render(<TeamDetailView />, { wrapper: wrapperFor(queryClient) });
 }
 
 beforeEach(() => {

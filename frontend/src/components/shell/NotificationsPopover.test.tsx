@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { type ReactNode } from "react";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
+import {  } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NotificationsPopover } from "@/components/shell/NotificationsPopover";
 import { fetchCalls, mockFetch } from "@/test/fetchMock";
 import type { AppNotification, NotificationList } from "@/types/api";
@@ -27,9 +27,7 @@ function notificationFixture(overrides: Partial<AppNotification> = {}): AppNotif
 }
 
 function renderPopover(unread = 2) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   mockFetch("GET", /\/api\/notifications/, {
     json: {
       items: [
@@ -55,9 +53,7 @@ function renderPopover(unread = 2) {
     json: { ok: true, updated: 1 },
   });
 
-  function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  }
+  const Wrapper = wrapperFor(client);
   return render(<NotificationsPopover unread={unread} />, { wrapper: Wrapper });
 }
 

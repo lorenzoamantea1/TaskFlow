@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { createTestQueryClient, wrapperFor } from "@/test/utils";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ActivityView } from "@/components/activity/ActivityView";
 import { fetchCalls, mockFetch } from "@/test/fetchMock";
 import type { ActivityLog, Project } from "@/types/api";
@@ -45,14 +45,8 @@ function logItem(id: number): ActivityLog {
 }
 
 function renderView() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ActivityView />
-    </QueryClientProvider>,
-  );
+  const queryClient = createTestQueryClient();
+  return render(<ActivityView />, { wrapper: wrapperFor(queryClient) });
 }
 
 const projectsResponse = {
