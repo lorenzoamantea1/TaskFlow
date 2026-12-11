@@ -63,7 +63,7 @@ Project object:
 - `GET /api/projects` — filters: `status`, `priority`, `team_id`, `q` (name/description), `page`, `page_size`. Returns paginated projects visible to caller.
 - `POST /api/projects` `{name, description?, priority?, start_date?, deadline?, team_id?}` → 201 project (creator becomes `owner` in `project_members`).
 - `GET /api/projects/{id}` → project (403 if no access).
-- `PUT /api/projects/{id}` — same fields as POST plus `status`. Requires admin+ (owner can always).
+- `PUT /api/projects/{id}` — same fields as POST plus `status`. Requires admin+ (owner can always). `status: "archived"` is rejected with 422 — archiving is only available via the `/archive` endpoint below (it records `previous_status` and logs `project.archived`).
 - `DELETE /api/projects/{id}` — owner or admin. Cascades tasks/comments/attachments.
 - `POST /api/projects/{id}/archive` `{archived: true|false}` → project with status `archived` or back to `active`.
 - `POST /api/projects/{id}/members` `{email, role}` → project; adds an **existing** user by email (404 if the email has no account — pending invitations for account-less people are not supported, see DEVIATIONS #19), sends `invitation` notification. `DELETE /api/projects/{id}/members/{user_id}` → `{"ok": true}`. `PATCH /api/projects/{id}/members/{user_id}` `{role}` → project.
