@@ -14,6 +14,7 @@ list instead of waiting for a refetch.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, timedelta
 from typing import cast
 
@@ -50,6 +51,38 @@ async def create(
         },
     )
     return n
+
+
+async def create_many(
+    db: AsyncSession,
+    user_ids: Iterable[int],
+    ntype: str,
+    title: str,
+    message: str,
+    link: str | None = None,
+) -> list[Notification]:
+    """Bulk fan-out: one flush for every recipient plus one outbox event
+    each. Same semantics as calling create() per recipient, but N flushes
+    collapse to one (audit M8)."""
+    notifications = [
+        Notification(user_id=uid, type=ntype, title=title, message=message, link=link)
+        for uid in sorted(set(user_ids))
+    ]
+    if not notifications:
+        return []
+    db.add_all(notifications)
+    await db.flush()
+    for n in notifications:
+        enqueue(
+            db,
+            {
+                "type": "notification.new",
+                "project_id": None,
+                "_user_id": n.user_id,
+                "payload": notification_out(n),
+            },
+        )
+    return notifications
 
 
 async def list_notifications(

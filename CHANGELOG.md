@@ -419,6 +419,13 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   `project_repo.team_members`, a stale noqa); `utcnow` has one definition;
   the projects list validates `priority` and uses the standard envelope.
   216 backend tests, ruff + mypy clean.
+- **Phase-2 loop (backend, batch 2)**: the task-scoped write guard —
+  minimum-role RBAC plus the archived-project 409 — moved into
+  `guards.require_task_write`, replacing the `task_access` +
+  `require_project_active` pair repeated across task, comment and
+  attachment services (audit M5). Comment/mention fan-out now goes
+  through `notification_service.create_many`: one flush per batch
+  instead of one per recipient, with identical outbox events (audit M8).
 - **Phase-2 loop (frontend, batch 1)**: activity phrasing has one source —
   `activitySentence` moved into `utils/labels.ts` and `describeActivityParts`
   now derives from it, so Activity, Dashboard and Project detail tell the

@@ -100,29 +100,27 @@ async def create_comment(db: AsyncSession, task_id: int, user: User, content: st
     targets.update(uid for _, uid in await task_repo.comments_for_task(db, task.id) if uid != user.id)
     targets.discard(user.id)
     link = f"/projects/{project.id}/tasks/{task.id}"
-    for uid in sorted(targets):
-        await notification_service.create(
-            db,
-            uid,
-            "comment",
-            "New comment",
-            f"{user.username} commented on '{task.title}'",
-            link=link,
-        )
+    await notification_service.create_many(
+        db,
+        targets,
+        "comment",
+        "New comment",
+        f"{user.username} commented on '{task.title}'",
+        link=link,
+    )
 
     # `@mention` fan-out (IMPROVEMENT_PLAN 2.5): one `mention` notification
     # per mentioned project member (deduplicated, author excluded, non-
     # members ignored). A member who is also an assignee/prior commenter
     # receives both the `comment` and the `mention` notification.
-    for uid in sorted(await _mentioned_member_ids(db, project.id, content, user.id)):
-        await notification_service.create(
-            db,
-            uid,
-            "mention",
-            "New mention",
-            f"{user.username} mentioned you in a comment on '{task.title}'",
-            link=link,
-        )
+    await notification_service.create_many(
+        db,
+        await _mentioned_member_ids(db, project.id, content, user.id),
+        "mention",
+        "New mention",
+        f"{user.username} mentioned you in a comment on '{task.title}'",
+        link=link,
+    )
 
     await activity_repo.log(
         db, user.id, project.id, task.id, "comment.added",
@@ -172,15 +170,14 @@ async def edit_comment(db: AsyncSession, comment_id: int, user: User, content: s
     # new content is notified (the editor is excluded by
     # ``_mentioned_member_ids``); non-members are silently ignored.
     link = f"/projects/{project.id}/tasks/{task.id}"
-    for uid in sorted(await _mentioned_member_ids(db, project.id, content, user.id)):
-        await notification_service.create(
-            db,
-            uid,
-            "mention",
-            "New mention",
-            f"{user.username} mentioned you in a comment on '{task.title}'",
-            link=link,
-        )
+    await notification_service.create_many(
+        db,
+        await _mentioned_member_ids(db, project.id, content, user.id),
+        "mention",
+        "New mention",
+        f"{user.username} mentioned you in a comment on '{task.title}'",
+        link=link,
+    )
 
     await activity_repo.log(
         db, user.id, project.id, task.id, "comment.updated",
