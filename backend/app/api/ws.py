@@ -68,11 +68,21 @@ async def websocket_endpoint(
         return
 
     await ws.accept()
+    if manager.at_capacity(user.id):
+        # Per-user socket cap (audit-4 B-P3-4): WS handshakes bypass the
+        # rate-limit middleware, so enforce it here. Accept first so the
+        # close code is actually delivered (same pattern as 4401).
+        logger.info("ws rejected user=%s reason=socket_cap", user.id)
+        await ws.close(code=4429)
+        return
     project_ids = await project_repo.accessible_project_ids(db, user.id)
     # Release the request transaction/connection for the socket's lifetime;
     # later scope refreshes use short-lived sessions of their own.
     await db.commit()
-    manager.connect(ws, user.id, project_ids)
+    if not manager.connect(ws, user.id, project_ids):
+        # Lost a concurrent-connect race for the last slot.
+        await ws.close(code=4429)
+        return
     logger.info("ws connected user=%s projects=%d", user.id, len(project_ids))
 
     last_refresh = time.monotonic()

@@ -13,7 +13,7 @@ from app.models import Project, Subtask, Task, User
 from app.repositories import activity_repo, project_repo, tag_repo, task_repo
 from app.schemas.builders import task_out
 from app.schemas.subtask import SubtaskOut
-from app.services import notification_service
+from app.services import attachment_service, notification_service
 from app.services.guards import require_project_active, require_task_write, task_access
 from app.services.outbox import enqueue
 from app.services.permissions import get_project_role, has_role, require_project_role
@@ -45,6 +45,19 @@ async def _validate_assignee(db: AsyncSession, project: Project, user_id: int) -
     role = await get_project_role(db, project, user_id)
     if role is None:
         raise HTTPException(status_code=400, detail="Task assignee must be a member of the project")
+
+
+async def _reposition_after_status_change(
+    db: AsyncSession, task: Task, project_id: int
+) -> None:
+    """A status change is a move into the destination column: append at its
+    end under the column lock (audit-4 B-P3-3). Without this the task keeps
+    its OLD column's position in the new one — sorting arbitrarily deep (or
+    colliding with an existing position, leaving order to the id tiebreak).
+    Same machinery as create_task/duplicate; the pre-flush SELECT still sees
+    the old status, so the task itself is not counted in its new column."""
+    await task_repo.lock_task_column(db, project_id, task.status)
+    task.position = await task_repo.next_column_position(db, project_id, task.status)
 
 
 def _apply_status(task: Task, new_status: str) -> bool:
@@ -140,6 +153,8 @@ async def update_task(
     old_status = task.status
     if "status" in changed and data.get("status") is not None:
         status_changed = _apply_status(task, data["status"])
+        if status_changed:
+            await _reposition_after_status_change(db, task, project.id)
 
     assignee_changed = False
     if "assigned_user_id" in changed:
@@ -198,6 +213,9 @@ async def delete_task(db: AsyncSession, task: Task, user: User) -> None:
         db, user.id, project.id, None, "task.deleted", {"task_id": task_id, "title": task.title}
     )
     enqueue(db, {"type": "task.deleted", "project_id": project.id, "payload": {"task_id": task_id}})
+    # Rows cascade; collect the files first so they are unlinked post-commit
+    # (audit-4 B-P2-2).
+    await attachment_service.collect_cascade_files(db, task_id=task.id)
     await db.delete(task)
     await db.flush()
 
@@ -206,6 +224,8 @@ async def set_status(db: AsyncSession, task: Task, user: User, status: str) -> d
     project = await require_task_write(db, task, user, "member")
     old_status = task.status
     changed = _apply_status(task, status)
+    if changed:
+        await _reposition_after_status_change(db, task, project.id)
     await db.flush()
     if changed:
         await activity_repo.log(

@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, model_validator
 
-from app.schemas.common import MemberRole
+from app.schemas.common import MemberRole, reject_explicit_null
 
 
 class TeamMemberInvite(BaseModel):
@@ -24,6 +24,10 @@ class TeamUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = None
+
+    # NOT NULL column: explicit null → clean 422, not an IntegrityError 409
+    # (audit-4 B-P3-2; same convention as TaskUpdate/ProjectUpdate).
+    _reject_explicit_null = reject_explicit_null("name")
 
     @model_validator(mode="after")
     def _require_a_field(self) -> "TeamUpdate":

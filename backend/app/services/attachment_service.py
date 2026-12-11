@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import after_commit, on_rollback
-from app.models import Attachment, User
+from app.models import Attachment, Task, User
 from app.repositories import activity_repo, task_repo
 from app.schemas.builders import attachment_out
 from app.services.guards import require_task_write, task_access
@@ -268,3 +268,31 @@ def _remove_quietly(file_path: str) -> None:
         os.remove(file_path)
     except OSError:  # pragma: no cover
         logger.warning("could not remove file %s", file_path)
+
+
+async def collect_cascade_files(
+    db: AsyncSession, *, task_id: int | None = None, project_id: int | None = None
+) -> None:
+    """Register file removal for attachments whose rows are about to cascade.
+
+    The FK ``ondelete=CASCADE`` removes attachment rows when a task or project
+    is deleted, but nothing removed the files on disk (audit-4 B-P2-2): real
+    usage grew unboundedly while the per-user quota — a SUM over live rows —
+    under-counted the orphaned bytes. Call this BEFORE the parent delete; the
+    paths are unlinked only after the transaction commits (same contract as
+    ``delete_attachment``), so a failed commit keeps DB and disk consistent.
+    """
+    stmt = select(Attachment.file_path)
+    if task_id is not None:
+        stmt = stmt.where(Attachment.task_id == task_id)
+    elif project_id is not None:
+        stmt = stmt.join(Task, Attachment.task_id == Task.id).where(
+            Task.project_id == project_id
+        )
+    else:  # pragma: no cover - defensive
+        raise ValueError("collect_cascade_files requires task_id or project_id")
+    for (file_path,) in (await db.execute(stmt)).all():
+        def _remove(path: str = file_path) -> None:
+            _remove_quietly(path)
+
+        after_commit(db, _remove)

@@ -11,7 +11,7 @@ from app.models import Project, ProjectMember, Team, User
 from app.repositories import activity_repo, project_repo, user_repo
 from app.repositories._search import LIKE_ESCAPE, like_pattern
 from app.schemas.builders import project_member_row, project_out
-from app.services import notification_service
+from app.services import attachment_service, notification_service
 from app.services.outbox import enqueue
 from app.services.permissions import require_project_role
 from app.services.team_service import get_team_role
@@ -81,15 +81,22 @@ async def update_project(
     db: AsyncSession, project: Project, user: User, data: dict[str, Any], changed_fields: set[str]
 ) -> dict[str, Any]:
     await require_project_role(db, project, user.id, "admin")
-    if "status" in changed_fields and data.get("status") == "archived":
-        # Archiving is a bookkeeping action, not a plain field edit (audit-3
-        # F4): it records previous_status and logs project.archived so a
-        # later restore recovers the real pre-archive status. The /archive
-        # endpoint is the only path to it.
-        raise HTTPException(
-            status_code=422,
-            detail="Use the archive endpoint to archive a project",
-        )
+    if "status" in changed_fields:
+        # Archiving/unarchiving is a bookkeeping action, not a plain field
+        # edit (audit-3 F4, audit-4 B-P2-3): the /archive endpoint records
+        # previous_status and writes the audit row. PUT must not bypass it —
+        # in either direction, and on archived projects too (a PUT there would
+        # leave previous_status stale and skip the audit trail).
+        if project.status == "archived":
+            raise HTTPException(
+                status_code=422,
+                detail="Use the archive endpoint to change the status of an archived project",
+            )
+        if data.get("status") == "archived":
+            raise HTTPException(
+                status_code=422,
+                detail="Use the archive endpoint to archive a project",
+            )
     for field in ("name", "description", "priority", "start_date", "deadline", "status"):
         if field in changed_fields:
             setattr(project, field, data.get(field))
@@ -114,6 +121,9 @@ async def delete_project(db: AsyncSession, project: Project, user: User) -> None
     await activity_repo.log(
         db, user.id, None, None, "project.deleted", {"project_id": project.id, "name": project.name}
     )
+    # Rows cascade; collect the files first so they are unlinked post-commit
+    # (audit-4 B-P2-2).
+    await attachment_service.collect_cascade_files(db, project_id=project.id)
     await db.delete(project)
     await db.flush()
 
@@ -123,9 +133,19 @@ async def archive_project(
 ) -> dict[str, Any]:
     await require_project_role(db, project, user.id, "admin")
     if archived:
+        if project.status == "archived":
+            # Idempotent no-op (audit-4 B-P2-3): re-archiving must not
+            # overwrite previous_status, or unarchive would restore
+            # "archived" and the project would be stuck behind 409s.
+            return await build_project_out(db, project)
         project.previous_status = project.status
         project.status = "archived"
     else:
+        if project.status != "archived":
+            # Unarchive of a never-archived project is a no-op (audit-4
+            # B-P2-3): it must not silently flip e.g. "completed" to
+            # "active", and any previous_status must stay untouched.
+            return await build_project_out(db, project)
         # Restore the pre-archive status (audit L5); "active" is the fallback
         # for rows archived before previous_status existed.
         project.status = project.previous_status or "active"

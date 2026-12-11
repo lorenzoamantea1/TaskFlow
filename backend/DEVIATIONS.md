@@ -47,9 +47,13 @@ observable JSON shape unless noted.
    passed, so archiving actually removes a project from day-to-day views.
    Tasks of archived projects remain reachable by explicit `project_id`
    queries so history/audit stay available to members. The dedicated archive
-   endpoint accepts `admin+` (same rung as `PUT /projects/{id}`, which can
-   set any status); the contract's RBAC summary lists archive under `owner`,
-   this is deliberately more permissive because archiving is reversible.
+   endpoint accepts `admin+` (same rung as `PUT /projects/{id}`); since
+   audit-3 F4 / audit-4 B-P2-3, `PUT` refuses **any** transition involving
+   `archived` (422) — the archive endpoint is the only path, because it is
+   the one that records `previous_status` and writes the audit row. It is
+   idempotent: re-archiving or un-archiving an already-in-state project is a
+   no-op. The contract's RBAC summary lists archive under `owner`; this is
+   deliberately more permissive because archiving is reversible.
 
 7. **Default task status on create is `todo`.** `POST /tasks` without an
    explicit `status` lands in `todo`; board column "+" always sends the
@@ -66,7 +70,10 @@ observable JSON shape unless noted.
    and from the scan's dedup) instead of hard-deleting, so a later scan
    cannot resurrect it. Other notification types are hard-deleted as before.
    Dismissed rows older than `DISMISSED_RETENTION_DAYS` (30) are purged by
-   the retention job (item 11).
+   the retention job (item 23) — except `deadline`/`overdue` rows whose task
+   still exists, is not completed, and sits in a non-archived project: those
+   are the scan's dedup key, and purging them would resurrect the
+   notification on the next sweep (audit-4 B-P3-1).
 
 10. **`DEBUG=true` verification token in the register response.** Register
     returns `debug_verification_token` when `DEBUG=true`, mirroring the
@@ -174,9 +181,33 @@ observable JSON shape unless noted.
     comments/attachments/subtasks, and drops the assignee when that user is no
     longer a project member.
 
-11. **Retention cleanup for write-only tables.** Consumed/expired tokens,
+23. **Retention cleanup for write-only tables.** Consumed/expired tokens,
     dismissed notifications older than 30 days and activity logs older than
     180 days are purged by a daily APScheduler job (`run_cleanup_job`,
     03:23 local, `notification_scheduler.py`). The contract guarantees
     nothing about their lifetimes, and no listing ever shows purged rows, so
     the purge is invisible except for the history window it bounds.
+    Dismissed `deadline`/`overdue` rows are exempt while their task can still
+    regenerate them (item 9, audit-4 B-P3-1).
+
+24. **WebSocket sockets are capped per user.** The rate-limit middleware only
+    covers HTTP scopes, so WS handshakes were unlimited (audit-4 B-P3-4): a
+    single valid token could open unbounded sockets. `ConnectionManager` now
+    enforces `MAX_SOCKETS_PER_USER = 5`; over-cap handshakes are accepted
+    (so the code is delivered) and closed with **4429** (Too Many Requests,
+    same framing as the 4401 auth close).
+
+25. **Attachment files die with their parent.** Deleting a task or project
+    cascades the `attachments` rows away, and since audit-4 B-P2-2 the file
+    paths are collected **before** the delete and unlinked after the commit
+    commits — previously the rows cascaded but the bytes on disk were
+    orphaned forever (and the per-user quota, a SUM over live rows, silently
+    under-counted them). Unlink failures are logged, never fatal.
+
+26. **Status changes re-append at the destination column.** `PUT
+    /tasks/{id}` and `PATCH /tasks/{id}/status` used to keep the task's old
+    column position when the status changed, so board order after a dropdown
+    change was arbitrary (or colliding, leaving order to the id tiebreak).
+    Since audit-4 B-P3-3 both paths take the `(project, status)` advisory
+    lock and append at `max(position) + gap`, exactly like `/move` and
+    create.

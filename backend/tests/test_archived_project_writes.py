@@ -85,6 +85,14 @@ async def test_unarchive_restores_previous_status(client):
     """A project archived from "completed" comes back completed (audit L5)."""
     owner, _member, project, _task = await _setup(client)
 
+    # _setup leaves the project archived, and PUT cannot touch status while
+    # archived (audit-4 B-P2-3 closed that bypass) — unarchive via the
+    # endpoint first, then set the pre-archive status.
+    unarch = await client.post(f"/api/projects/{project['id']}/archive",
+                               json={"archived": False}, headers=owner["headers"])
+    assert unarch.status_code == 200
+    assert unarch.json()["status"] == "active"
+
     done = await client.put(f"/api/projects/{project['id']}", json={"status": "completed"},
                             headers=owner["headers"])
     assert done.status_code == 200, done.text

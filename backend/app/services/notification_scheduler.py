@@ -16,15 +16,16 @@ started under pytest.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-from sqlalchemy import delete, or_
+from sqlalchemy import delete, or_, select
 
 from app.core.security import utcnow
-from app.models import ActivityLog, Notification, Token
+from app.models import ActivityLog, Notification, Project, Task, Token
 
 logger = logging.getLogger("taskflow.scheduler")
 
@@ -63,16 +64,34 @@ async def run_deadline_scan_job() -> None:
             logger.exception("deadline scan failed")
 
 
-async def run_cleanup_job() -> None:
+_TASK_LINK_RE = re.compile(r"^/projects/(\d+)/tasks/(\d+)$")
+
+
+def _task_id_from_link(link: str | None) -> int | None:
+    """Extract the task id from a scan notification's link, if any."""
+    if not link:
+        return None
+    m = _TASK_LINK_RE.match(link)
+    return int(m.group(2)) if m else None
+
+
+async def run_cleanup_job(session_factory=None) -> None:
     """Bound the write-only tables: consumed/expired tokens, dismissed
     notifications older than DISMISSED_RETENTION_DAYS, and activity logs
     older than ACTIVITY_RETENTION_DAYS. Failures are logged, never raised
-    into the scheduler loop."""
-    # Lazy import, matching run_deadline_scan_job: the module stays importable
-    # in contexts without a configured database.
-    from app.core.database import SessionLocal
+    into the scheduler loop.
 
-    async with SessionLocal() as session:
+    ``session_factory`` is injectable for tests (they run against SQLite,
+    not the configured Postgres); the scheduler always uses the default.
+    """
+    if session_factory is None:
+        # Lazy import, matching run_deadline_scan_job: the module stays
+        # importable in contexts without a configured database.
+        from app.core.database import SessionLocal
+
+        session_factory = SessionLocal
+
+    async with session_factory() as session:
         try:
             now = utcnow()
             await session.execute(
@@ -80,13 +99,47 @@ async def run_cleanup_job() -> None:
                     or_(Token.expires_at < now, Token.used_at.is_not(None))
                 )
             )
-            await session.execute(
-                delete(Notification).where(
-                    Notification.is_dismissed.is_(True),
-                    Notification.created_at
-                    < now - timedelta(days=DISMISSED_RETENTION_DAYS),
+            # Dismissed deadline/overdue rows are the scan's dedup key:
+            # purging one while its task would still generate a notification
+            # resurrects it on the next sweep, silently undoing the user's
+            # dismissal (audit-4 B-P3-1, contradicts DEVIATIONS #1). Keep
+            # those rows while the task exists, is not completed, and lives
+            # in a non-archived project — the scan only regenerates for
+            # exactly that set. Every other dismissed row (and scan rows
+            # whose target can no longer regenerate) purges as before.
+            cutoff = now - timedelta(days=DISMISSED_RETENTION_DAYS)
+            stale = (
+                await session.execute(
+                    select(Notification.id, Notification.link).where(
+                        Notification.is_dismissed.is_(True),
+                        Notification.created_at < cutoff,
+                        Notification.type.in_(("deadline", "overdue")),
+                    )
                 )
+            ).all()
+            keep: set[int] = set()
+            for n_id, link in stale:
+                task_id = _task_id_from_link(link)
+                if task_id is None:
+                    continue  # unparseable/legacy row: safe to purge
+                row = (
+                    await session.execute(
+                        select(Task.status, Project.status)
+                        .join(Project, Project.id == Task.project_id)
+                        .where(Task.id == task_id)
+                    )
+                ).first()
+                if row is not None and row[0] != "completed" and row[1] != "archived":
+                    keep.add(n_id)
+            dismissed_delete = delete(Notification).where(
+                Notification.is_dismissed.is_(True),
+                Notification.created_at < cutoff,
             )
+            if keep:
+                dismissed_delete = dismissed_delete.where(
+                    Notification.id.notin_(keep)
+                )
+            await session.execute(dismissed_delete)
             await session.execute(
                 delete(ActivityLog).where(
                     ActivityLog.created_at < now - timedelta(days=ACTIVITY_RETENTION_DAYS)

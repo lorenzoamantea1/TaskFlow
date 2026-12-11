@@ -8,6 +8,12 @@ from fastapi import WebSocket
 
 logger = logging.getLogger("taskflow.ws")
 
+#: Cap on concurrent sockets per user. The rate-limit middleware skips WS
+#: scopes entirely (audit-4 B-P3-4), so without this one valid token could
+#: open unbounded sockets — each an accepted connection with a receive loop.
+#: 5 covers a realistic multi-tab/multi-device footprint with headroom.
+MAX_SOCKETS_PER_USER = 5
+
 
 class ConnectionManager:
     def __init__(self) -> None:
@@ -18,10 +24,22 @@ class ConnectionManager:
         # socket -> user id
         self._ws_user: dict[int, int] = {}
 
-    def connect(self, ws: WebSocket, user_id: int, project_ids: set[int]) -> None:
-        self._by_user.setdefault(user_id, set()).add(ws)
+    def at_capacity(self, user_id: int) -> bool:
+        """Cheap pre-check so an over-cap handshake can skip the project-id
+        query. Authoritative enforcement still happens in ``connect``."""
+        sockets = self._by_user.get(user_id)
+        return sockets is not None and len(sockets) >= MAX_SOCKETS_PER_USER
+
+    def connect(self, ws: WebSocket, user_id: int, project_ids: set[int]) -> bool:
+        """Register a socket; returns False when the user is at the cap
+        (audit-4 B-P3-4). Callers close the socket with 4429."""
+        sockets = self._by_user.setdefault(user_id, set())
+        if len(sockets) >= MAX_SOCKETS_PER_USER:
+            return False
+        sockets.add(ws)
         self._projects[id(ws)] = project_ids
         self._ws_user[id(ws)] = user_id
+        return True
 
     def update_projects(self, ws: WebSocket, project_ids: set[int]) -> None:
         """Re-resolve a live socket's visible projects (scope refresh)."""

@@ -59,6 +59,42 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   The project settings status dropdown no longer offers "archived" either —
   the danger-zone Archive button is the only path there too.
 
+- **Duplicate tags in one request no longer 409** (audit-4 B-P2-1): resolved
+  tags are deduped by id before `set_task_tags`, so `["bug", "bug"]` (or case
+  variants like `["Bug", "bug"]`, which resolve to the same row) can no longer
+  violate the `(task_id, tag_id)` PK on an otherwise valid request; the list
+  is also bounded at 50 entries (`Field(max_length=50)`) so one request cannot
+  fan out unbounded SELECT/INSERT work.
+- **Attachment files die with their parent** (audit-4 B-P2-2): deleting a task
+  or project cascades the `attachments` rows away, and the file paths are now
+  collected *before* the delete and unlinked after the commit — previously the
+  bytes were orphaned on disk forever while the per-user quota (a SUM over
+  live rows) silently under-counted them.
+- **Archive state machine is guarded** (audit-4 B-P2-3): re-archiving an
+  archived project and un-archiving a non-archived one are now no-ops (a
+  double-archive used to overwrite `previous_status` and brick the unarchive;
+  an unarchive of a completed project silently reset it to active), and
+  `PUT /projects/{id}` rejects *any* status transition on an archived project
+  (previously only the `"archived"` target — a PUT could bypass the endpoint's
+  bookkeeping in the other direction).
+- **Retention no longer resurrects dismissed notifications** (audit-4 B-P3-1):
+  the daily purge keeps dismissed `deadline`/`overdue` rows whose task still
+  exists, is not completed, and sits in a non-archived project — those rows
+  are the scan's dedup key, and purging them re-created what the user had
+  dismissed (contradicting DEVIATIONS #1).
+- **Team rename rejects null/blank names** (audit-4 B-P3-2): `TeamUpdate` now
+  has `reject_explicit_null("name")` (a `{"name": null}` PUT used to hit a
+  NOT NULL violation and surface as a generic 409), and the service strips
+  whitespace before storing.
+- **Status changes re-append at the destination column** (audit-4 B-P3-3):
+  `PUT /tasks/{id}` and `PATCH /tasks/{id}/status` used to keep the task's
+  old column position in the new column; both now take the `(project, status)`
+  advisory lock and append at `max(position) + gap`, like `/move` and create.
+- **WebSocket handshakes are capped per user** (audit-4 B-P3-4): the
+  rate-limit middleware only covers HTTP scopes, so one valid token could open
+  unbounded sockets; `ConnectionManager` now enforces
+  `MAX_SOCKETS_PER_USER = 5`, with over-cap handshakes closed with 4429.
+
 ### Added
 
 - **Scheduled deadline/overdue notifications** (2.3): hourly in-process

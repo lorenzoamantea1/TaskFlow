@@ -29,6 +29,7 @@ async def get_or_create_tags(db: AsyncSession, names: list[str]) -> list[Tag]:
     reused, a new one is created truncated to 60 chars.
     """
     tags: list[Tag] = []
+    seen: set[int] = set()
     for raw in names:
         name = raw.strip()
         if not name:
@@ -36,6 +37,13 @@ async def get_or_create_tags(db: AsyncSession, names: list[str]) -> list[Tag]:
         tag = await _select_tag(db, name)
         if tag is None:
             tag = await _insert_tag_ignore_conflict(db, name[:60])
+        # Dedupe by id: ["bug", "bug"] — or case variants like ["Bug", "bug"],
+        # which _select_tag resolves to the same row — would otherwise insert
+        # two TaskTag rows for one task and violate the (task_id, tag_id) PK
+        # (audit-4 B-P2-1: a valid request surfacing as a generic 409).
+        if tag.id in seen:
+            continue
+        seen.add(tag.id)
         tags.append(tag)
     return tags
 

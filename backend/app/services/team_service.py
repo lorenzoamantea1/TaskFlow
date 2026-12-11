@@ -149,8 +149,13 @@ async def update_team(db: AsyncSession, team: Team, user: User, data: dict[str, 
     # clears the stored value.
     changes: dict[str, Any] = {"team_id": team.id}
     if "name" in data:
-        team.name = data["name"]
-        changes["name"] = data["name"]
+        # Strip before storing: "   " passes the schema's min_length=1 but
+        # would persist as whitespace (audit-4 B-P3-2).
+        name = data["name"].strip()
+        if not name:
+            raise HTTPException(status_code=422, detail="Team name must not be blank")
+        team.name = name
+        changes["name"] = name
     if "description" in data:
         team.description = data["description"]
         changes["description"] = data["description"]

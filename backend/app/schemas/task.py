@@ -13,7 +13,9 @@ class TaskCreate(BaseModel):
     priority: Priority | None = None
     due_date: date | None = None
     assigned_user_id: int | None = None
-    tags: list[str] | None = None
+    # Bounded work per request (audit-4 B-P2-1): the write-rate limiter caps
+    # requests/min, not the SELECT/INSERT pairs one request can fan out.
+    tags: list[str] | None = Field(default=None, max_length=50)
 
 
 class TaskUpdate(BaseModel):
@@ -23,7 +25,7 @@ class TaskUpdate(BaseModel):
     priority: Priority | None = None
     due_date: date | None = None
     assigned_user_id: int | None = None
-    tags: list[str] | None = None
+    tags: list[str] | None = Field(default=None, max_length=50)
 
     # NOT NULL columns: explicit null → clean 422, not an IntegrityError 409.
     _reject_explicit_null = reject_explicit_null("title", "status", "priority")
