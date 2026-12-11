@@ -24,8 +24,6 @@ export function ProfileView() {
   const setUser = useAuthStore((state) => state.setUser);
   const projectsQuery = useProjects({ page_size: 100 });
   const teamsQuery = useTeams({ page_size: 100 });
-  const [sending, setSending] = useState(false);
-  const [resending, setResending] = useState(false);
 
   // Editable profile form (Batch 6 §5). Drafts reset whenever the session
   // user object changes (state-from-props pattern, same as SearchView) so a
@@ -56,6 +54,35 @@ export function ProfileView() {
       ),
   });
 
+  // useMutation keeps the pending state in the cache layer like every other
+  // action in the app, instead of hand-rolled sending/resending flags
+  // (audit W3).
+  const sendPasswordReset = useMutation({
+    mutationFn: (email: string) => api.auth.forgotPassword(email),
+    onSuccess: (result, email) => {
+      if (result.debug_token) {
+        toast.success("Reset link sent", "In debug mode the token is shown in the console.");
+        // Dev convenience: the token would be emailed; log it for local testing.
+        console.info("[TaskFlow] password reset token:", result.debug_token);
+      } else {
+        toast.success("Reset link sent", `Check ${email} for the reset link.`);
+      }
+    },
+    onError: (error: ApiError) =>
+      toast.error("Could not send reset link", error.message),
+  });
+
+  // The endpoint is always-200 (no account enumeration), so a success toast
+  // simply confirms the request left the building.
+  const resendVerification = useMutation({
+    mutationFn: () => api.auth.resendVerification(),
+    onSuccess: () => {
+      toast.success("Verification email sent", `Check ${user?.email} for the verification link.`);
+    },
+    onError: (error: ApiError) =>
+      toast.error("Could not send verification email", error.message),
+  });
+
   if (!user) {
     return <PageHeader title="Profile" description="Signed out — sign in again to view your profile." />;
   }
@@ -80,38 +107,6 @@ export function ProfileView() {
     // case, but keep the guard explicit.
     if (Object.keys(input).length === 0) return;
     updateProfile.mutate(input);
-  };
-
-  const sendPasswordReset = async () => {
-    setSending(true);
-    try {
-      const result = await api.auth.forgotPassword(user.email);
-      if (result.debug_token) {
-        toast.success("Reset link sent", "In debug mode the token is shown in the console.");
-        // Dev convenience: the token would be emailed; log it for local testing.
-        console.info("[TaskFlow] password reset token:", result.debug_token);
-      } else {
-        toast.success("Reset link sent", `Check ${user.email} for the reset link.`);
-      }
-    } catch (error) {
-      toast.error("Could not send reset link", error instanceof ApiError ? error.message : undefined);
-    } finally {
-      setSending(false);
-    }
-  };
-
-  // The endpoint is always-200 (no account enumeration), so a success toast
-  // simply confirms the request left the building.
-  const resendVerification = async () => {
-    setResending(true);
-    try {
-      await api.auth.resendVerification();
-      toast.success("Verification email sent", `Check ${user.email} for the verification link.`);
-    } catch (error) {
-      toast.error("Could not send verification email", error instanceof ApiError ? error.message : undefined);
-    } finally {
-      setResending(false);
-    }
   };
 
   return (
@@ -139,11 +134,11 @@ export function ProfileView() {
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  disabled={resending}
-                  onClick={() => void resendVerification()}
+                  disabled={resendVerification.isPending}
+                  onClick={() => resendVerification.mutate()}
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
-                  {resending ? "Sending…" : "Resend verification email"}
+                  {resendVerification.isPending ? "Sending…" : "Resend verification email"}
                 </button>
               </>
             )}
@@ -239,11 +234,11 @@ export function ProfileView() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={sending}
-                onClick={() => void sendPasswordReset()}
+                disabled={sendPasswordReset.isPending}
+                onClick={() => sendPasswordReset.mutate(user.email)}
               >
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
-                {sending ? "Sending…" : "Send password reset link"}
+                {sendPasswordReset.isPending ? "Sending…" : "Send password reset link"}
               </button>
             </div>
           </SectionCard>

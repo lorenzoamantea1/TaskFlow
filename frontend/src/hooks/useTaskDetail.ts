@@ -52,6 +52,27 @@ export function useAddComment(taskId: number) {
   });
 }
 
+export function useUpdateComment(taskId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variables: { id: number; content: string }) =>
+      api.comments.update(variables.id, variables.content),
+    onSuccess: (comment) => {
+      queryClient.setQueryData<Comment[]>(queryKeys.comments(taskId), (current) =>
+        current
+          ? current.map((item) => (item.id === comment.id ? comment : item))
+          : current,
+      );
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.comments(taskId),
+        exact: true,
+      });
+    },
+    onError: (error: ApiError) =>
+      toast.error("Could not save comment", error.message),
+  });
+}
+
 export function useDeleteComment(taskId: number) {
   const queryClient = useQueryClient();
   return useMutation({

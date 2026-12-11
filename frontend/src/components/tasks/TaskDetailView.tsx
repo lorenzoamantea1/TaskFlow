@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, Paperclip, Pencil, Trash2, Upload } from "lucide-react";
 import { SectionCard } from "@/components/shell/Blocks";
 import { ConfirmDialog } from "@/components/ui/Modal";
@@ -23,12 +22,12 @@ import {
   useComments,
   useDeleteAttachment,
   useDeleteComment,
+  useUpdateComment,
   useUploadAttachment,
 } from "@/hooks/useTaskDetail";
 import { useAuthStore } from "@/stores/auth";
 import { toast } from "@/stores/toast";
-import { ApiError, api, downloadAttachmentFile } from "@/services/api";
-import { queryKeys } from "@/services/queryKeys";
+import { ApiError, downloadAttachmentFile } from "@/services/api";
 import {
   effectiveProjectRole,
   canComment,
@@ -632,7 +631,6 @@ function CommentsSection({
   const commentsQuery = useComments(taskId);
   const addComment = useAddComment(taskId);
   const deleteComment = useDeleteComment(taskId);
-  const queryClient = useQueryClient();
   const [draft, setDraft] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -645,24 +643,7 @@ function CommentsSection({
   // Batch 6 §3: inline comment editing (own comment, or admin+ on any).
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState("");
-  const updateComment = useMutation({
-    mutationFn: (variables: { id: number; content: string }) =>
-      api.comments.update(variables.id, variables.content),
-    onSuccess: (comment) => {
-      queryClient.setQueryData<Comment[]>(queryKeys.comments(taskId), (current) =>
-        current
-          ? current.map((item) => (item.id === comment.id ? comment : item))
-          : current,
-      );
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.comments(taskId),
-        exact: true,
-      });
-      setEditingId(null);
-    },
-    onError: (error: ApiError) =>
-      toast.error("Could not save comment", error.message),
-  });
+  const updateComment = useUpdateComment(taskId);
 
   const mentionCandidates = useMemo(() => {
     if (!mention) return [];
@@ -729,7 +710,7 @@ function CommentsSection({
   const saveEdit = (id: number) => {
     const trimmed = editDraft.trim();
     if (!trimmed || updateComment.isPending) return;
-    updateComment.mutate({ id, content: trimmed });
+    updateComment.mutate({ id, content: trimmed }, { onSuccess: () => setEditingId(null) });
   };
 
   const mentionOpen = mention !== null && mentionCandidates.length > 0;
