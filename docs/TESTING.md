@@ -57,7 +57,7 @@ npx vitest run --maxWorkers=2
 - Static quality: `npm run lint` (eslint, react-hooks rules enforced) and
   `npm run build` (full type-check via Turbopack).
 
-## 3 · End-to-end scenario (37 checks)
+## 3 · End-to-end scenario (40 checks)
 
 Implements the TASKFLOW.md §14 walkthrough against a **running** API with
 `DEBUG=true`:
