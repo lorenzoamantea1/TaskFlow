@@ -167,7 +167,14 @@ async def upload_attachment(
 
     # Per-user storage quota: existing usage + this file must fit. Enforced
     # before the attachment becomes permanent (the temp file is unlinked on
-    # rollback).
+    # rollback). Serialize the quota check+insert per user FIRST (audit M4 /
+    # audit-3 F1): the sum must be read INSIDE the advisory lock, otherwise
+    # two concurrent uploads both read the same stale total, both pass the
+    # check, and collectively exceed MAX_USER_UPLOAD_BYTES. Same advisory-lock
+    # pattern as the board position locks; a no-op on SQLite.
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        await db.execute(task_repo.column_lock_statement(f"taskflow:quota:{user.id}"))
+
     used = (
         await db.execute(
             select(func.coalesce(func.sum(Attachment.file_size), 0)).where(
@@ -175,12 +182,6 @@ async def upload_attachment(
             )
         )
     ).scalar_one()
-    # Serialize the quota check+insert per user (audit M4): two concurrent
-    # uploads from the same account could otherwise both pass the sum and
-    # collectively exceed MAX_USER_UPLOAD_BYTES. Same advisory-lock pattern
-    # as the board position locks; a no-op on SQLite.
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        await db.execute(task_repo.column_lock_statement(f"taskflow:quota:{user.id}"))
 
     if int(used) + size > settings.MAX_USER_UPLOAD_BYTES:
         raise HTTPException(

@@ -81,6 +81,15 @@ async def update_project(
     db: AsyncSession, project: Project, user: User, data: dict[str, Any], changed_fields: set[str]
 ) -> dict[str, Any]:
     await require_project_role(db, project, user.id, "admin")
+    if "status" in changed_fields and data.get("status") == "archived":
+        # Archiving is a bookkeeping action, not a plain field edit (audit-3
+        # F4): it records previous_status and logs project.archived so a
+        # later restore recovers the real pre-archive status. The /archive
+        # endpoint is the only path to it.
+        raise HTTPException(
+            status_code=422,
+            detail="Use the archive endpoint to archive a project",
+        )
     for field in ("name", "description", "priority", "start_date", "deadline", "status"):
         if field in changed_fields:
             setattr(project, field, data.get(field))

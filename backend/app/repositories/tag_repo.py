@@ -43,19 +43,23 @@ async def get_or_create_tags(db: AsyncSession, names: list[str]) -> list[Tag]:
 async def _insert_tag_ignore_conflict(db: AsyncSession, name: str) -> Tag:
     """Insert a tag, tolerating a concurrent creator of the same name.
 
-    ``ON CONFLICT DO NOTHING`` on the unique ``tags.name`` constraint
-    suppresses the losing side of the race; the row is then re-selected so
-    both callers converge on the same Tag. A plain insert remains the fallback
-    for dialects without ON CONFLICT support (and for the unlikely case where
-    the re-select finds nothing).
+    ``ON CONFLICT DO NOTHING`` without a conflict target suppresses the
+    losing side of the race on ANY unique constraint of ``tags`` — including
+    the case-insensitive expression index ``ix_tags_name_lower`` (audit-3
+    F3: a targeted ``index_elements=["name"]`` only arbitrates the plain
+    ``name`` constraint, so a concurrent "Bug"/"bug" pair escalated to an
+    IntegrityError → generic 409). The row is then re-selected (case
+    insensitively) so both callers converge on the same Tag. A plain insert
+    remains the fallback for dialects without ON CONFLICT support (and for
+    the unlikely case where the re-select finds nothing).
     """
     dialect = db.bind.dialect.name if db.bind is not None else ""
     values = {"name": name, "created_at": utcnow()}
     stmt: Insert
     if dialect == "postgresql":
-        stmt = pg_insert(Tag).values(**values).on_conflict_do_nothing(index_elements=["name"])
+        stmt = pg_insert(Tag).values(**values).on_conflict_do_nothing()
     elif dialect == "sqlite":
-        stmt = sqlite_insert(Tag).values(**values).on_conflict_do_nothing(index_elements=["name"])
+        stmt = sqlite_insert(Tag).values(**values).on_conflict_do_nothing()
     else:  # pragma: no cover - production is postgres, tests are sqlite
         stmt = insert(Tag).values(**values)
     await db.execute(stmt)

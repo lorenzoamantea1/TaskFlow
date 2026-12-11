@@ -6,8 +6,9 @@ Security model:
   *before* accept surfaces as an HTTP 403 handshake failure, which browsers
   report as code 1006 and clients can never key on.
 - A live socket re-resolves its accessible project set and re-checks token
-  expiry at least every ``SCOPE_REFRESH_SECONDS``, so membership changes and
-  credential expiry cannot leave a stale, over-broad socket behind.
+  expiry AND the session epoch at least every ``SCOPE_REFRESH_SECONDS``, so
+  membership changes, credential expiry, logout/password-reset revocation
+  and user deletion cannot leave a stale socket behind (audit-3 F2).
 - The token itself is never logged (it rides in the query string).
 """
 from __future__ import annotations
@@ -42,11 +43,18 @@ async def websocket_endpoint(
 ):
     user: User | None = None
     expires_at = 0.0
+    token_epoch = 0
     if token:
         try:
             claims = decode_token(token, ACCESS)
             expires_at = float(claims.get("exp", 0))
+            token_epoch = int(claims.get("epoch", 0))
             user = await db.get(User, int(claims["sub"]))
+            if user is not None and token_epoch < int(user.token_epoch or 0):
+                # Logout or password reset bumped the epoch after this token
+                # was issued — same revocation rule as the HTTP dependency
+                # (app/core/deps.py, audit-3 F2).
+                user = None
         except (TokenError, ValueError, TypeError):
             # TokenError: bad/expired/wrong-type JWT. ValueError/TypeError:
             # a well-signed token whose "sub"/"exp" claims are not usable
@@ -90,6 +98,16 @@ async def websocket_endpoint(
             now = time.monotonic()
             if now - last_refresh >= SCOPE_REFRESH_SECONDS:
                 async with SessionLocal() as session:
+                    # Re-check revocation on every scope refresh (audit-3 F2):
+                    # a socket established before logout must not keep
+                    # receiving events until the token naturally expires.
+                    current = await session.get(User, user.id)
+                    if current is None or token_epoch < int(current.token_epoch or 0):
+                        logger.info(
+                            "ws closed user=%s reason=session_revoked", user.id
+                        )
+                        await ws.close(code=4401)
+                        return
                     project_ids = await project_repo.accessible_project_ids(session, user.id)
                 manager.update_projects(ws, project_ids)
                 last_refresh = now

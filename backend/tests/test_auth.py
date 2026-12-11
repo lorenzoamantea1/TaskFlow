@@ -87,3 +87,36 @@ async def test_me_requires_authentication(client):
     assert resp.status_code == 401
     resp = await client.get("/api/auth/me", headers={"Authorization": "Bearer garbage"})
     assert resp.status_code == 401
+
+
+async def test_resend_verification_issues_fresh_usable_token(client):
+    data = await register_user(client, "grace@example.test")
+    resp = await client.post("/api/auth/resend-verification", headers=data["headers"])
+    assert resp.status_code == 200
+    body = resp.json()
+    # Enumeration-safe shape: always ok, no account state leaked.
+    assert body["ok"] is True
+    assert set(body) == {"ok", "debug_verification_token"}
+    # The fresh token actually completes verification (DEBUG exposes it).
+    token = body["debug_verification_token"]
+    verified = await client.get("/api/auth/verify-email", params={"token": token})
+    assert verified.status_code == 200
+    assert verified.json()["email"] == "grace@example.test"
+
+
+async def test_resend_verification_is_noop_for_verified_user(client):
+    data = await register_user(client, "heidi@example.test")
+    first = data.get("debug_verification_token")
+    assert first
+    await client.get("/api/auth/verify-email", params={"token": first})
+
+    resp = await client.post("/api/auth/resend-verification", headers=data["headers"])
+    assert resp.status_code == 200
+    body = resp.json()
+    # Same ok-only shape as the unverified path — verified state is invisible.
+    assert body == {"ok": True}
+
+
+async def test_resend_verification_requires_authentication(client):
+    resp = await client.post("/api/auth/resend-verification")
+    assert resp.status_code == 401

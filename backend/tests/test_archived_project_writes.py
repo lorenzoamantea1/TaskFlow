@@ -128,3 +128,23 @@ async def test_rbac_wins_over_archived_409(client):
         await client.delete(f"/api/tasks/{task['id']}", headers=outsider["headers"]),
     ):
         assert resp.status_code == 403
+
+async def test_put_cannot_archive_directly(client):
+    """status="archived" via PUT is rejected (audit-3 F4): archiving records
+    previous_status and logs project.archived, so the /archive endpoint is the
+    only path. A bypass would later restore the wrong status."""
+    owner = await register_user(client, "arch-put@example.test")
+    project = await make_project(client, owner["headers"], name="No bypass")
+
+    resp = await client.put(f"/api/projects/{project['id']}",
+                            json={"status": "archived"}, headers=owner["headers"])
+    assert resp.status_code == 422, resp.text
+
+    # The project is untouched and the proper endpoint still works.
+    check = await client.get(f"/api/projects/{project['id']}", headers=owner["headers"])
+    assert check.json()["status"] == "active"
+
+    arch = await client.post(f"/api/projects/{project['id']}/archive",
+                             json={"archived": True}, headers=owner["headers"])
+    assert arch.status_code == 200
+    assert arch.json()["status"] == "archived"

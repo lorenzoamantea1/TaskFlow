@@ -34,6 +34,28 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   (1.7): a session-epoch guard in `tryRefresh` drops rotated tokens when the
   session was cleared/changed mid-flight; `clear()` resets the single-flight
   slot.
+- **Attachment quota check runs inside the advisory lock** (audit-3 F1): the
+  per-user usage sum was read *before* the `taskflow:quota:{user}` lock was
+  taken, so two concurrent uploads could both pass the check on the same stale
+  total and collectively exceed `MAX_USER_UPLOAD_BYTES`. Lock → read → check
+  → insert now serialises correctly (the lock is held to commit).
+- **WebSocket sockets die with the session** (audit-3 F2): the WS endpoint
+  only checked token expiry, so a socket established before a logout /
+  password-reset kept receiving events until the 30-minute access token
+  expired. The connect path now rejects tokens whose `epoch` claim trails
+  `user.token_epoch` (4401, mirroring `app/core/deps.py`), and the 30 s scope
+  refresh re-reads the user — a revoked or deleted user closes with 4401.
+- **Tag conflict arbitration covers the case-insensitive index** (audit-3
+  F3): `INSERT … ON CONFLICT DO NOTHING` was targeted at the plain `name`
+  constraint only, so a concurrent "Bug"/"bug" pair violated
+  `ix_tags_name_lower` and escalated to a generic 409. A bare conflict target
+  lets Postgres arbitrate any unique constraint; the re-select converges both
+  callers on the winner's tag.
+- **PUT /projects/{id} can no longer archive directly** (audit-3 F4):
+  `status: "archived"` via update is rejected with 422 — archiving records
+  `previous_status` and logs `project.archived`, which a plain field write
+  bypassed (a later restore would lose the real pre-archive status). The
+  `/archive` endpoint remains the only path.
 
 ### Added
 
@@ -55,6 +77,9 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   quota (413), and chunked streaming writes instead of whole-file buffering.
 - **+45 backend tests** (session lifecycle, notification scan, mentions,
   attachment hardening, proxy headers).
+- **resend-verification coverage** (audit-3 F5): fresh single-use token is
+  actually usable, verified users get an ok-only no-op (state never leaks),
+  and the endpoint requires authentication.
 
 ### Changed
 
