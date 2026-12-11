@@ -9,24 +9,49 @@ format is pinned in [`API_CONTRACT.md`](API_CONTRACT.md).
 
 ## Screenshots
 
-![Landing page](docs/screenshots/01-landing.png)
-*Landing page — the public face of the app.*
+Every screen below is a live capture of the running stack (1440×900, light
+theme, sample data).
 
-![Dashboard](docs/screenshots/02-dashboard.png)
-*Dashboard — workload stats, weekly completion trend, upcoming deadlines and
-the recent-activity feed.*
+### Landing page
 
-![Kanban board](docs/screenshots/03-board.png)
-*Kanban board — drag-and-drop columns with tags, priorities, assignees and
-overdue badges.*
+![Landing page with hero pitch, mini kanban preview and feature grid](docs/screenshots/01-landing.png)
 
-![Task detail](docs/screenshots/04-task.png)
-*Task detail — properties sidebar, subtasks, @mention comments and
-attachments.*
+- Hero pitch with a mini-board preview and the *Create free account* / *Sign in* CTAs
+- Feature grid summarising the core surfaces: kanban, teams & roles, live notifications
+- Public marketing surface — signing in jumps straight into the app
 
-![Analytics](docs/screenshots/05-analytics.png)
-*Analytics — completion trend, priority mix, pipeline by status and 30-day
-throughput.*
+### Dashboard
+
+![Dashboard with stat cards, weekly completion chart, deadline list and activity feed](docs/screenshots/02-dashboard.png)
+
+- Stat cards for projects, active tasks, completed-in-the-last-7-days and overdue
+- *Completed per week* trend with 30-day completion rate and average cycle time
+- *Upcoming deadlines* (next 7 days) plus the global recent-activity feed
+
+### Kanban board
+
+![Kanban board with status columns, filter bar and task cards carrying tags, priorities and due dates](docs/screenshots/03-board.png)
+
+- One column per status, each with a live count and an *Add task* shortcut
+- Cards carry tags, priority, assignee and due-date chips — overdue ones in red
+- Filter bar (search, priority, assignee, tags, overdue-only) persisted in the URL
+- Mouse drag *or* keyboard: focus a card, press Space, then the arrow keys
+
+### Task detail
+
+![Task detail page with description, subtasks, comments, attachments and a properties sidebar](docs/screenshots/04-task.png)
+
+- Editable properties sidebar: status, priority, due date, assignee
+- Subtask checklist, @mention comments and attachment upload on one page
+- Timeline panel with created / updated / status history
+
+### Analytics
+
+![Analytics page with stat cards, completion trend, priority donut, status bars and throughput panel](docs/screenshots/05-analytics.png)
+
+- Rolling 12-week completion trend plus created-vs-completed throughput
+- *Tasks by priority* donut and *Tasks by status* pipeline bars
+- Scope is role-aware: every chart reflects the projects you can see
 
 | Layer     | Stack                                                        |
 |-----------|--------------------------------------------------------------|
