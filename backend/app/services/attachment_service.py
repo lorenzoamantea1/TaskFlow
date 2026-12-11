@@ -16,9 +16,8 @@ from app.core.database import after_commit, on_rollback
 from app.models import Attachment, User
 from app.repositories import activity_repo, task_repo
 from app.schemas.builders import attachment_out
-from app.services.guards import require_project_active
+from app.services.guards import require_task_write, task_access
 from app.services.permissions import get_project_role, has_role
-from app.services.task_service import task_access
 
 logger = logging.getLogger("taskflow.attachments")
 
@@ -135,10 +134,9 @@ async def upload_attachment(
     task = await task_repo.get_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
-    project = await task_access(db, task, user, "member")
     # Read-only check BEFORE any file I/O: an archived project accepts no
     # uploads at all, so no temp file is streamed or cleaned up.
-    require_project_active(project)
+    await require_task_write(db, task, user, "member")
 
     ext = _safe_ext(file.filename or "")
     mime = (file.content_type or "").split(";")[0].strip().lower()
@@ -240,8 +238,7 @@ async def delete_attachment(db: AsyncSession, attachment_id: int, user: User) ->
     task = await task_repo.get_task(db, attachment.task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Attachment not found")
-    project = await task_access(db, task, user, "viewer")
-    require_project_active(project)
+    project = await require_task_write(db, task, user, "viewer")
     if attachment.uploaded_by != user.id and not has_role(
         await get_project_role(db, project, user.id), "admin"
     ):

@@ -14,10 +14,9 @@ from app.models import Comment, ProjectMember, User
 from app.repositories import activity_repo, task_repo
 from app.schemas.builders import comment_out
 from app.services import notification_service
-from app.services.guards import require_project_active
+from app.services.guards import require_task_write, task_access
 from app.services.outbox import enqueue
 from app.services.permissions import get_project_role, has_role
-from app.services.task_service import task_access
 
 # `@username` tokens. Usernames are `^[a-zA-Z0-9_.-]+$` (register schema),
 # so the token charset matches that; trailing sentence punctuation is
@@ -88,8 +87,7 @@ async def create_comment(db: AsyncSession, task_id: int, user: User, content: st
     task = await task_repo.get_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
-    project = await task_access(db, task, user, "member")
-    require_project_active(project)
+    project = await require_task_write(db, task, user, "member")
 
     comment = Comment(task_id=task.id, user_id=user.id, content=content)
     db.add(comment)
@@ -156,8 +154,7 @@ async def edit_comment(db: AsyncSession, comment_id: int, user: User, content: s
     task = await task_repo.get_task(db, comment.task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Comment not found")
-    project = await task_access(db, task, user, "viewer")
-    require_project_active(project)
+    project = await require_task_write(db, task, user, "viewer")
     if comment.user_id != user.id and not has_role(
         await get_project_role(db, project, user.id), "admin"
     ):
@@ -207,8 +204,7 @@ async def delete_comment(db: AsyncSession, comment_id: int, user: User) -> None:
     task = await task_repo.get_task(db, comment.task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Comment not found")
-    project = await task_access(db, task, user, "viewer")
-    require_project_active(project)
+    project = await require_task_write(db, task, user, "viewer")
     if comment.user_id != user.id and not has_role(
         await get_project_role(db, project, user.id), "admin"
     ):
