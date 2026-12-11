@@ -240,7 +240,7 @@ drill fails, the backup strategy is not done.
   fine at team scale (hundreds of projects); add SQL roll-ups first if that
   ever heats up.
 - Deadline/overdue notifications are materialized by an in-process
-  APScheduler sweep (hourly) plus an idempotent lazy scan on list (see
+  APScheduler sweep (hourly); the list endpoint is read-only (see
   DEVIATIONS.md item 1); no external cron is needed or useful.
 
 ## Roll-back

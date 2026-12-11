@@ -273,10 +273,13 @@ describe("TaskDetailView comment editing (Batch 6 §3)", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
-      const cached = client.getQueryData<Comment[]>(queryKeys.comments(3));
+      const cached = client.getQueryData<{ items: Comment[]; total: number }>(
+        queryKeys.comments(3),
+      );
       // The PATCHed comment replaced the cached row (the trailing invalidation
       // refetch may reconcile afterwards; the id set stays the same).
-      expect(cached?.map((comment) => comment.id)).toEqual([55]);
+      expect(cached?.items.map((comment) => comment.id)).toEqual([55]);
+      expect(cached?.total).toBe(1);
     });
   });
 });

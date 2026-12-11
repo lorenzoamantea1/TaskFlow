@@ -46,7 +46,7 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
     const client = createTestQueryClient();
     const result = await loadComments(client);
 
-    expect(result.current.data).toEqual([]);
+    expect(result.current.data).toEqual({ items: [], total: 0 });
     expect(commentCalls()).toHaveLength(1);
   });
 
@@ -56,9 +56,10 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
     const client = createTestQueryClient();
     const result = await loadComments(client);
 
-    expect(result.current.data?.map((comment) => comment.id)).toEqual(
+    expect(result.current.data?.items.map((comment) => comment.id)).toEqual(
       items.map((comment) => comment.id),
     );
+    expect(result.current.data?.total).toBe(87);
     expect(commentCalls()).toHaveLength(1);
   });
 
@@ -70,7 +71,8 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
     const client = createTestQueryClient();
     const result = await loadComments(client);
 
-    expect(result.current.data).toHaveLength(COMMENT_PAGE_SIZE);
+    expect(result.current.data?.items).toHaveLength(COMMENT_PAGE_SIZE);
+    expect(result.current.data?.total).toBe(100);
     expect(commentCalls()).toHaveLength(1);
   });
 
@@ -96,7 +98,10 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
     // ceil(250 / 100) = 3 — the NEWEST page, not the oldest one.
     expect(calls[1].url).toMatch(/page=3&page_size=100/);
     // Oldest→newest within the last page: the composer stays at the bottom.
-    expect(result.current.data?.map((comment) => comment.id)).toEqual([201, 202, 203, 250]);
+    expect(result.current.data?.items.map((comment) => comment.id)).toEqual([201, 202, 203, 250]);
+    // audit-6 F3: the header count shows the SERVER total (250), not the page
+    // length (4) — the section header must agree with the board chip.
+    expect(result.current.data?.total).toBe(250);
   });
 
   it("computes page 2 for a just-over-cap total (101 comments)", async () => {
@@ -113,7 +118,8 @@ describe("useComments last-page pagination (IMPROVEMENT_PLAN 4.8)", () => {
     const calls = commentCalls();
     expect(calls).toHaveLength(2);
     expect(calls[1].url).toMatch(/page=2&page_size=100/);
-    expect(result.current.data?.map((comment) => comment.id)).toEqual([101]);
+    expect(result.current.data?.items.map((comment) => comment.id)).toEqual([101]);
+    expect(result.current.data?.total).toBe(101);
   });
 
   it("stays disabled without a task id (no fetch at all)", () => {

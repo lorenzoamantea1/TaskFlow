@@ -8,8 +8,13 @@ import type { Attachment, Comment, Task } from "@/types/api";
 /** Contract maximum for the comments endpoint (API_CONTRACT.md §comments). */
 const COMMENT_PAGE_SIZE = 100;
 
+/** Comments cache shape: the rendered (last) page + the server's authoritative
+ *  total, so the section header count never disagrees with the board chip
+ *  (audit-6 F3: a >100-comment task used to show "100 comment(s)"). */
+export type CommentsPage = { items: Comment[]; total: number };
+
 export function useComments(taskId: number | null) {
-  return useQuery<Comment[]>({
+  return useQuery<CommentsPage>({
     queryKey: queryKeys.comments(taskId ?? 0),
     queryFn: async () => {
       // Comments are ordered oldest→newest and paginated, so page 1 holds the
@@ -24,12 +29,14 @@ export function useComments(taskId: number | null) {
         page_size: COMMENT_PAGE_SIZE,
       });
       const pageSize = first.page_size > 0 ? first.page_size : COMMENT_PAGE_SIZE;
-      if (first.total <= pageSize) return first.items;
+      if (first.total <= pageSize) {
+        return { items: first.items, total: first.total };
+      }
       const last = await api.comments.list(taskId as number, {
         page: Math.ceil(first.total / pageSize),
         page_size: pageSize,
       });
-      return last.items;
+      return { items: last.items, total: first.total };
     },
     enabled: taskId !== null,
   });
@@ -40,11 +47,11 @@ export function useAddComment(taskId: number) {
   return useMutation({
     mutationFn: (content: string) => api.comments.create(taskId, content),
     onSuccess: (comment) => {
-      queryClient.setQueryData<Comment[]>(queryKeys.comments(taskId), (current) => {
-        if (!current) return [comment];
-        return current.some((item) => item.id === comment.id)
+      queryClient.setQueryData<CommentsPage>(queryKeys.comments(taskId), (current) => {
+        if (!current) return { items: [comment], total: 1 };
+        return current.items.some((item) => item.id === comment.id)
           ? current
-          : [...current, comment];
+          : { items: [...current.items, comment], total: current.total + 1 };
       });
       // Only invalidate what a new comment actually affects (audit-3 F11):
       // the board of THIS project (comment_count chips) and the global list
@@ -71,9 +78,14 @@ export function useUpdateComment(taskId: number) {
       // The server response IS the new state — patching it in place is
       // authoritative; an immediate exact invalidation would be a guaranteed
       // double-fetch (audit-4 F-P3-9).
-      queryClient.setQueryData<Comment[]>(queryKeys.comments(taskId), (current) =>
+      queryClient.setQueryData<CommentsPage>(queryKeys.comments(taskId), (current) =>
         current
-          ? current.map((item) => (item.id === comment.id ? comment : item))
+          ? {
+              ...current,
+              items: current.items.map((item) =>
+                item.id === comment.id ? comment : item,
+              ),
+            }
           : current,
       );
     },
@@ -87,8 +99,13 @@ export function useDeleteComment(taskId: number) {
   return useMutation({
     mutationFn: (commentId: number) => api.comments.remove(commentId),
     onSuccess: (_data, commentId) => {
-      queryClient.setQueryData<Comment[]>(queryKeys.comments(taskId), (current) =>
-        current ? current.filter((comment) => comment.id !== commentId) : current,
+      queryClient.setQueryData<CommentsPage>(queryKeys.comments(taskId), (current) =>
+        current
+          ? {
+              items: current.items.filter((comment) => comment.id !== commentId),
+              total: Math.max(0, current.total - 1),
+            }
+          : current,
       );
       // The board chip reads comment_count from the project task list (and
       // WS covers comment.new only) — invalidate it from the cached task's

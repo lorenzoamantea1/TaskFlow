@@ -256,6 +256,11 @@ def main() -> int:
     # overview's overdue count must equal the overdue, non-completed tasks
     # the project data actually contains — completed tasks (both due-past
     # ones were completed by now) must NOT be counted.
+    # Scoping note (audit-6): the overview is user-scoped across ALL
+    # accessible non-archived projects while proj_tasks is this one project;
+    # the equality holds on the dedicated scenario stack (one project, all
+    # tasks alice can see). A shared stack with other projects would need a
+    # per-project overview filter instead.
     today_str = today().isoformat()
     expected_overdue = sum(
         1 for t in proj_tasks["items"]

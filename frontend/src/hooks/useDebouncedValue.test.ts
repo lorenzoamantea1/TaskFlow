@@ -4,8 +4,8 @@ import { useDebouncedValue } from "./useDebouncedValue";
 
 /**
  * The debounce hook replaced three hand-rolled ref+setTimeout blocks; these
- * pin the two behaviours the call sites rely on: trailing settle and the
- * imperative flush used by the "Clear filters" buttons.
+ * pin the behaviours the call sites rely on: trailing settle, the imperative
+ * flush, and the immediate reset used by the search page's "Clear filters".
  */
 describe("useDebouncedValue", () => {
   beforeEach(() => {
@@ -72,5 +72,26 @@ describe("useDebouncedValue", () => {
       vi.advanceTimersByTime(150);
     });
     expect(result.current[0]).toBe("typed");
+  });
+
+  it("reset commits the given value immediately", () => {
+    // audit-6 F1: SearchView's clearFilters sets the raw draft and resets the
+    // debounced value in the same batch — without reset, the pending debounce
+    // would resurrect the cleared query into the URL.
+    const { result, rerender } = setup();
+
+    rerender({ value: "typed" });  // user types; debounce pending
+    act(() => {
+      result.current[2](" ");      // reset commits " " right now
+    });
+    expect(result.current[0]).toBe(" ");
+
+    act(() => {
+      rerender({ value: " " });    // caller clears the raw input too
+    });
+    act(() => {
+      vi.advanceTimersByTime(350); // the stale pending timer must be a no-op
+    });
+    expect(result.current[0]).toBe(" ");
   });
 });

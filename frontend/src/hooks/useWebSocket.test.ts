@@ -8,6 +8,7 @@ import {
   useWebSocket,
 } from "@/hooks/useWebSocket";
 import { queryKeys } from "@/services/queryKeys";
+import type { CommentsPage } from "@/hooks/useTaskDetail";
 import { useAuthStore } from "@/stores/auth";
 import type {
   AppNotification,
@@ -162,7 +163,10 @@ describe("applyWsEvent", () => {
     const queryClient = new QueryClient();
     const commentsKey = queryKeys.comments(42);
     const boardKey = queryKeys.projectTasks(3);
-    queryClient.setQueryData(commentsKey, [commentFixture({ id: 1 })]);
+    queryClient.setQueryData<CommentsPage>(commentsKey, {
+      items: [commentFixture({ id: 1 })],
+      total: 1,
+    });
     queryClient.setQueryData(boardKey, [taskFixture()]);
 
     // First delivery: the payload carries the project scope, the envelope does not.
@@ -171,7 +175,10 @@ describe("applyWsEvent", () => {
       payload: commentFixture({ id: 2, task_id: 42, project_id: 3 }),
     } as WsEvent);
 
-    expect(queryClient.getQueryData<Comment[]>(commentsKey)?.map((c) => c.id)).toEqual([1, 2]);
+    expect(
+      queryClient.getQueryData<CommentsPage>(commentsKey)?.items.map((c) => c.id),
+    ).toEqual([1, 2]);
+    expect(queryClient.getQueryData<CommentsPage>(commentsKey)?.total).toBe(2);
     expect(queryClient.getQueryState(commentsKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(boardKey)?.isInvalidated).toBe(true);
 
@@ -181,7 +188,11 @@ describe("applyWsEvent", () => {
       payload: commentFixture({ id: 2, task_id: 42 }),
       project_id: 3,
     } as WsEvent);
-    expect(queryClient.getQueryData<Comment[]>(commentsKey)?.map((c) => c.id)).toEqual([1, 2]);
+    expect(
+      queryClient.getQueryData<CommentsPage>(commentsKey)?.items.map((c) => c.id),
+    ).toEqual([1, 2]);
+    // The deduped delivery must not double-count.
+    expect(queryClient.getQueryData<CommentsPage>(commentsKey)?.total).toBe(2);
   });
 
   it("leaves the comments cache empty when no list is cached yet", () => {
@@ -202,10 +213,10 @@ describe("applyWsEvent", () => {
   it("replaces a cached comment in place on comment.updated (Batch 6 §3)", () => {
     const queryClient = new QueryClient();
     const commentsKey = queryKeys.comments(42);
-    queryClient.setQueryData(commentsKey, [
-      commentFixture({ id: 1 }),
-      commentFixture({ id: 2 }),
-    ]);
+    queryClient.setQueryData<CommentsPage>(commentsKey, {
+      items: [commentFixture({ id: 1 }), commentFixture({ id: 2 })],
+      total: 2,
+    });
 
     applyWsEvent(queryClient, {
       type: "comment.updated",
@@ -219,11 +230,12 @@ describe("applyWsEvent", () => {
       project_id: 3,
     } as WsEvent);
 
-    const data = queryClient.getQueryData<Comment[]>(commentsKey);
+    const data = queryClient.getQueryData<CommentsPage>(commentsKey);
     // Same ids, same order — the row itself is replaced, not appended.
-    expect(data?.map((comment) => comment.id)).toEqual([1, 2]);
-    expect(data?.find((comment) => comment.id === 1)?.content).toBe("edited content");
-    expect(data?.find((comment) => comment.id === 1)?.edited_at).toBe(
+    expect(data?.items.map((comment) => comment.id)).toEqual([1, 2]);
+    expect(data?.total).toBe(2);
+    expect(data?.items.find((comment) => comment.id === 1)?.content).toBe("edited content");
+    expect(data?.items.find((comment) => comment.id === 1)?.edited_at).toBe(
       "2026-01-02T00:00:00Z",
     );
     // …and the list is marked stale for reconciliation.
@@ -233,7 +245,10 @@ describe("applyWsEvent", () => {
   it("appends an unknown comment on comment.updated", () => {
     const queryClient = new QueryClient();
     const commentsKey = queryKeys.comments(42);
-    queryClient.setQueryData(commentsKey, [commentFixture({ id: 1 })]);
+    queryClient.setQueryData<CommentsPage>(commentsKey, {
+      items: [commentFixture({ id: 1 })],
+      total: 1,
+    });
 
     applyWsEvent(queryClient, {
       type: "comment.updated",
@@ -241,7 +256,10 @@ describe("applyWsEvent", () => {
       project_id: 3,
     } as WsEvent);
 
-    expect(queryClient.getQueryData<Comment[]>(commentsKey)?.map((c) => c.id)).toEqual([1, 2]);
+    expect(
+      queryClient.getQueryData<CommentsPage>(commentsKey)?.items.map((c) => c.id),
+    ).toEqual([1, 2]);
+    expect(queryClient.getQueryData<CommentsPage>(commentsKey)?.total).toBe(2);
   });
 
   it("prepends notification.new into cached envelopes and bumps the unread count", () => {
@@ -375,14 +393,17 @@ describe("applyWsEvent", () => {
 
   it("ignores non-object payloads on the comment/notification/project branches", () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(queryKeys.comments(42), [commentFixture()]);
+    queryClient.setQueryData<CommentsPage>(queryKeys.comments(42), {
+      items: [commentFixture()],
+      total: 1,
+    });
     queryClient.setQueryData(queryKeys.project(1), projectFixture());
 
     applyWsEvent(queryClient, { type: "comment.new", payload: null } as WsEvent);
     applyWsEvent(queryClient, { type: "notification.new", payload: "nope" } as WsEvent);
     applyWsEvent(queryClient, { type: "project.updated", payload: 42 } as WsEvent);
 
-    expect(queryClient.getQueryData<Comment[]>(queryKeys.comments(42))).toHaveLength(1);
+    expect(queryClient.getQueryData<CommentsPage>(queryKeys.comments(42))?.items).toHaveLength(1);
     expect(queryClient.getQueryData<Project>(queryKeys.project(1))?.name).toBe("Atlas");
   });
 });

@@ -8,16 +8,19 @@ import { useCallback, useEffect, useState } from "react";
  * `delayMs` after the last change. Replaces the hand-rolled ref+setTimeout
  * trio that ProjectsView / BoardView / SearchView each carried.
  *
- * Returns `[debounced, flush]`: `flush()` commits the CURRENT raw value
- * immediately instead of waiting out the delay — for controls that clear the
- * input and expect the filtered result to follow in the same tick (the
- * "Clear filters" buttons). The effect closure re-captures `value` on every
- * change, so both the timer and a flush always read the latest keystroke.
+ * Returns `[debounced, flush, reset]`: `flush()` commits the CURRENT raw
+ * value immediately instead of waiting out the delay; `reset(next)` commits
+ * `next` immediately and is the pair for controls that clear BOTH the input
+ * and the derived state (search "Clear filters": without it the pending
+ * debounce resurrects the cleared query — audit-6 F1; call it alongside
+ * setting the raw value to `next`). The effect closure re-captures `value`
+ * on every change, so the timer, a flush and a reset always read the latest
+ * keystroke.
  */
 export function useDebouncedValue<T>(
   value: T,
   delayMs = 300,
-): [debounced: T, flush: () => void] {
+): [debounced: T, flush: () => void, reset: (next: T) => void] {
   const [debounced, setDebounced] = useState(value);
   const [flushToken, setFlushToken] = useState(0);
 
@@ -40,5 +43,12 @@ export function useDebouncedValue<T>(
   }, [value, delayMs, flushToken]);
 
   const flush = useCallback(() => setFlushToken((token) => token + 1), []);
-  return [debounced, flush];
+  const reset = useCallback((next: T) => {
+    // Consume any pending flush and commit `next` right now. Pair with
+    // setting the raw value to `next` so the effect's next timer is a
+    // no-op commit of the same value (audit-6 F1).
+    setFlushToken(0);
+    setDebounced(next);
+  }, []);
+  return [debounced, flush, reset];
 }

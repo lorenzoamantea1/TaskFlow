@@ -127,12 +127,17 @@ async def run_cleanup_job(session_factory=None) -> None:
                 if task_id is None:
                     continue  # unparseable/legacy row: safe to purge
                 ids_by_task.setdefault(task_id, []).append(n_id)
-            if ids_by_task:
+            # Chunked: an unbounded IN-list would hit Postgres' parameter
+            # limit past ~65k ids and the catch-all below would then skip
+            # the ENTIRE cleanup that night (audit-6).
+            all_ids = list(ids_by_task.keys())
+            for i in range(0, len(all_ids), 1000):
+                chunk = all_ids[i:i + 1000]
                 rows = (
                     await session.execute(
                         select(Task.id, Task.status, Project.status)
                         .join(Project, Project.id == Task.project_id)
-                        .where(Task.id.in_(ids_by_task.keys()))
+                        .where(Task.id.in_(chunk))
                     )
                 ).all()
                 for task_id, task_status, project_status in rows:
@@ -193,9 +198,9 @@ def stop_scheduler() -> None:
     cancels any in-flight scan job instead (and the shutdown itself runs as
     a loop callback at the next await point). That is safe here: the scan is
     idempotent, its session rolls back with the cancellation, and anything
-    missed is re-materialized by the next sweep or by the lazy endpoint
-    scan. Callers should await something afterwards (the lifespan does) so
-    the shutdown callback actually executes before the engine is disposed.
+    missed is re-materialized by the next sweep. Callers should await
+    something afterwards (the lifespan does) so the shutdown callback
+    actually executes before the engine is disposed.
     """
     if _scheduler.running:
         _scheduler.shutdown(wait=True)

@@ -166,7 +166,7 @@ export function CommentsSection({
       // (and the error branch must not sit behind a zero count) — audit-4 F-P3-9.
       description={
         commentsQuery.data !== undefined
-          ? `${commentsQuery.data.length} comment(s)`
+          ? `${commentsQuery.data.total} comment(s)`
           : undefined
       }
     >
@@ -183,11 +183,11 @@ export function CommentsSection({
           onRetry={() => void commentsQuery.refetch()}
           retrying={commentsQuery.isFetching}
         />
-      ) : (commentsQuery.data ?? []).length === 0 ? (
+      ) : (commentsQuery.data?.items ?? []).length === 0 ? (
         <p className="py-2 text-ui text-ink-3">No comments yet.</p>
       ) : (
         <ul>
-          {(commentsQuery.data ?? []).map((comment) => (
+          {(commentsQuery.data?.items ?? []).map((comment) => (
             <li
               key={comment.id}
               className="group/comment flex min-h-10 items-start gap-3 border-b border-line py-2.5 last:border-b-0"

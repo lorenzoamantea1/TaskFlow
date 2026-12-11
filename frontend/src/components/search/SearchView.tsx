@@ -177,7 +177,7 @@ export function SearchView() {
   // Instant search (plan §4.13): the URL is the query state, so typing pushes
   // a debounced replace — Enter still submits immediately. Other filters are
   // preserved because updateParams merges into the live query string.
-  const [debouncedDraft] = useDebouncedValue(draft);
+  const [debouncedDraft, , resetDraft] = useDebouncedValue(draft);
   useEffect(() => {
     if (debouncedDraft === q) return;
     updateParams({ q: debouncedDraft.trim() || null });
@@ -201,6 +201,12 @@ export function SearchView() {
   };
 
   const clearFilters = () => {
+    // Cancel the pending debounce and commit "" immediately (audit-6 F1):
+    // otherwise the instant-search effect below sees debouncedDraft !== q
+    // and re-adds the cleared query to the URL — Clear would silently fail
+    // to clear the text search.
+    setDraft("");
+    resetDraft("");
     updateParams({
       q: null,
       status: null,

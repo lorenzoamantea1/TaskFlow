@@ -199,6 +199,10 @@ export function ProfileView() {
                     onChange={(event) => setAvatarDraft(event.target.value)}
                     placeholder="https://example.com/me.png"
                     className="min-w-48 flex-1"
+                    // Server cap: avatar_url Field(max_length=500) — match it
+                    // so an over-long paste fails at input, not with a 422
+                    // (audit-6 F5, same family as the username/title caps).
+                    maxLength={500}
                   />
                   <button
                     type="button"

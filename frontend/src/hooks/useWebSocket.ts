@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, WS_URL } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
+import type { CommentsPage } from "@/hooks/useTaskDetail";
 import { useAuthStore } from "@/stores/auth";
 import type {
   AppNotification,
@@ -144,11 +145,11 @@ export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
     case "comment.new": {
       if (!isRecord(payload)) return;
       const comment = payload as unknown as Comment;
-      queryClient.setQueryData<Comment[]>(queryKeys.comments(comment.task_id), (current) => {
+      queryClient.setQueryData<CommentsPage>(queryKeys.comments(comment.task_id), (current) => {
         if (!current) return current;
-        return current.some((item) => item.id === comment.id)
+        return current.items.some((item) => item.id === comment.id)
           ? current
-          : [...current, comment];
+          : { items: [...current.items, comment], total: current.total + 1 };
       });
       queryClient.invalidateQueries({
         queryKey: queryKeys.comments(comment.task_id),
@@ -167,11 +168,16 @@ export function applyWsEvent(queryClient: QueryClient, event: WsEvent): void {
       // REPLACED in place when already cached (edited content/edited_at), and
       // appended only when the edit arrived for a comment this client never
       // saw. The invalidation still reconciles against the server.
-      queryClient.setQueryData<Comment[]>(queryKeys.comments(comment.task_id), (current) => {
+      queryClient.setQueryData<CommentsPage>(queryKeys.comments(comment.task_id), (current) => {
         if (!current) return current;
-        return current.some((item) => item.id === comment.id)
-          ? current.map((item) => (item.id === comment.id ? comment : item))
-          : [...current, comment];
+        return current.items.some((item) => item.id === comment.id)
+          ? {
+              ...current,
+              items: current.items.map((item) =>
+                item.id === comment.id ? comment : item,
+              ),
+            }
+          : { items: [...current.items, comment], total: current.total + 1 };
       });
       queryClient.invalidateQueries({
         queryKey: queryKeys.comments(comment.task_id),

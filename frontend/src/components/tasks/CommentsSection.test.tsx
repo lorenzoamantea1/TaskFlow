@@ -28,6 +28,7 @@ const MEMBERS: ProjectMember[] = [
 function renderSection(
   options: {
     comments?: Comment[];
+    total?: number;
     canComment?: boolean;
     isAdminOrAbove?: boolean;
     currentUserId?: number | null;
@@ -42,7 +43,10 @@ function renderSection(
     });
   } else {
     mockFetch("GET", /\/api\/tasks\/4\/comments/, {
-      json: { items: options.comments ?? [], total: (options.comments ?? []).length },
+      json: {
+        items: options.comments ?? [],
+        total: options.total ?? (options.comments ?? []).length,
+      },
     });
   }
   mockFetch("POST", /\/api\/tasks\/4\/comments$/, { json: commentFixture() });
@@ -86,6 +90,21 @@ describe("CommentsSection", () => {
     );
     expect(within(body).getByText("@alice")).toBeInTheDocument();
     expect(within(body).getByText("@bob")).toBeInTheDocument();
+  });
+
+  it("header count shows the server total, not the rendered page (audit-6 F3)", async () => {
+    // A >100-comment task renders only the last page; the header must still
+    // show the authoritative total so it agrees with the board chip.
+    const lastPage = [
+      commentFixture({ id: 201 }),
+      commentFixture({ id: 202 }),
+      commentFixture({ id: 203 }),
+      commentFixture({ id: 250 }),
+    ];
+    renderSection({ comments: lastPage, total: 250 });
+    expect(await screen.findByText("250 comment(s)")).toBeInTheDocument();
+    // Only the rendered page's rows show up (4 of 250).
+    expect(screen.queryByText("No comments yet.")).not.toBeInTheDocument();
   });
 
   it("shows the empty state when there are no comments", async () => {

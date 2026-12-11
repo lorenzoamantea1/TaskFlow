@@ -538,6 +538,11 @@ function SettingsTab({
               <Select
                 id="settings-status"
                 value={status}
+                // An archived project's status only changes through the
+                // danger-zone restore button; an editable select would let
+                // the user pick a status the save silently drops (payload
+                // omits status when archived — audit-6 F2).
+                disabled={project?.status === "archived"}
                 onChange={(event) => setStatus(event.target.value as ProjectStatus)}
               >
                 {/* "archived" is not selectable (audit-3 F4): archiving

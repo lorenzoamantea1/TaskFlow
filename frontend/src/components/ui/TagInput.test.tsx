@@ -104,4 +104,24 @@ describe("TagInput", () => {
     expect(screen.getByRole("button", { name: "#f" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "#g" })).not.toBeInTheDocument();
   });
+
+  it("refuses to go past 50 tags and explains why (audit-6 F4)", async () => {
+    // Backend cap: tags Field(max_length=50) — beyond it every save 422'd
+    // with an opaque error, so the input now refuses at the cap.
+    const fifty = Array.from({ length: 50 }, (_, index) => `tag${index}`);
+    render(
+      <Harness initial={fifty} suggestions={["fresh"]} />,
+    );
+    expect(screen.getByPlaceholderText(/Add a tag/)).toBeDisabled();
+    expect(screen.getByText(/Tag limit \(50\) reached/)).toBeInTheDocument();
+    // Suggestions are hidden at the cap — clicking one would be refused.
+    expect(screen.queryByRole("button", { name: "#fresh" })).not.toBeInTheDocument();
+    expect(currentTags()).toHaveLength(50);
+
+    // Removing a tag re-enables the input.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Remove tag tag0" }));
+    expect(screen.getByPlaceholderText(/Add a tag/)).toBeEnabled();
+    expect(currentTags()).toHaveLength(49);
+  });
 });

@@ -52,6 +52,9 @@ export function AttachmentsSection({
   // Batch 6 §9: while the upload mutation is in flight the label becomes a
   // disabled "Uploading…" indicator — a file picker mid-upload would queue a
   // second mutation on top of the first.
+  // The idle label carries a focus-within ring: the file input is sr-only but
+  // tabbable, and every other control in the app shows a focus ring
+  // (audit-6 F6).
   const uploadButton = allowed ? (
     upload.isPending ? (
       <span
@@ -62,7 +65,7 @@ export function AttachmentsSection({
         Uploading…
       </span>
     ) : (
-      <label className="btn btn-secondary cursor-pointer">
+      <label className="btn btn-secondary cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
         <Icon icon={Upload} className="h-4 w-4" />
         Upload
         <input

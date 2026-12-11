@@ -201,6 +201,9 @@ describe("ProjectDetailView", () => {
     const select = screen.getByLabelText("Status");
     expect(select).toHaveValue("archived");
     expect(screen.getByRole("option", { name: /archived/i })).toBeDisabled();
+    // audit-6 F2: the select itself is disabled on archived projects — an
+    // editable select would show a status the save silently drops.
+    expect(select).toBeDisabled();
 
     const description = screen.getByLabelText(/Description/i);
     await user.clear(description);

@@ -128,6 +128,29 @@ Correctness & safety quick wins — improvement-plan Batch 1 (historical).
   comment); the hourly deadline scan selects five columns instead of full
   Task entities; the dead lazy-scan fallback (no callers since the
   read-only-list refactor) was deleted along with its stale doc comment.
+- **"Clear filters" clears the text query** (audit-6 F1): on the search page
+  the pending debounce resurrected the cleared query into the URL (and the
+  input) — `useDebouncedValue` gained a `reset(next)` that commits
+  immediately, called by Clear alongside the URL update.
+- **Archived project status select is disabled** (audit-6 F2): it stayed
+  editable, so picking a status produced a permanently divergent,
+  unsavable form (the save omits `status` when archived).
+- **Comment header count is the server total** (audit-6 F3): the comments
+  cache now carries `{items, total}` — a >100-comment task used to show
+  "100 comment(s)" while the board chip showed the real count.
+- **Tag input caps at 50** (audit-6 F4, the backend's `max_length`): beyond
+  the cap the input disables with an explanation instead of letting every
+  save fail with an opaque 422.
+- **Avatar URL input caps at 500** (audit-6 F5, same family as the other
+  contract caps).
+- **Upload control shows a keyboard focus ring** (audit-6 F6): the sr-only
+  file input is tabbable but its label had no `focus-within` styling.
+- **Unread notifications are announced** (audit-6 F7): screen-reader users
+  now hear "Unread:" before the title (the tint/weight/dot are visual-only).
+- **Backend doc/comment accuracy pass** (audit-6): the mark-all event cap,
+  the reposition autoflush rationale, and three stale "lazy scan" references
+  (DEPLOYMENT.md included) were corrected; the retention sweep chunks its
+  IN-list so a huge backlog can't abort the whole night's cleanup.
 
 ### Added
 

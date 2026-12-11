@@ -54,8 +54,10 @@ async def _reposition_after_status_change(
     end under the column lock (audit-4 B-P3-3). Without this the task keeps
     its OLD column's position in the new one — sorting arbitrarily deep (or
     colliding with an existing position, leaving order to the id tiebreak).
-    Same machinery as create_task/duplicate; the pre-flush SELECT still sees
-    the old status, so the task itself is not counted in its new column."""
+    Same machinery as create_task/duplicate. Autoflush means the pending
+    status change IS visible to the destination SELECT, so the task counts
+    at its own old position — the result still lands past every other card
+    (max of the column ∪ own old position, plus a gap), appending last."""
     await task_repo.lock_task_column(db, project_id, task.status)
     task.position = await task_repo.next_column_position(db, project_id, task.status)
 

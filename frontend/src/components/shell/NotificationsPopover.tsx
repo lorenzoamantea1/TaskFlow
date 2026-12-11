@@ -133,6 +133,10 @@ export function NotificationsPopover({ unread }: { unread: number }) {
                                 : "font-medium text-ink-2",
                             )}
                           >
+                            {/* Unread is otherwise signalled only by the tint
+                                + weight + aria-hidden dot — announce it for
+                                screen-reader users too (audit-6 F7). */}
+                            {!item.is_read && <span className="sr-only">Unread: </span>}
                             {item.title}
                           </span>
                           <span className="num shrink-0 whitespace-nowrap text-micro text-ink-3">

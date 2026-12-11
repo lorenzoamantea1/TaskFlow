@@ -4,6 +4,11 @@ import { useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { Input } from "@/components/ui/Field";
 
+/** Backend cap: `tags: list[str] | None = Field(max_length=50)`
+ *  (audit-4 B-P2-1) — refuse beyond it instead of letting the save 422
+ *  with an opaque "Request failed" (audit-6 F4). */
+const MAX_TAGS = 50;
+
 export function TagInput({
   value,
   onChange,
@@ -19,9 +24,11 @@ export function TagInput({
 }) {
   const [draft, setDraft] = useState("");
 
+  const atCap = value.length >= MAX_TAGS;
+
   const addTag = (raw: string) => {
     const tag = raw.trim().toLowerCase().replace(/^#/, "");
-    if (!tag) return;
+    if (!tag || atCap) return;
     if (value.some((item) => item.toLowerCase() === tag)) {
       setDraft("");
       return;
@@ -49,10 +56,16 @@ export function TagInput({
         id={id}
         value={draft}
         placeholder={placeholder}
+        disabled={atCap}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={onKeyDown}
         onBlur={() => addTag(draft)}
       />
+      {atCap && (
+        <p className="text-xs text-ink-3">
+          Tag limit ({MAX_TAGS}) reached — remove a tag to add another.
+        </p>
+      )}
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {value.map((tag) => (
@@ -73,7 +86,7 @@ export function TagInput({
           ))}
         </div>
       )}
-      {unusedSuggestions.length > 0 && (
+      {!atCap && unusedSuggestions.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
           <span>Recent:</span>
           {unusedSuggestions.map((tag) => (

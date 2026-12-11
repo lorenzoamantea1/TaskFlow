@@ -9,7 +9,13 @@ import type { Project, Task } from "@/types/api";
 // the mocked useSearchParams reads (same pattern as BoardView.test).
 const { searchParamsState, routerReplaceMock, routerPushMock } = vi.hoisted(() => ({
   searchParamsState: { current: new URLSearchParams() },
-  routerReplaceMock: vi.fn(),
+  // Stateful on purpose: a real router.replace changes the URL the next
+  // render reads, and the audit-6 F1 resurrection only shows up when the
+  // component can observe its own cleared URL.
+  routerReplaceMock: vi.fn((href: string) => {
+    const query = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
+    searchParamsState.current = new URLSearchParams(query);
+  }),
   routerPushMock: vi.fn(),
 }));
 
@@ -302,6 +308,34 @@ describe("SearchView filter matrix (Batch 6 §1)", () => {
     const clearButton = await screen.findByRole("button", { name: /Clear filters/i });
     fireEvent.click(clearButton);
     expect(routerReplaceMock).toHaveBeenCalledWith("/search");
+  });
+
+  it("clearing filters also clears the text query and keeps it cleared (audit-6 F1)", async () => {
+    mockFetch("GET", /\/api\/projects/, {
+      json: { items: [], total: 0, page: 1, page_size: 100 },
+    });
+    mockFetch("GET", /\/api\/tasks/, {
+      json: { items: [], total: 0, page: 1, page_size: 20 },
+    });
+
+    setSearch("q=foo");
+    renderView();
+    const input = await screen.findByLabelText("Search tasks");
+    expect(input).toHaveValue("foo");
+
+    const clearButton = await screen.findByRole("button", { name: /Clear filters/i });
+    fireEvent.click(clearButton);
+
+    // The URL clears...
+    await waitFor(() => {
+      expect(routerReplaceMock).toHaveBeenLastCalledWith("/search");
+    });
+    // ...and stays cleared past the debounce window: without the hook's
+    // reset(), the pending debounce would re-add q=foo to the URL and the
+    // input would resurrect itself.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(routerReplaceMock).toHaveBeenLastCalledWith("/search");
+    expect(input).toHaveValue("");
   });
 
   it("does not show page-local counts on the status chips (honesty fix)", async () => {

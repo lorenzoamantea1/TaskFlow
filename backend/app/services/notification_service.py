@@ -3,8 +3,9 @@ broadcasts its new state over the WS outbox (IMPROVEMENT_PLAN 5.2):
 
 - create / scan insert  -> ``notification.new``   (directed, full payload)
 - mark_read / mark_all_read -> ``notification.updated`` (directed, full
-  payload of the now-read row; mark-all emits one event per affected row so
-  the payload shape matches ``notification.new`` exactly)
+  payload of the now-read row; mark-all emits one event per affected row —
+  snapshot capped at 500 per call, the UPDATE still covers every unread row —
+  so the payload shape matches ``notification.new`` exactly)
 - delete (hard or soft-dismissed) -> ``notification.deleted`` (directed,
   ``{"notification_id": id}`` payload, mirroring ``task.deleted``)
 
@@ -191,9 +192,10 @@ async def mark_all_read(db: AsyncSession, user_id: int) -> int:
     return int(cast("CursorResult", result).rowcount or 0)
 
 
-# Types the lazy deadline scan can regenerate — deleting one of these must
-# stick, so they are soft-dismissed rather than hard-deleted.
 _MARK_ALL_READ_EVENT_CAP = 500
+
+# Types the deadline/overdue scan can regenerate — deleting one of these
+# must stick, so they are soft-dismissed rather than hard-deleted.
 _SCANNED_TYPES = ("deadline", "overdue")
 
 
@@ -228,8 +230,9 @@ async def delete(db: AsyncSession, user_id: int, notification_id: int) -> bool:
 
 
 # Days (today included) ahead of the due date that still count as an
-# "upcoming deadline"; anything earlier than today is overdue. Shared by the
-# scheduled all-users scan and the lazy per-user fallback scan.
+# "upcoming deadline"; anything earlier than today is overdue. Used by the
+# scheduled all-users scan (the only scan path — the list endpoint is
+# read-only, DEVIATIONS #1).
 _DEADLINE_WINDOW_DAYS = 3
 
 
