@@ -1,13 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import commit_and_outbox, get_db
 from app.core.deps import get_current_user
-from app.models import ActivityLog, User
+from app.models import User
 from app.repositories import activity_repo, tag_repo
 from app.schemas.builders import activity_out
-from app.schemas.common import PRIORITIES, PROJECT_STATUSES, envelope
+from app.schemas.common import PRIORITIES, PROJECT_STATUSES, envelope, paginate_params
 from app.schemas.project import (
     ArchiveRequest,
     MemberAddRequest,
@@ -175,22 +174,14 @@ async def project_activity(
 ):
     project = await project_service.get_project_or_404(db, project_id)
     await require_project_role(db, project, user.id, "viewer")
-    total = (
-        await db.execute(
-            select(func.count(ActivityLog.id)).where(ActivityLog.project_id == project.id)
-        )
-    ).scalar_one()
-    rows = await db.execute(
-        select(ActivityLog)
-        .where(ActivityLog.project_id == project.id)
-        .order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
+    page, page_size = paginate_params(page, page_size)
+    total = await activity_repo.count_activity(db, project_id=project.id)
+    logs = await activity_repo.list_activity(
+        db, None, project.id, page_size, offset=(page - 1) * page_size
     )
-    logs = list(rows.scalars().all())
     actors = await activity_repo.actors_for(db, logs)
     items = [
         activity_out(a, actors.get(a.user_id) if a.user_id is not None else None)
         for a in logs
     ]
-    return envelope(items, int(total), page, page_size)
+    return envelope(items, total, page, page_size)

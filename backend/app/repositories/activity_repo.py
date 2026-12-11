@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import and_, false, or_, select
+from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ActivityLog, User
@@ -50,6 +50,7 @@ async def list_activity(
     team_ids: set[int] | None = None,
     viewer_id: int | None = None,
     task_id: int | None = None,
+    offset: int = 0,
 ) -> list[ActivityLog]:
     """Audit feed for the global endpoint.
 
@@ -64,6 +65,9 @@ async def list_activity(
     ``task_id`` is an additional narrowing filter (served by
     ix_activity_task): the project/team scoping above still applies, so a
     caller only ever sees rows for that task from projects they can access.
+
+    ``offset`` supports page-based feeds (the project-scoped endpoint);
+    the global feed stays limit-only.
     """
     stmt = select(ActivityLog).order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
     if project_id is not None:
@@ -85,8 +89,26 @@ async def list_activity(
         stmt = stmt.where(or_(*conditions) if conditions else false())
     if task_id is not None:
         stmt = stmt.where(ActivityLog.task_id == task_id)
-    rows = await db.execute(stmt.limit(limit))
+    rows = await db.execute(stmt.limit(limit).offset(offset))
     return list(rows.scalars().all())
+
+
+async def count_activity(
+    db: AsyncSession,
+    project_id: int | None = None,
+    task_id: int | None = None,
+) -> int:
+    """Row count for the project/task-scoped feed (page totals).
+
+    Mirrors ``list_activity``'s ``project_id``/``task_id`` narrowing; the
+    global feed stays limit-only and never needs a total.
+    """
+    stmt = select(func.count(ActivityLog.id))
+    if project_id is not None:
+        stmt = stmt.where(ActivityLog.project_id == project_id)
+    if task_id is not None:
+        stmt = stmt.where(ActivityLog.task_id == task_id)
+    return int((await db.execute(stmt)).scalar_one())
 
 
 async def actors_for(db: AsyncSession, logs: list[ActivityLog]) -> dict[int, User]:

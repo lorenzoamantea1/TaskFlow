@@ -426,6 +426,10 @@ Correctness & safety quick wins — `docs/IMPROVEMENT_PLAN.md` Batch 1.
   attachment services (audit M5). Comment/mention fan-out now goes
   through `notification_service.create_many`: one flush per batch
   instead of one per recipient, with identical outbox events (audit M8).
+  `GET /api/projects/{id}/activity` now pages through
+  `activity_repo.list_activity/count_activity` with the standard
+  `paginate_params` clamping instead of a hand-rolled count/select
+  (audit M6); wire shape unchanged.
 - **Phase-2 loop (frontend, batch 1)**: activity phrasing has one source —
   `activitySentence` moved into `utils/labels.ts` and `describeActivityParts`
   now derives from it, so Activity, Dashboard and Project detail tell the
