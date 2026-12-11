@@ -13,7 +13,7 @@ format is pinned in [`API_CONTRACT.md`](API_CONTRACT.md).
 | Backend   | FastAPI · SQLAlchemy 2 (async) · Pydantic 2 · Alembic · PostgreSQL 16 · Redis 7 (optional) |
 | Real-time | WebSocket outbox fan-out per project (`/ws?token=`)          |
 | Infra     | Docker Compose (postgres · redis · backend · frontend)       |
-| Tests     | pytest (245) · vitest (498) · scripted end-to-end scenario (40 checks) |
+| Tests     | pytest (245) · vitest (501) · scripted end-to-end scenario (40 checks) |
 
 ## Quick start (Docker)
 

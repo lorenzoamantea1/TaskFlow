@@ -73,7 +73,12 @@ the async engine uses `psycopg` + `greenlet`.
 - **Audit survives cascades**: `project.deleted` rows log with
   `project_id=NULL` + the name in `metadata` so FK cascade cannot destroy the
   trail.
-- **UTC everywhere**: all columns `TIMESTAMPTZ`, serialized ISO-8601 `Z`.
+- **UTC everywhere**: every datetime column is naive UTC — `TIMESTAMP WITHOUT
+  TIME ZONE` — and every value is written app-side by `utcnow()` (there are no
+  SQL `now()`/`server_default` timestamps); datetimes serialize as ISO-8601
+  `Z`, date-only fields as `YYYY-MM-DD` (audit-8 P3-1). Do not introduce
+  server-generated timestamps: they would store server-local time into the
+  naive-UTC columns.
 
 ## Tests substitute SQLite
 

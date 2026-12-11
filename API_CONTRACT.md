@@ -6,6 +6,7 @@ If either side needs a deviation, it is recorded in that side's `DEVIATIONS.md` 
 ## Conventions
 - Base URL: `http://localhost:8000` in dev (browser talks to backend directly; CORS enabled for `http://localhost:3000`).
 - All JSON field names are **snake_case**. Dates are ISO-8601 UTC strings (e.g. `2026-12-03T13:00:00Z`). `due_date`, `start_date`, `deadline` are `YYYY-MM-DD` date strings.
+- **Deadline/overdue semantics are UTC-day based**: "today" for the `overdue` filter, the analytics overdue counts, and the notification scan is the current **UTC** calendar date, and the frontend compares against the same UTC day (audit-8 P2-1). A task due `D` becomes overdue when the UTC date passes `D`.
 - Auth: `Authorization: Bearer <access_token>` header. Access token TTL 30 min, refresh token TTL 7 days. Logout invalidates the refresh token server-side (Redis when `REDIS_URL` set, in-memory otherwise).
 - Errors: standard FastAPI shape `{"detail": ...}` with appropriate HTTP status (401 unauthenticated, 403 forbidden, 404 not found, 409 conflict, 422 validation, 429 rate limit).
 - List endpoints that paginate accept `page` (1-based, default 1) and `page_size` (default 20, max 100) and return:
@@ -86,7 +87,7 @@ Task object:
 ```
 
 - `GET /api/projects/{id}/tasks` (auth) → `{"items": [task, ...]}` — **all** tasks of the project, ordered by `status` column order then `position` asc (used by the Kanban board; not paginated).
-- `GET /api/tasks` — paginated + filters: `q` (full-text on title+description), `project_id`, `assignee_id` (use `none` for unassigned), `status` (csv), `priority` (csv), `due_before`, `due_after`, `overdue` (bool), `tag`, `sort` = `created_at|updated_at|due_date|priority|position|title` (default `created_at`), `order` = `asc|desc` (default `desc`).
+- `GET /api/tasks` — paginated + filters: `q` (full-text on title+description), `project_id`, `assignee_id` (use `none` for unassigned), `status` (csv), `priority` (csv), `due_before`, `due_after`, `overdue` (bool — `due_date` strictly before the current UTC date), `tag`, `sort` = `created_at|updated_at|due_date|priority|position|title` (default `created_at`), `order` = `asc|desc` (default `desc`).
 - `POST /api/tasks` `{project_id, title, description?, status?, priority?, due_date?, assigned_user_id?, tags?}` → 201 task. `tags` is a list of tag-name strings (upserted; case-insensitive). Requires `member`+ on project. Assigning sends `assignment` notification.
 - `GET /api/tasks/{id}` → task.
 - `PUT /api/tasks/{id}` — any subset of `{title, description, status, priority, due_date, assigned_user_id, tags}`. Status→completed sets `completed_at`; status changed away from completed clears it. Sends `status_change` notification to assignee when status changes, `assignment` when assignee changes.

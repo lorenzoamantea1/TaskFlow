@@ -128,6 +128,27 @@ Correctness & safety quick wins — improvement-plan Batch 1 (historical).
   comment); the hourly deadline scan selects five columns instead of full
   Task entities; the dead lazy-scan fallback (no callers since the
   read-only-list refactor) was deleted along with its stale doc comment.
+- **Overdue/deadline "today" is UTC on every surface** (audit-8 P2-1): the
+  server's `?overdue=true` filter, analytics counts, and notification scan
+  all use the current UTC calendar day, but the frontend compared against the
+  browser-local day — the board filter, search filter, and dashboard
+  disagreed with the server for part of every day in non-UTC zones (and the
+  overdue notification fired early for western timezones / late for eastern
+  ones). `todayIso()` now returns the UTC day; API_CONTRACT.md documents the
+  semantics. (Per-user IANA timezones for the scan remain a candidate
+  future feature.)
+- **Dashboard "Upcoming deadlines" copy matches the backend** (audit-8
+  P3-3): the window is 7 days and excludes overdue tasks, so the copy said
+  "Next 7 days" and the unreachable "Xd late" rendering branch was removed.
+- **`formatRelative` no longer prints "… ago" for future stamps** (audit-8
+  P3-4): uses date-fns `addSuffix` ("in 3 hours").
+- **Nightly retention purge pinned to UTC** (audit-8 P3-2): `CronTrigger`
+  now carries `timezone="UTC"` so a host TZ change or DST transition can
+  never shift it.
+- **Docs**: DATABASE.md no longer claims TIMESTAMPTZ columns (they are naive
+  UTC `TIMESTAMP WITHOUT TIME ZONE`, app-written — audit-8 P3-1); the scan
+  subsystem documents why a task that crosses its due date keeps both its
+  "Upcoming deadline" and "Task overdue" rows (audit-8 P3-5, deliberate).
 - **Request bodies are capped at the ASGI level** (audit-7 F1): FastAPI's
   `max_body_size` (11 MiB — the 10 MiB attachment cap plus margin) wraps the
   request stream and counts bytes as they arrive, so a multi-gigabyte chunked

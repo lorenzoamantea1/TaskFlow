@@ -31,12 +31,25 @@ export function formatDateTime(value: string | null | undefined): string {
 export function formatRelative(value: string | null | undefined): string {
   if (!value) return "—";
   const date = parseDate(value);
-  return date ? `${formatDistanceToNowStrict(date)} ago` : value;
+  // addSuffix renders "… ago" for the past and "in …" for the future — the
+  // hand-rolled suffix used to print "3 hours ago" for skewed future stamps
+  // (audit-8 P3-4).
+  return date ? formatDistanceToNowStrict(date, { addSuffix: true }) : value;
 }
 
-/** Local calendar day as `YYYY-MM-DD` (due dates are date-only per contract). */
+/**
+ * Current **UTC** calendar day as `YYYY-MM-DD`.
+ *
+ * Due-date/overdue semantics are UTC-based across the whole stack: the
+ * server's `?overdue=true` filter, the analytics overdue counts, and the
+ * notification scan all compare against the current UTC date. Using the
+ * browser-local day here made the board filter, search filter, and dashboard
+ * disagree with the server for part of every day in non-UTC zones (audit-8
+ * P2-1). `differenceInCalendarDays` on two date-only strings stays exact
+ * regardless of the viewer's offset.
+ */
 export function todayIso(): string {
-  return format(new Date(), "yyyy-MM-dd");
+  return new Date().toISOString().slice(0, 10);
 }
 
 export function isOverdueDate(

@@ -21,9 +21,7 @@ import {
   formatDate,
   formatHours,
   formatPercent,
-  isOverdueDate,
 } from "@/utils/dates";
-import { cn } from "@/utils/cn";
 
 /*
  * Charts are the only client-Recharts surface (plan §7 / IMPROVEMENT_PLAN
@@ -187,28 +185,23 @@ export function DashboardView() {
           </div>
         </SectionCard>
 
-        <SectionCard title="Upcoming deadlines" description="Next 14 days, overdue first">
+        <SectionCard title="Upcoming deadlines" description="Next 7 days">
           {overview.upcoming_deadlines.length === 0 ? (
             <p className="py-6 text-center text-ui text-ink-3">Nothing due soon. Nice.</p>
           ) : (
             <ul className="space-y-2">
               {overview.upcoming_deadlines.map((item) => {
-                const overdue = isOverdueDate(item.due_date);
+                // The backend window is UPCOMING_WINDOW_DAYS=7 and excludes
+                // overdue tasks (due_date >= today, UTC) — audit-8 P3-3: the
+                // copy now says 7 days and the former "Xd late" branch was
+                // unreachable on real data, so it is gone.
                 const days = daysUntil(item.due_date);
                 return (
                   <li key={item.task_id}>
                     <Link
                       href={`/projects/${item.project_id}/tasks/${item.task_id}`}
-                      className={cn(
-                        "relative flex h-11 items-center gap-3 overflow-hidden rounded-md border px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                        overdue
-                          ? "border-prio-urgent-dot/30 bg-prio-urgent-tint hover:border-prio-urgent-dot/50"
-                          : "border-line hover:border-line-strong hover:bg-surface-2/60",
-                      )}
+                      className="relative flex h-11 items-center gap-3 overflow-hidden rounded-md border border-line px-3 transition-colors hover:border-line-strong hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
-                      {overdue && (
-                        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-danger" />
-                      )}
                       <Avatar
                         name={item.assignee?.username ?? "Unassigned"}
                         avatarUrl={item.assignee?.avatar_url}
@@ -223,17 +216,8 @@ export function DashboardView() {
                         </span>
                       </span>
                       <span className="text-right">
-                        <span
-                          className={cn(
-                            "num block text-caption",
-                            overdue ? "font-medium text-danger-text" : "text-ink-2",
-                          )}
-                        >
-                          {overdue
-                            ? `${Math.abs(days ?? 0)}d late`
-                            : days === 0
-                              ? "today"
-                              : `in ${days}d`}
+                        <span className="num block text-caption text-ink-2">
+                          {days === 0 ? "today" : `in ${days}d`}
                         </span>
                         <span className="num block text-micro text-ink-3">
                           {formatDate(item.due_date)}

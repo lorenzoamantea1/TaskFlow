@@ -177,7 +177,10 @@ def start_scheduler() -> None:
     )
     _scheduler.add_job(
         run_cleanup_job,
-        trigger=CronTrigger(hour=3, minute=23),
+        # audit-8 P3-2: pin to UTC so a host/container timezone change (or a
+        # DST transition) can never shift the nightly purge to an unexpected
+        # instant. The deadline scan itself is an IntervalTrigger (TZ-free).
+        trigger=CronTrigger(hour=3, minute=23, timezone="UTC"),
         id=CLEANUP_JOB_ID,
         replace_existing=True,
         max_instances=1,

@@ -251,7 +251,16 @@ def _classify_due_task(
     task: _ScanTask, today: date, soon: date
 ) -> tuple[str, str, str, str] | None:
     """Return ``(type, title, message, link)`` for a task inside the
-    deadline/overdue window, or ``None`` when it is not (yet) eligible."""
+    deadline/overdue window, or ``None`` when it is not (yet) eligible.
+
+    audit-8 P3-5 (known behaviour, kept deliberate): the dedup key is
+    ``(user_id, type, link)``, so a task that crosses its due date leaves
+    the user holding BOTH the earlier "Upcoming deadline" row and the new
+    "Task overdue" row (and editing the due date leaves the old row's date
+    behind). Superseding the deadline row here would need to respect
+    soft-dismissed rows and re-fire rules; the two-row trail is the simpler,
+    idempotent choice and matches how most trackers surface the transition.
+    """
     if task.due_date is None:
         return None
     link = f"/projects/{task.project_id}/tasks/{task.id}"

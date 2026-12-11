@@ -22,18 +22,17 @@ const ME: User = {
 };
 
 function isoDayOffset(days: number): string {
-  // Local calendar day, matching how isOverdueDate/daysUntil parse dates.
+  // UTC calendar day — todayIso()/daysUntil() compare against the UTC date,
+  // matching the server's upcoming-deadlines window (audit-8 P2-1/P3-3).
   const date = new Date();
-  date.setDate(date.getDate() + days);
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 }
 
-const LATE: UpcomingDeadline = {
+const DUE_TODAY: UpcomingDeadline = {
   task_id: 11,
   title: "Ship the audit fixes",
-  due_date: isoDayOffset(-2),
+  due_date: isoDayOffset(0),
   project_id: 1,
   project_name: "Platform",
   assignee: { id: 1, username: "lorenzo", avatar_url: null },
@@ -65,7 +64,7 @@ function overview(overrides: Partial<AnalyticsOverview> = {}): AnalyticsOverview
     active_tasks: 7,
     completed_tasks: 21,
     overdue_tasks: 1,
-    upcoming_deadlines: [LATE, SOON],
+    upcoming_deadlines: [DUE_TODAY, SOON],
     recent_activity: [ACTIVITY],
     tasks_completed_last_7_days: 4,
     tasks_completed_last_30_days: 12,
@@ -106,15 +105,19 @@ describe("DashboardView", () => {
     expect(screen.getByText(/4 in the last 7 days/)).toBeInTheDocument();
   });
 
-  it("marks overdue deadlines and links them to the task", async () => {
+  it("renders deadline day-offsets and links each item to its task", async () => {
     mockFetch("GET", /\/api\/analytics\/overview$/, { json: overview() });
     mockFetch("GET", /\/api\/analytics\/tasks$/, { json: WEEKLY_EMPTY });
     renderWithQueryClient(<DashboardView />);
 
-    await waitFor(() => expect(screen.getByText("2d late")).toBeInTheDocument());
-    const lateLink = screen.getByRole("link", { name: /Ship the audit fixes/ });
-    expect(lateLink).toHaveAttribute("href", "/projects/1/tasks/11");
-    expect(screen.queryByText("1d late")).not.toBeInTheDocument();
+    // The backend window excludes overdue tasks, so items render "today" /
+    // "in Nd" only (audit-8 P3-3 removed the unreachable "Xd late" branch).
+    await waitFor(() => expect(screen.getByText("today")).toBeInTheDocument());
+    expect(screen.getByText("in 1d")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ship the audit fixes/ })).toHaveAttribute(
+      "href",
+      "/projects/1/tasks/11",
+    );
     expect(screen.getByRole("link", { name: /Write the changelog/ })).toHaveAttribute(
       "href",
       "/projects/1/tasks/12",
