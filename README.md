@@ -202,3 +202,8 @@ The MCP server for AI agents lives in its own repository,
 See [`docs/`](docs/) for the API reference, schema, setup, testing, MCP and
 deployment guides, and [`backend/DEVIATIONS.md`](backend/DEVIATIONS.md) for
 documented deviations from the contract.
+
+## License
+
+[MIT](LICENSE) © 2026 Lorenzo Amantea. The [`taskflow-mcp`](mcp/) server in
+this tree is likewise MIT-licensed (see [`mcp/LICENSE`](mcp/LICENSE)).
