@@ -27,7 +27,10 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
 
 1. **`DEBUG=false`**: never run a public deployment with `DEBUG=true` — it
    makes `POST /api/auth/forgot-password` return the reset token to any
-   unauthenticated caller, i.e. anyone could reset any account.
+   unauthenticated caller, i.e. anyone could reset any account. With
+   `DEBUG=false` the interactive API docs join the gate: `/docs` and
+   `/openapi.json` answer anonymous callers with 401 (bearer header or
+   `?token=`).
 2. **Secrets**: strong unique `SECRET_KEY` and DB password; provide via the
    deploy platform, not a committed `.env`. Compose fails fast when either is
    missing. No `.env*` file is ever copied into an image (`.dockerignore`).

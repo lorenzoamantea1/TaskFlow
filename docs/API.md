@@ -1,6 +1,8 @@
 # TaskFlow API reference
 
-Base URL: `http://localhost:8000/api` — interactive docs at `/docs`.
+Base URL: `http://localhost:8000/api` — interactive docs at `/docs` (open in
+`DEBUG`; behind a bearer token otherwise, with `?token=` as the query-param
+carriage so Swagger UI keeps working).
 The byte-exact JSON contract lives in [`../API_CONTRACT.md`](../API_CONTRACT.md);
 this page is the navigable summary. All timestamps are ISO-8601 UTC; all keys
 snake_case; list endpoints return `{ items, total, page, page_size }`.
@@ -90,6 +92,20 @@ membership; `PUT /api/teams/{id}` is a partial update — `{name?, description?}
 at least one field required, `description: null` clears the blurb; member
 add/patch/remove for admins+; delete owner-only. Team membership grants
 `member` access to projects linked via `project.team_id`.
+
+## Roles & project access
+
+The effective project role resolves in one order
+([`permissions.py`](../backend/app/services/permissions.py)): project owner →
+explicit `project_members` row → the member role on `project.team`'s team.
+A direct project row always wins over the team-derived one, so a project
+`member` who is a team admin stays `member` for project-admin operations.
+Role order: `owner` > `admin` > `member` > `viewer`.
+
+Team membership is the cascade: any team member gains `member` access to
+every project linked via `project.team_id` — reads, writes, and project-admin
+operations for team admins — with no project invite, and loses all of it the
+moment the membership is removed.
 
 ## Analytics `/api/analytics`
 

@@ -118,7 +118,7 @@ backend/            FastAPI app, Alembic migrations, pytest suite
 frontend/           Next.js App Router app, vitest suite
 infrastructure/docker/  backend.Dockerfile · frontend.Dockerfile
 scripts/scenario.py     end-to-end acceptance script
-docs/               API · database · setup · testing · deployment · email/SMTP · MCP · screenshots
+docs/               API · database · setup · testing · deployment · email/SMTP · MCP · pentest · screenshots
 API_CONTRACT.md     pinned JSON contract (snake_case, ISO-8601 UTC, page envelopes)
 TASKFLOW.md         original product spec
 ```

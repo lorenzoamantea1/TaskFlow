@@ -5,6 +5,24 @@ the pinned wire format in `API_CONTRACT.md`.
 
 ## [Unreleased]
 
+### Changed — pentest follow-ups (2026-12-22 engagement)
+
+Three low-severity findings on the public host ([docs/PENTEST.md](docs/PENTEST.md));
+all addressed:
+
+- **API docs gated**: `/docs` and `/openapi.json` stay open in `DEBUG` and
+  require a bearer token (`Authorization` header or `?token=`, the WS
+  precedent) otherwise; `/docs` embeds the token in its spec URL so
+  Swagger UI keeps loading. The anonymous spec + Swagger exposure is gone
+  in production.
+- **Image optimizer sink closed**: the `next.config` remote-pattern allowlist
+  is now empty — no in-app image goes through `/_next/image` (avatars render
+  `unoptimized`, MCP brand marks are plain `<img>`), so the server-side fetch
+  primitive answers foreign URLs with 400.
+- **Team cascade documented**: `docs/API.md` gains a "Roles & project access"
+  section stating the resolution contract (owner → explicit project role →
+  team role, direct role wins) and the membership cascade.
+
 ### Changed — interface polish
 
 Unslop pass over the whole app (shared components carry most of it):

@@ -15,12 +15,12 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
-    // Avatars point at arbitrary user-supplied hosts; they are rendered with
-    // `unoptimized` so no image service is required at runtime.
-    remotePatterns: [
-      { protocol: "http", hostname: "**" },
-      { protocol: "https", hostname: "**" },
-    ],
+    // Avatars point at arbitrary user-supplied hosts and render with
+    // `unoptimized`; the MCP brand marks are plain <img>. Nothing in the
+    // app goes through the optimizer, so the allowlist stays empty: the
+    // /_next/image egress primitive (pentest 2026-12-22 F2) then answers
+    // foreign URLs with 400 and no in-app image depends on it.
+    remotePatterns: [],
   },
 };
 

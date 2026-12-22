@@ -6,12 +6,14 @@ import math
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote_plus
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -31,6 +33,7 @@ from app.api import (
 from app.core.config import settings
 from app.core.database import engine, shutdown_outbox
 from app.core.log_sanitizing import install_log_scrubbing
+from app.core.security import ACCESS, TokenError, decode_token
 from app.middleware import RateLimitMiddleware, RequestLogMiddleware, SecurityHeadersMiddleware
 from app.services.attachment_service import MAX_SIZE as _ATTACHMENT_MAX_SIZE
 
@@ -98,6 +101,12 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
     max_body_size=_MAX_REQUEST_BODY_BYTES,
+    # The docs routes are re-declared below with an auth gate (pentest
+    # 2026-12-22 F1); the FastAPI defaults would hand the full spec and
+    # Swagger UI to anonymous callers.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 # Middleware order — added later = runs first (outermost). Desired execution:
@@ -130,6 +139,51 @@ app.include_router(analytics.router, prefix="/api")
 app.include_router(activity.router, prefix="/api")
 app.include_router(tags.router, prefix="/api")
 app.include_router(ws.router)
+
+
+# Pentest 2026-12-22 F1: /docs and /openapi.json disclose the full route
+# matrix and every schema. Open in DEBUG (dev/test); behind a bearer token
+# otherwise. The token may ride in the Authorization header or in
+# `?token=` — the WS query-param precedent — and /docs embeds it in its
+# spec URL so Swagger UI still loads the spec behind the gate.
+_DOCS_DENIED = HTTPException(
+    status_code=401,
+    detail="API docs need a bearer token (Authorization header or ?token=)",
+)
+
+
+def _docs_token(request: Request) -> str | None:
+    header = request.headers.get("authorization") or ""
+    if header[:7].lower() == "bearer ":
+        return header[7:].strip() or None
+    return request.query_params.get("token")
+
+
+def _require_docs_token(request: Request) -> str | None:
+    """The token to embed in the spec URL; None when docs are open (DEBUG)."""
+    token = _docs_token(request)
+    if settings.DEBUG:
+        return token
+    if token is None:
+        raise _DOCS_DENIED
+    try:
+        decode_token(token, ACCESS)
+    except TokenError as err:
+        raise HTTPException(status_code=401, detail="Invalid or expired token") from err
+    return token
+
+
+@app.get("/openapi.json", include_in_schema=False)
+async def openapi_json(request: Request) -> JSONResponse:
+    _require_docs_token(request)
+    return JSONResponse(app.openapi())
+
+
+@app.get("/docs", include_in_schema=False)
+async def swagger_docs(request: Request) -> HTMLResponse:
+    token = _require_docs_token(request)
+    spec_url = "/openapi.json" + (f"?token={quote_plus(token)}" if token else "")
+    return get_swagger_ui_html(openapi_url=spec_url, title="TaskFlow API")
 
 
 @app.get("/api/health")
