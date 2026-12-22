@@ -8,6 +8,8 @@ export const metadata = {
   description: "Find tasks and projects across your workspace.",
 };
 
+export const instant = false;
+
 export default function SearchPage() {
   return (
     <Suspense fallback={<div className="skeleton h-96" />}>

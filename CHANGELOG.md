@@ -24,6 +24,21 @@ Unslop pass over the whole app (shared components carry most of it):
   badges 20px) and the progress bar animates `transform` (scaleX) instead
   of `transition-all` on width.
 
+### Changed — email design
+
+- **Verification/reset mail is branded HTML now** (`email_service`): a 600 px
+  card in the app palette (warm-paper canvas, accent bar, logo + wordmark
+  header — the Lucide `square-kanban` mark shipped as a CID image, no image
+  host needed), a CTA button per flow, a copy-paste token box on reset mail,
+  and a send-date footer. `multipart/alternative` keeps a plain-text twin;
+  console mode and failure containment are unchanged. Links are absolute now
+  and follow the **current URL**: browser-triggered mail builds them from the
+  request `Origin` header (the page the user is on), with a new `APP_URL`
+  setting (default `http://localhost:3000`, compose passthrough) as the
+  fallback for non-browser callers. `send_verification` /
+  `send_password_reset` replace the ad-hoc `send_email` calls in
+  `auth_service`; see `docs/EMAIL.md`.
+
 Correctness & safety quick wins — improvement-plan Batch 1 (historical).
 
 ### Fixed — visual polish audit

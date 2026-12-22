@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   description: "Every project you own or belong to, with progress and status at a glance.",
 };
 
+export const instant = false;
+
 export default function ProjectsPage() {
   return <ProjectsView />;
 }

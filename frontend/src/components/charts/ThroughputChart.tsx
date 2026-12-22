@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartTooltip } from "@/components/charts/ChartTooltip";
 import {
@@ -12,6 +12,23 @@ import {
 } from "@/components/charts/palette";
 import { shortWeekLabel } from "@/utils/dates";
 import type { WeekCount } from "@/types/api";
+
+/**
+ * Y-axis ticks for a count axis starting at zero: the smallest step from
+ * 1/2/5/10/… that keeps the interval count at or below four, so labels stay
+ * sparse and the top tick equals the plot top (no clipped orphan label).
+ */
+function yTickValues(counts: number[]): number[] {
+  const max = Math.max(...counts, 0);
+  if (max <= 0) return [0, 1];
+  for (const step of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]) {
+    const top = Math.ceil(max / step) * step;
+    if (top / step <= 4) {
+      return Array.from({ length: top / step + 1 }, (_, index) => index * step);
+    }
+  }
+  return [0, max];
+}
 
 /**
  * "Completed per week" area chart (plan §4.3 / §4.10 / §7) — the one chart
@@ -38,11 +55,27 @@ export default function ThroughputChart({
   // gradient reference boring and collision-free (one instance per page).
   const gradientId = `throughput-fill-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
+  // Tick budget follows the viewport: six mono labels collide under ~640px,
+  // where four still space out. The chart only mounts client-side (dynamic
+  // ssr:false), so the media-query effect never fights a server render.
+  const [tickBudget, setTickBudget] = useState(6);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 640px)");
+    const update = () => setTickBudget(media.matches ? 4 : 6);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const ticks = useMemo(
-    () => sampleTickValues(data.map((entry) => entry.week_start), 6),
-    [data],
+    () => sampleTickValues(data.map((entry) => entry.week_start), tickBudget),
+    [data, tickBudget],
   );
   const lastIndex = data.length - 1;
+  // Explicit y ticks: recharts' generated set extended past the data max
+  // (a clipped extra label above the top gridline) and spaced oddly. One
+  // rounded step, at most four intervals, top tick == plot top.
+  const yTicks = useMemo(() => yTickValues(data.map((entry) => entry.count)), [data]);
+  const yTop = yTicks[yTicks.length - 1];
 
   return (
     <div role={summary ? "img" : undefined} aria-label={summary} className="h-full w-full">
@@ -90,7 +123,13 @@ export default function ThroughputChart({
               );
             }}
           />
-          <YAxis allowDecimals={false} width={32} {...chartAxis} />
+          <YAxis
+            allowDecimals={false}
+            width={32}
+            domain={[0, yTop]}
+            ticks={yTicks}
+            {...chartAxis}
+          />
           <Tooltip
             cursor={{ stroke: palette.line, strokeWidth: 1 }}
             content={

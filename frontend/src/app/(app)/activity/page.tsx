@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   description: "Everything happening across your projects and teams, newest first.",
 };
 
+export const instant = false;
+
 export default function ActivityPage() {
   return <ActivityView />;
 }

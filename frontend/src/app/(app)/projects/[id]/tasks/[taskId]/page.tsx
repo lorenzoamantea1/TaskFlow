@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   description: "Task details, comments and attachments.",
 };
 
+export const instant = false;
+
 export default function TaskPage() {
   return <TaskDetailView />;
 }

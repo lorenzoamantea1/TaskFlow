@@ -3,11 +3,9 @@
 import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, FolderKanban, ListTodo } from "lucide-react";
 import { PageHeader, SectionCard, StatCard } from "@/components/shell/Blocks";
 import { ChartFrame } from "@/components/charts/ChartFrame";
 import { Avatar } from "@/components/ui/Avatar";
-import { Icon } from "@/components/ui/Icon";
 import { ProgressBar } from "@/components/ui/Progress";
 import {
   InlineEmpty,
@@ -166,28 +164,24 @@ export function AnalyticsView() {
               label="Projects"
               value={overview.total_projects}
               hint="Visible to you"
-              icon={<Icon icon={FolderKanban} className="h-4 w-4" />}
             />
             <StatCard
               label="Active tasks"
               value={overview.active_tasks}
               hint={`${tasks.total_created_last_30_days} created in 30d`}
               tone="info"
-              icon={<Icon icon={ListTodo} className="h-4 w-4" />}
             />
             <StatCard
               label="Completed"
               value={overview.completed_tasks}
               tone="success"
               hint={`${overview.tasks_completed_last_7_days} in the last 7 days`}
-              icon={<Icon icon={CheckCircle2} className="h-4 w-4" />}
             />
             <StatCard
               label="Overdue"
               value={overview.overdue_tasks}
               tone={overview.overdue_tasks > 0 ? "danger" : "default"}
               hint={`${formatPercent(overview.completion_rate)} completion rate`}
-              icon={<Icon icon={AlertTriangle} className="h-4 w-4" />}
             />
           </div>
         ) : null}
@@ -204,7 +198,7 @@ export function AnalyticsView() {
             isEmpty={!tasks || tasks.completed_per_week.length === 0}
             empty={
               <ChartEmptyLine>
-                No completions yet — close a card and it shows up here.
+                No completions yet. Close a card and it shows up here.
               </ChartEmptyLine>
             }
           >
@@ -232,7 +226,7 @@ export function AnalyticsView() {
             isEmpty={!tasks || tasks.tasks_by_priority.length === 0}
             empty={
               <ChartEmptyLine>
-                No tasks yet — create one to see the priority mix.
+                No tasks yet. Create one to see the priority mix.
               </ChartEmptyLine>
             }
           >
@@ -259,7 +253,7 @@ export function AnalyticsView() {
             isEmpty={!tasks || tasks.created_per_status.length === 0}
             empty={
               <ChartEmptyLine>
-                No tasks yet — the pipeline fills up as work arrives.
+                No tasks yet. The pipeline fills up as work arrives.
               </ChartEmptyLine>
             }
           >
@@ -282,7 +276,7 @@ export function AnalyticsView() {
               <>
                 <div className="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                   <div className="py-3 sm:py-1 sm:pr-4">
-                    <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                    <p className="text-caption font-medium text-ink-2">
                       Created 30d
                     </p>
                     <p className="num mt-1.5 text-stat text-ink-1">
@@ -290,7 +284,7 @@ export function AnalyticsView() {
                     </p>
                   </div>
                   <div className="py-3 sm:py-1 sm:px-4">
-                    <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                    <p className="text-caption font-medium text-ink-2">
                       Completed 30d
                     </p>
                     <p className="num mt-1.5 text-stat text-success-text">
@@ -298,7 +292,7 @@ export function AnalyticsView() {
                     </p>
                   </div>
                   <div className="py-3 sm:py-1 sm:pl-4">
-                    <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                    <p className="text-caption font-medium text-ink-2">
                       Avg completion
                     </p>
                     <p className="num mt-1.5 text-stat text-ink-1">
@@ -387,7 +381,7 @@ export function AnalyticsView() {
               <div className="overflow-x-auto">
                 <table className="w-full text-ui">
                   <thead>
-                    <tr className="border-b border-line text-left text-micro uppercase tracking-[0.04em] text-ink-3">
+                    <tr className="border-b border-line text-left text-caption text-ink-3">
                       <th scope="col" className="py-2 pr-3 font-medium">
                         Member
                       </th>

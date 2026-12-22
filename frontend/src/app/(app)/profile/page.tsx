@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   description: "Your account details and avatar.",
 };
 
+export const instant = false;
+
 export default function ProfilePage() {
   return <ProfileView />;
 }

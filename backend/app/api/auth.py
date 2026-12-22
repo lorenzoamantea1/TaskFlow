@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import commit_and_outbox, get_db
 from app.core.deps import get_current_user
 from app.models import User
@@ -19,9 +20,26 @@ from app.services import auth_service
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _email_base(request: Request) -> str:
+    """Origin of the browser that triggered the mail — the page URL the user
+    is on right now — so verification/reset links follow wherever the app is
+    served (localhost, LAN, tailnet, public host). Non-browser callers
+    (MCP, CLI, scripts) send no Origin and get ``APP_URL`` instead."""
+    origin = request.headers.get("origin") or ""
+    if origin.startswith(("http://", "https://")):
+        return origin.rstrip("/")
+    return settings.APP_URL
+
+
 @router.post("/register", status_code=201)
-async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
-    out = await auth_service.register(db, body.email, body.username, body.password)
+async def register(
+    body: RegisterRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    out = await auth_service.register(
+        db, body.email, body.username, body.password, _email_base(request)
+    )
     await commit_and_outbox(db)
     return out
 
@@ -52,8 +70,12 @@ async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/forgot-password")
-async def forgot_password(body: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)):
-    out = await auth_service.forgot_password(db, body.email)
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    out = await auth_service.forgot_password(db, body.email, _email_base(request))
     await commit_and_outbox(db)
     return out
 
@@ -90,8 +112,9 @@ async def update_me(
 
 @router.post("/resend-verification")
 async def resend_verification(
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     # Always {"ok": true} — no user enumeration (see auth_service).
-    return await auth_service.resend_verification(db, user.id)
+    return await auth_service.resend_verification(db, user.id, _email_base(request))

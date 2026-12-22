@@ -117,6 +117,13 @@ local runs, **not** a recovery path for real users (they can never read the
 logs). Only STARTTLS on 587 is implemented; there is no implicit-TLS/465
 client. On a public host without SMTP, password reset is effectively disabled
 for real users (only `DEBUG=true` exposes tokens, and that must stay off).
+Email links follow the browser's `Origin` header (the page URL the user is
+on); set `APP_URL` to the public frontend origin as the fallback for
+non-browser callers (MCP, scripts).
+
+Full settings reference, the email design (logo/CTA/date footer), relay
+examples (Mailgun/Gmail/etc.), TLS-certificate gotchas and a troubleshooting
+checklist: [docs/EMAIL.md](EMAIL.md).
 
 ## Network exposure (0.0.0.0 + Tailscale)
 
@@ -131,9 +138,12 @@ for real users (only `DEBUG=true` exposes tokens, and that must stay off).
   so a single image serves localhost, LAN IPs, Tailscale IPs and ts.net names
   alike. Baking `NEXT_PUBLIC_API_URL/WS_URL` at build time still overrides it.
 - CORS: `CORS_ORIGINS` exact list + `CORS_ORIGIN_REGEX` (default: loopback,
-  `100.64.0.0/10`, `*.ts.net`, single-label MagicDNS names, any port).
-  Unmatched origins get no `Access-Control-Allow-Origin`; the token flows are
-  Bearer-based (no cookies), so relaxed origin matching carries no CSRF risk.
+  **any IPv4 host** — LAN, tailnet CGNAT, public IPs — `*.ts.net`,
+  single-label MagicDNS names; any port). Unmatched origins get no
+  `Access-Control-Allow-Origin` and their preflight fails with 400; the token
+  flows are Bearer-based (no cookies), so relaxed origin matching carries no
+  CSRF risk. Lock down with `CORS_ORIGIN_REGEX=^$` plus an exact
+  `CORS_ORIGINS` list for domain-based public hosts.
 - Optional HTTPS on the tailnet: `tailscale serve` terminates TLS on the
   machine's `*.ts.net` name; with it, the runtime fallback automatically uses
   `https`/`wss`. Otherwise tailnet WireGuard already encrypts transport —

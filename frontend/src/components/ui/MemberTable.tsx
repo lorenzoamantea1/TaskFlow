@@ -82,20 +82,20 @@ export function MemberTable({
             <tr className="border-b border-line">
               <th
                 scope="col"
-                className="px-2 py-2 text-micro font-medium uppercase tracking-[0.04em] text-ink-3"
+                className="px-2 py-2 text-caption font-medium text-ink-3"
               >
                 Member
               </th>
               <th
                 scope="col"
-                className="px-2 py-2 text-micro font-medium uppercase tracking-[0.04em] text-ink-3"
+                className="px-2 py-2 text-caption font-medium text-ink-3"
               >
                 Role
               </th>
               {showActions && (
                 <th
                   scope="col"
-                  className="px-2 py-2 text-right text-micro font-medium uppercase tracking-[0.04em] text-ink-3"
+                  className="px-2 py-2 text-right text-caption font-medium text-ink-3"
                 >
                   <span className="sr-only">Actions</span>
                 </th>

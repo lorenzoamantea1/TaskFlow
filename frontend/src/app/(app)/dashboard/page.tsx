@@ -5,8 +5,10 @@ import { SkeletonStats, SkeletonRows } from "@/components/ui/States";
 
 export const metadata: Metadata = {
   title: "Dashboard",
-  description: "Your workload at a glance — projects, deadlines and what moved this week.",
+  description: "Projects, deadlines and what moved this week.",
 };
+
+export const instant = false;
 
 export default function DashboardPage() {
   return (

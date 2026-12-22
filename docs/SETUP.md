@@ -23,6 +23,7 @@ cp .env.example .env
 | `NEXT_PUBLIC_API_URL` | frontend (build-time) | API base the browser calls |
 | `NEXT_PUBLIC_WS_URL` | frontend (build-time) | WebSocket endpoint |
 | `DEV_DATABASE_URL` / `DEV_REDIS_URL` | host-side dev only | host-mapped ports 5433/6380 |
+| `SMTP_HOST`/`PORT`/`USER`/`PASSWORD`/`FROM`/`TLS` | backend | optional outbound mail — empty `SMTP_HOST` logs mail to the backend console instead; see [EMAIL.md](EMAIL.md) |
 
 `NEXT_PUBLIC_*` are inlined when the frontend image builds — change them, then
 rebuild: `docker compose build frontend`.

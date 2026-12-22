@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   description: "Tasks, members, settings and activity for one project.",
 };
 
+export const instant = false;
+
 export default function ProjectPage() {
   // ProjectDetailView reads ?tab= via useSearchParams; the Suspense boundary
   // keeps the rest of the route prerenderable (Next 16 convention).

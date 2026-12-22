@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   description: "Drag-and-drop kanban board for a project.",
 };
 
+export const instant = false;
+
 // BoardView reads useSearchParams (Batch 6 §8 — filter persistence). Next.js
 // requires a Suspense boundary above useSearchParams in a prerendered route,
 // so the shell stays prerendered while the filter-aware board streams in.

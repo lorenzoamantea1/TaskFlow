@@ -12,6 +12,8 @@ os.environ["SECRET_KEY"] = "test-secret-key-0123456789abcdef"
 os.environ["DEBUG"] = "true"
 os.environ["MEDIA_DIR"] = "/tmp/taskflow-test-media"
 os.environ["REDIS_URL"] = ""  # force in-memory fallback (pools leak across pytest loops)
+os.environ["SMTP_HOST"] = ""  # hermetic console mail: a dev .env relay would
+# otherwise really send (and slow) every register/reset during the suite
 os.environ["RATE_LIMIT_AUTH_PER_MIN"] = "1000000"
 os.environ["RATE_LIMIT_WRITE_PER_MIN"] = "1000000"
 os.environ["RATE_LIMIT_READ_PER_MIN"] = "1000000"

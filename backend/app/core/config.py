@@ -4,13 +4,15 @@ from functools import lru_cache
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Loopback + Tailscale (100.64.0.0/10 CGNAT range and *.ts.net MagicDNS
-# names, including bare short names like http://archlinux:3000), any port.
-# Single-label dotless hosts cannot resolve on the public internet. Used when
-# CORS_ORIGIN_REGEX is left empty.
+# Loopback + any IPv4 host (LAN, the 100.64.0.0/10 CGNAT/Tailscale range,
+# public IPs like http://87.9.208.171:3000) + Tailscale *.ts.net MagicDNS
+# names, including bare short names like http://archlinux:3000; any port.
+# Single-label dotless hosts cannot resolve on the public internet. Bearer
+# tokens (no cookies) mean a permissive origin list carries no CSRF risk.
+# Used when CORS_ORIGIN_REGEX is left empty.
 DEFAULT_CORS_ORIGIN_REGEX = (
     r"^https?://(localhost|127\.0\.0\.1|\[::1\]"
-    r"|100\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}"
+    r"|(?:\d{1,3}\.){3}\d{1,3}"
     r"|[A-Za-z0-9._-]+\.ts\.net"
     r"|[A-Za-z][A-Za-z0-9-]*)(:[0-9]{1,5})?$"
 )
@@ -65,6 +67,11 @@ class Settings(BaseSettings):
     # stops runaway clients and cheap read amplification (FTS `q`, unbounded
     # board reads) without touching normal interactive use.
     RATE_LIMIT_READ_PER_MIN: int = 600
+
+    # Public origin of the frontend app. Emails (verification / password
+    # reset) build their links from this — the default only fits local runs,
+    # set it to the real origin on public hosts.
+    APP_URL: str = "http://localhost:3000"
 
     # SMTP (optional; console logging used when unset)
     SMTP_HOST: str | None = None

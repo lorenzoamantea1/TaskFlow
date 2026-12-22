@@ -59,7 +59,13 @@ async def _find_valid_email_token(db: AsyncSession, raw: str, token_type: str) -
     return None
 
 
-async def register(db: AsyncSession, email: str, username: str, password: str) -> dict:
+async def register(
+    db: AsyncSession,
+    email: str,
+    username: str,
+    password: str,
+    email_base: str | None = None,
+) -> dict:
     email = email.strip().lower()
     # Usernames are stored lowercased (IMPROVEMENT_PLAN 4.1): the lookup and
     # the unique index then work on direct column equality, and "Bob"/"bob"
@@ -77,10 +83,11 @@ async def register(db: AsyncSession, email: str, username: str, password: str) -
     raw_verify = await _create_email_token(db, user, TOKEN_TYPE_VERIFICATION)
     # SMTP I/O must not block the event loop (smtplib is synchronous).
     await asyncio.to_thread(
-        email_service.send_email,
+        email_service.send_verification,
         user.email,
-        "Verify your TaskFlow email",
-        f"Welcome {user.username}! Verify your email: /api/auth/verify-email?token={raw_verify}",
+        user.username,
+        raw_verify,
+        email_base,
     )
 
     access = create_access_token(user.id, user.token_epoch)
@@ -158,17 +165,19 @@ async def logout(db: AsyncSession, refresh_token: str, user_id: int) -> None:
         await db.flush()
 
 
-async def forgot_password(db: AsyncSession, email: str) -> dict:
+async def forgot_password(
+    db: AsyncSession, email: str, email_base: str | None = None
+) -> dict:
     result: dict = {"ok": True}
     user = await user_repo.get_by_email(db, email)
     if user is None:
         return result
     raw = await _create_email_token(db, user, TOKEN_TYPE_PASSWORD_RESET)
     await asyncio.to_thread(
-        email_service.send_email,
+        email_service.send_password_reset,
         user.email,
-        "Reset your TaskFlow password",
-        f"Use this token to reset your password: {raw}",
+        raw,
+        email_base,
     )
     if settings.DEBUG:
         result["debug_token"] = raw
@@ -214,7 +223,9 @@ async def verify_email(db: AsyncSession, token: str) -> dict:
     return {"ok": True, "email": user.email}
 
 
-async def resend_verification(db: AsyncSession, user_id: int) -> dict:
+async def resend_verification(
+    db: AsyncSession, user_id: int, email_base: str | None = None
+) -> dict:
     """Re-send the verification email for an authenticated user.
 
     Always ``{"ok": true}`` — the response never reveals whether the account
@@ -235,10 +246,11 @@ async def resend_verification(db: AsyncSession, user_id: int) -> dict:
     raw_verify = await _create_email_token(db, user, TOKEN_TYPE_VERIFICATION)
     # SMTP I/O must not block the event loop (smtplib is synchronous).
     await asyncio.to_thread(
-        email_service.send_email,
+        email_service.send_verification,
         user.email,
-        "Verify your TaskFlow email",
-        f"Welcome {user.username}! Verify your email: /api/auth/verify-email?token={raw_verify}",
+        user.username,
+        raw_verify,
+        email_base,
     )
     if settings.DEBUG:
         # Mirror of register's debug_verification_token (DEVIATIONS.md):

@@ -121,7 +121,7 @@ export function Sidebar({
             return (
               <div key={item.href}>
                 {showGroup && (
-                  <p className="px-2.5 pb-1 pt-4 text-micro font-medium uppercase tracking-[0.06em] text-ink-3">
+                  <p className="px-2.5 pb-1 pt-4 text-caption font-medium text-ink-3">
                     {GROUP_LABELS[item.group]}
                   </p>
                 )}

@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   description: "Teams you belong to, their members and the projects they power.",
 };
 
+export const instant = false;
+
 export default function TeamsPage() {
   return <TeamsView />;
 }

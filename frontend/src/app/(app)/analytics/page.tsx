@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   description: "Throughput, priority mix, per-project completion and team workload.",
 };
 
+export const instant = false;
+
 export default function AnalyticsPage() {
   return <AnalyticsView />;
 }

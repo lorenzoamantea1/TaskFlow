@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   description: "Theme and display preferences for your TaskFlow workspace.",
 };
 
+export const instant = false;
+
 export default function SettingsPage() {
   return <SettingsView />;
 }

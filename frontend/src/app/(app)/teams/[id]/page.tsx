@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   description: "Members, settings and linked projects for one team.",
 };
 
+export const instant = false;
+
 export default function TeamPage() {
   return <TeamDetailView />;
 }

@@ -29,7 +29,7 @@ export function CodeBlock({ code, label }: { code: string; label?: string }) {
   return (
     <div className="relative overflow-hidden rounded-lg border border-line-strong bg-surface-2">
       {label && (
-        <div className="border-b border-line px-3 py-1.5 pr-10 text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+        <div className="border-b border-line px-3 py-1.5 pr-10 text-caption font-medium text-ink-3">
           {label}
         </div>
       )}

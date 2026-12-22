@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   description: "Assignments, comments, deadlines and invitations, newest first.",
 };
 
+export const instant = false;
+
 export default function NotificationsPage() {
   return <NotificationsView />;
 }

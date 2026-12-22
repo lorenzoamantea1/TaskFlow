@@ -2,6 +2,15 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Skeleton } from "@/components/ui/States";
 
+/*
+ * Instant navigation: the authenticated shell gates on a client-only auth
+ * store, so every segment below suspends during the optimistic validation
+ * render and Next drops it with an "instant-unrendered-segment" error.
+ * Each page under this layout therefore opts out with
+ * `export const instant = false`; client navigation to these routes is a
+ * plain RSC fetch either way.
+ */
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <Suspense fallback={<AppShellFallback />}>
