@@ -44,7 +44,7 @@ export function ChartTooltip({
   return (
     <div className="min-w-32 rounded-lg border border-line bg-surface px-3 py-2 shadow-e2">
       {label !== undefined && label !== null && label !== "" && (
-        <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+        <p className="text-micro font-medium text-ink-3">
           {labelFormatter ? labelFormatter(label) : label}
         </p>
       )}

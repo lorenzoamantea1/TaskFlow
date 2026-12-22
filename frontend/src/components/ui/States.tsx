@@ -37,7 +37,9 @@ export function SkeletonStats({ cards = 4 }: { cards?: number }) {
   );
 }
 
-function IconSquircle({
+/* A quiet single-colour mark above the state copy — no chip, no tint fill:
+   the icon only anchors the eye, the words carry the state. */
+function IconMark({
   children,
   tone = "neutral",
 }: {
@@ -45,12 +47,7 @@ function IconSquircle({
   tone?: "neutral" | "danger";
 }) {
   return (
-    <span
-      className={cn(
-        "grid h-10 w-10 shrink-0 place-items-center rounded-lg",
-        tone === "danger" ? "bg-danger-tint text-danger-text" : "bg-surface-2 text-ink-3",
-      )}
-    >
+    <span className={cn("shrink-0", tone === "danger" ? "text-danger-text" : "text-ink-3")}>
       {children}
     </span>
   );
@@ -83,7 +80,7 @@ export function EmptyState({
         className,
       )}
     >
-      <IconSquircle>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}</IconSquircle>
+      <IconMark>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}</IconMark>
       <div>
         <p className="text-body font-semibold text-ink-1">{title}</p>
         {description && (
@@ -116,9 +113,9 @@ export function ErrorState({
         className,
       )}
     >
-      <IconSquircle tone="danger">
+      <IconMark tone="danger">
         <AlertTriangle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-      </IconSquircle>
+      </IconMark>
       <div>
         <p className="text-body font-semibold text-ink-1">{title}</p>
         <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">
@@ -158,7 +155,7 @@ export function InlineEmpty({
 }) {
   return (
     <div className={cn("flex flex-col items-center gap-2 px-4 py-8 text-center", className)}>
-      <IconSquircle>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}</IconSquircle>
+      <IconMark>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}</IconMark>
       <p className="text-body font-semibold text-ink-1">{title}</p>
       {description && <p className="max-w-sm text-ui text-ink-3">{description}</p>}
       {action}
@@ -184,9 +181,9 @@ export function InlineError({
       role="alert"
       className={cn("flex flex-col items-center gap-2 px-4 py-8 text-center", className)}
     >
-      <IconSquircle tone="danger">
+      <IconMark tone="danger">
         <AlertTriangle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-      </IconSquircle>
+      </IconMark>
       <p className="text-body font-semibold text-ink-1">{title}</p>
       {message && <p className="max-w-sm text-ui text-ink-3">{message}</p>}
       {onRetry && (

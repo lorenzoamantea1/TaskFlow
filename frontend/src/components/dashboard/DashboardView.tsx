@@ -1,18 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock3,
-  FolderKanban,
-  TrendingUp,
-} from "lucide-react";
 import dynamic from "next/dynamic";
 import { PageHeader, SectionCard, StatCard } from "@/components/shell/Blocks";
 import { ActivitySentence } from "@/components/activity/ActivitySentence";
 import { Avatar } from "@/components/ui/Avatar";
-import { Icon } from "@/components/ui/Icon";
 import { ErrorState, InlineError, Skeleton, SkeletonStats } from "@/components/ui/States";
 import { useAnalyticsOverview, useAnalyticsTasks } from "@/hooks/useAnalytics";
 import { useAuthStore } from "@/stores/auth";
@@ -95,7 +87,7 @@ export function DashboardView() {
     <>
       <PageHeader
         title={`Welcome back, ${user?.username ?? "friend"}`}
-        description="Your workload at a glance — projects, deadlines and what moved this week."
+        description="Projects, deadlines and what moved this week."
       />
 
       {/* Stat row: 2×2 on mobile/tablet (plan §8), 4-across from lg. Each
@@ -105,7 +97,6 @@ export function DashboardView() {
           label="Projects"
           value={overview.total_projects}
           hint="Visible to you"
-          icon={<Icon icon={FolderKanban} className="h-4 w-4" />}
           href="/projects"
         />
         <StatCard
@@ -113,7 +104,6 @@ export function DashboardView() {
           value={overview.active_tasks}
           hint="Not completed yet"
           tone="info"
-          icon={<Icon icon={Clock3} className="h-4 w-4" />}
           href="/search?status=todo,in_progress,in_review"
         />
         <StatCard
@@ -121,7 +111,6 @@ export function DashboardView() {
           value={overview.completed_tasks}
           hint={`${overview.tasks_completed_last_7_days} in the last 7 days`}
           tone="success"
-          icon={<Icon icon={CheckCircle2} className="h-4 w-4" />}
           href="/search?status=completed"
         />
         <StatCard
@@ -129,7 +118,6 @@ export function DashboardView() {
           value={overview.overdue_tasks}
           hint="Past their due date"
           tone={overview.overdue_tasks > 0 ? "danger" : "default"}
-          icon={<Icon icon={AlertTriangle} className="h-4 w-4" />}
           href="/search?overdue=1"
         />
       </div>
@@ -156,7 +144,7 @@ export function DashboardView() {
             />
           ) : weekly.length === 0 ? (
             <p className="py-8 text-center text-ui text-ink-3">
-              No completed tasks yet — close a card and it shows up here.
+              No completed tasks yet. Close a card and it shows up here.
             </p>
           ) : (
             <div className="h-52 w-full">
@@ -171,9 +159,9 @@ export function DashboardView() {
             </div>
           )}
           <div className="mt-3 flex flex-wrap gap-4 text-caption text-ink-3">
-            <span className="inline-flex items-center gap-1">
-              <Icon icon={TrendingUp} className="h-3.5 w-3.5" />
+            <span>
               <span className="num">{overview.tasks_completed_last_30_days}</span>
+              {" "}
               completed in 30 days
             </span>
             <span>

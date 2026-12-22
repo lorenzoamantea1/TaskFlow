@@ -33,9 +33,10 @@ import { formatRelative } from "@/utils/dates";
 import { cn } from "@/utils/cn";
 
 /*
- * Notification icon + tint families (plan §4.9): one icon per type, and the
- * type chip uses a quiet tint pair by family — social = accent, deadline =
- * amber family, danger = red family.
+ * Notification icon + tint families (plan §4.9): one icon per type, tinted by
+ * family — social = accent, deadline = amber family, danger = red family.
+ * Icons carry the colour only (no background chip); the type pill below the
+ * title keeps the tint pair.
  */
 const TYPE_ICONS: Record<NotificationType, typeof Bell> = {
   assignment: UserPlus,
@@ -47,25 +48,21 @@ const TYPE_ICONS: Record<NotificationType, typeof Bell> = {
   mention: AtSign,
 };
 
-const TYPE_CHIP: Record<NotificationType, string> = {
-  assignment: "bg-accent-soft text-accent-strong ring-accent/25",
-  comment: "bg-accent-soft text-accent-strong ring-accent/25",
-  mention: "bg-accent-soft text-accent-strong ring-accent/25",
-  invitation: "bg-accent-soft text-accent-strong ring-accent/25",
-  status_change: "bg-accent-soft text-accent-strong ring-accent/25",
-  deadline: "bg-status-in-review-tint text-status-in-review-text ring-status-in-review-dot/25",
-  overdue: "bg-danger-tint text-danger-text ring-danger/25",
-};
+/* Three urgency classes, not seven rows: the calm types (assignment,
+   comment, mention, invitation, status change) share one quiet tint. */
+function typeChipClass(type: NotificationType): string {
+  if (type === "deadline") {
+    return "bg-status-in-review-tint text-status-in-review-text ring-status-in-review-dot/25";
+  }
+  if (type === "overdue") return "bg-danger-tint text-danger-text ring-danger/25";
+  return "bg-accent-soft text-accent-strong ring-accent/25";
+}
 
-const TYPE_SQUIRCLE: Record<NotificationType, string> = {
-  assignment: "bg-accent-soft text-accent-strong",
-  comment: "bg-accent-soft text-accent-strong",
-  mention: "bg-accent-soft text-accent-strong",
-  invitation: "bg-accent-soft text-accent-strong",
-  status_change: "bg-accent-soft text-accent-strong",
-  deadline: "bg-status-in-review-tint text-status-in-review-text",
-  overdue: "bg-danger-tint text-danger-text",
-};
+function typeIconClass(type: NotificationType): string {
+  if (type === "deadline") return "text-status-in-review-text";
+  if (type === "overdue") return "text-danger-text";
+  return "text-accent-strong";
+}
 
 /** Chip styling shared by the "All" and per-type filter chips. */
 function chipClass(active: boolean): string {
@@ -231,14 +228,13 @@ export function NotificationsView() {
                     item.is_read ? "bg-canvas" : "bg-surface",
                   )}
                 >
-                  <span
+                  <Icon
+                    icon={IconComponent}
                     className={cn(
-                      "mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md",
-                      TYPE_SQUIRCLE[item.type],
+                      "mt-0.5 h-4 w-4 shrink-0",
+                      typeIconClass(item.type),
                     )}
-                  >
-                    <Icon icon={IconComponent} className="h-4 w-4" />
-                  </span>
+                  />
                   <button
                     type="button"
                     className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -267,7 +263,7 @@ export function NotificationsView() {
                     </p>
                     <p className="mt-0.5 truncate text-caption text-ink-2">{item.message}</p>
                     <p className="mt-1 flex items-center gap-2 text-micro text-ink-3">
-                      <PillBadge className={TYPE_CHIP[item.type]}>
+                      <PillBadge className={typeChipClass(item.type)}>
                         {NOTIFICATION_TYPE_LABELS[item.type]}
                       </PillBadge>
                       <span className="num">{formatRelative(item.created_at)}</span>

@@ -48,7 +48,7 @@ export default function GlobalError({
           </h1>
           <p className="mx-auto mt-2 max-w-sm text-ui text-ink-3">
             The application could not recover from an unexpected error. Try
-            again — if the problem persists, a full page reload usually clears
+            again. If the problem persists, a full page reload usually clears
             it.
           </p>
           <div className="mt-6 flex justify-center">

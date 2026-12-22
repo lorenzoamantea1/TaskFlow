@@ -347,13 +347,13 @@ export function McpView() {
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-line">
-                <th scope="col" className="px-2 py-2 text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                <th scope="col" className="px-2 py-2 text-caption font-medium text-ink-3">
                   Variable
                 </th>
-                <th scope="col" className="px-2 py-2 text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                <th scope="col" className="px-2 py-2 text-caption font-medium text-ink-3">
                   Mode
                 </th>
-                <th scope="col" className="px-2 py-2 text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+                <th scope="col" className="px-2 py-2 text-caption font-medium text-ink-3">
                   What it does
                 </th>
               </tr>
@@ -392,7 +392,6 @@ export function McpView() {
                     <th
                       colSpan={3}
                       scope="rowgroup"
-                      className="pb-1.5 pt-8 text-left text-caption font-semibold uppercase tracking-[0.04em] text-ink-3"
                     >
                       {group.title}
                     </th>

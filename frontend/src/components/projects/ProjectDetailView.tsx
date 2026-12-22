@@ -323,7 +323,7 @@ export function ProjectDetailView() {
 function MetaCell({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
+      <p className="text-caption font-medium text-ink-3">
         {label}
       </p>
       <div className="mt-0.5">{children}</div>

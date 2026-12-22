@@ -73,14 +73,12 @@ export function StatCard({
   value,
   hint,
   tone = "default",
-  icon,
   href,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   tone?: "default" | "danger" | "success" | "info";
-  icon?: ReactNode;
   /** Whole-card deep link: same anatomy, plus hover/focus affordances. */
   href?: string;
 }) {
@@ -92,13 +90,7 @@ export function StatCard({
   };
   const body = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
-          {label}
-        </p>
-        <span className="text-ink-3">{icon}</span>
-      </div>
-      <p className={`mt-2 text-stat font-semibold tabular-nums ${tones[tone]}`}>{value}</p>
+      <p className="text-caption font-medium text-ink-2">{label}</p>
       {hint && <p className="mt-1 text-caption text-ink-3">{hint}</p>}
     </>
   );

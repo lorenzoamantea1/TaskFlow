@@ -43,7 +43,7 @@ const FEATURES = [
   {
     icon: ShieldCheck,
     title: "Permission-aware UI",
-    body: "Viewers see, members do, admins manage — mirrors the API's RBAC rules.",
+    body: "Viewers see, members do, admins manage. The UI mirrors the API's RBAC rules.",
   },
 ];
 
@@ -69,16 +69,12 @@ export default function LandingPage() {
         {/* Hero split: solid display headline + the product as artifact. */}
         <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center rounded-sm border border-line bg-surface px-2.5 py-1 text-micro font-medium text-ink-2">
-              Projects · Tasks · Teams · Analytics
-            </span>
-            <h1 className="mt-4 text-[2.75rem] font-semibold leading-[1.1] tracking-[-0.02em] text-ink-1">
               Plan the work. Then watch it move.
             </h1>
             <p className="mt-4 text-base text-ink-2">
               {APP_NAME} pairs a fast kanban board with teams, comments, attachments
-              and analytics, so your project never loses its status — and your
-              weekly report writes itself.
+              and analytics, so your project never loses its status. The weekly
+              report writes itself.
             </p>
             <div className="mt-8">
               <Suspense fallback={<div className="h-10 w-64 skeleton" />}>
@@ -97,16 +93,13 @@ export default function LandingPage() {
               Everything a small team needs
             </h2>
             <p className="mt-2 max-w-xl text-ui text-ink-2">
-              No configuration marathon — create a project, invite people, drag the
-              first card.
+              Create a project, invite people, drag the first card. No
+              configuration marathon.
             </p>
             <div className="mt-8 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
               {FEATURES.map((feature) => (
                 <div key={feature.title} className="bg-surface p-6">
-                  <span className="grid h-10 w-10 place-items-center rounded-md bg-accent-soft text-accent">
-                    <Icon icon={feature.icon} className="h-5 w-5" />
-                  </span>
-                  <h3 className="mt-3 text-body font-semibold text-ink-1">
+                    <Icon icon={feature.icon} className="h-4 w-4 shrink-0 text-ink-3" />
                     {feature.title}
                   </h3>
                   <p className="mt-1 text-ui text-ink-2">{feature.body}</p>
@@ -121,7 +114,7 @@ export default function LandingPage() {
           <div className="flex flex-col items-start justify-between gap-6 rounded-lg bg-surface-2 p-8 sm:flex-row sm:items-center sm:p-10">
             <div>
               <h2 className="text-2xl font-semibold tracking-[-0.01em] text-ink-1">
-                Ready to see your week close out?
+                One board for the whole team.
               </h2>
               <p className="mt-1 text-ui text-ink-2">
                 Registration takes under a minute. No credit card, no seat minimums.
@@ -136,7 +129,7 @@ export default function LandingPage() {
 
       <footer className="border-t border-line py-6 text-ui text-ink-3">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
-          <span>© {APP_NAME} — built for small teams</span>
+          <span>© 2026 {APP_NAME}. Built for small teams.</span>
           <span className="flex gap-4">
             <Link href="/login" className="hover:text-accent-strong">
               Sign in

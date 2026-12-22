@@ -265,7 +265,6 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
 
           <section className="group/desc">
             <header className="flex items-center gap-1">
-              <h2 className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
                 Description
               </h2>
               {canEdit && !editingDescription && (
@@ -328,7 +327,6 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
 
           <section>
             <header className="flex items-center gap-2">
-              <h2 className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
                 Tags
               </h2>
               {canEdit && !editingTags && (

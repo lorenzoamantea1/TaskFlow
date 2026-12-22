@@ -50,7 +50,6 @@ export function SubtaskSection({
   return (
     <section>
       <header className="flex items-center gap-2">
-        <h2 className="text-micro font-medium uppercase tracking-[0.04em] text-ink-3">
           Subtasks
         </h2>
         {/* audit-8 a11y P3-8: aria-label on a generic span is ignored; the

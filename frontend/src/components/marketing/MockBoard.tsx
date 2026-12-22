@@ -13,7 +13,7 @@ interface MockCard {
   title: string;
   tag?: string;
   overdue?: boolean;
-  people: number;
+  people: string[];
 }
 
 const COLUMNS: { title: string; dot: string; cards: MockCard[] }[] = [
@@ -21,22 +21,22 @@ const COLUMNS: { title: string; dot: string; cards: MockCard[] }[] = [
     title: "Todo",
     dot: "bg-status-todo-dot",
     cards: [
-      { title: "Draft the Q1 launch plan", tag: "planning", people: 2 },
-      { title: "Audit onboarding emails", people: 1 },
+      { title: "Draft the Q1 launch plan", tag: "planning", people: ["AL", "MK"] },
+      { title: "Audit onboarding emails", people: ["JD"] },
     ],
   },
   {
     title: "In progress",
     dot: "bg-status-in-progress-dot",
     cards: [
-      { title: "Revise pricing page copy", tag: "copy", people: 3 },
-      { title: "Fix mobile nav overflow", overdue: true, people: 1 },
+      { title: "Revise pricing page copy", tag: "copy", people: ["MK", "AL", "JD"] },
+      { title: "Fix mobile nav overflow", overdue: true, people: ["JD"] },
     ],
   },
   {
     title: "Done",
     dot: "bg-status-completed-dot",
-    cards: [{ title: "Ship dark mode", people: 2 }],
+    cards: [{ title: "Ship dark mode", people: ["AL", "MK"] }],
   },
 ];
 
@@ -81,11 +81,12 @@ export function MockBoard({ className }: { className?: string }) {
                   </span>
                 )}
                 <span className="ml-auto flex -space-x-1">
-                  {Array.from({ length: card.people }).map((_, index) => (
+                  {card.people.map((person, index) => (
                     <span
                       key={index}
-                      className="h-3 w-3 rounded-full bg-surface-3 ring-1 ring-surface"
-                    />
+                    >
+                      {person}
+                    </span>
                   ))}
                 </span>
               </div>

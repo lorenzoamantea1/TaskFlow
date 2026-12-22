@@ -304,7 +304,7 @@ function PaletteDialog({
                 )}
               />
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              <span className="shrink-0 text-micro uppercase tracking-[0.04em] text-ink-3">
+              <span className="shrink-0 text-micro text-ink-3">
                 {item.hint ?? item.group}
               </span>
             </button>
