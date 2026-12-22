@@ -43,9 +43,7 @@ test("expired access token: silent refresh keeps the session alive", async ({
 
   // bootstrap() → GET /me 401 → POST /auth/refresh → retry: still signed in.
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(
-    page.getByRole("heading", { name: `Welcome back, ${user.username}` }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
   // The tampered token was replaced by the rotated pair from /auth/refresh.
   const after = await readAuthState(page);
@@ -61,9 +59,7 @@ test("dead session: navigate → redirect to /login, no stale user data", async 
   const user = makeUser("s401dead");
   await registerViaApi(request, user);
   await loginViaUi(page, user);
-  await expect(
-    page.getByRole("heading", { name: `Welcome back, ${user.username}` }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
   // Force-logout semantics: both tokens are now useless. The failed refresh
   // attempt still counts against the auth rate limit — reserve the slot.

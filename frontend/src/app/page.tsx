@@ -69,6 +69,7 @@ export default function LandingPage() {
         {/* Hero split: solid display headline + the product as artifact. */}
         <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2">
           <div className="max-w-2xl">
+            <h1 className="text-4xl font-medium leading-[1.05] tracking-normal sm:text-[3.5rem] sm:tracking-[-0.02em]">
               Plan the work. Then watch it move.
             </h1>
             <p className="mt-4 text-base text-ink-2">
@@ -86,10 +87,10 @@ export default function LandingPage() {
         </section>
 
         {/* Features: borderless cells separated by hairlines (gap-px on a
-            line-colored track), accent icons on tinted squircles. */}
+            line-colored track), quiet 16px line icons in muted ink. */}
         <section className="border-y border-line bg-surface">
           <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-            <h2 className="text-2xl font-semibold tracking-[-0.01em] text-ink-1">
+            <h2 className="text-2xl font-medium text-ink-1">
               Everything a small team needs
             </h2>
             <p className="mt-2 max-w-xl text-ui text-ink-2">
@@ -99,6 +100,7 @@ export default function LandingPage() {
             <div className="mt-8 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
               {FEATURES.map((feature) => (
                 <div key={feature.title} className="bg-surface p-6">
+                  <h3 className="flex items-center gap-2 text-body font-medium text-ink-1">
                     <Icon icon={feature.icon} className="h-4 w-4 shrink-0 text-ink-3" />
                     {feature.title}
                   </h3>
@@ -113,7 +115,7 @@ export default function LandingPage() {
         <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
           <div className="flex flex-col items-start justify-between gap-6 rounded-lg bg-surface-2 p-8 sm:flex-row sm:items-center sm:p-10">
             <div>
-              <h2 className="text-2xl font-semibold tracking-[-0.01em] text-ink-1">
+              <h2 className="text-2xl font-medium text-ink-1">
                 One board for the whole team.
               </h2>
               <p className="mt-1 text-ui text-ink-2">

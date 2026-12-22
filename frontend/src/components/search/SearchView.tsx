@@ -242,7 +242,7 @@ export function SearchView() {
             type="search"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="Title, description or tag…"
+            placeholder="Title, description or tag"
             aria-label="Search tasks"
             className="field-input h-9 py-0 pl-9"
             autoFocus
@@ -402,7 +402,7 @@ export function SearchView() {
             <section key={projectId}>
               {/* Sticky 11px group header (plan §4.13). */}
               <div className="sticky top-14 z-10 -mx-1 flex items-baseline justify-between gap-2 bg-canvas px-1 py-1.5">
-                <h2 className="truncate text-micro font-semibold text-ink-2">
+                <h2 className="truncate text-micro font-medium text-ink-2">
                   <Link
                     href={`/projects/${projectId}`}
                     className="hover:text-accent-strong"

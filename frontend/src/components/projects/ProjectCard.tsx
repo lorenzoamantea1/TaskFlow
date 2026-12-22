@@ -57,7 +57,7 @@ export function ProjectCard({
       />
 
       <div className="flex items-start justify-between gap-3">
-        <h3 className="min-w-0 truncate text-body font-semibold text-ink-1">
+        <h3 className="min-w-0 truncate text-body font-medium text-ink-1">
           <Link href={`/projects/${project.id}`} className="hover:text-accent-strong">
             {project.name}
           </Link>

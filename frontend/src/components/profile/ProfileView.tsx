@@ -117,7 +117,7 @@ export function ProfileView() {
       <section className="card mb-4 flex items-start gap-4 p-5">
         <Avatar name={user.username} avatarUrl={user.avatar_url} size="lg" />
         <div className="min-w-0">
-          <h2 className="truncate text-xl font-semibold tracking-[-0.01em] text-ink-1">
+          <h2 className="truncate text-xl font-medium text-ink-1">
             {user.username}
           </h2>
           <p className="truncate text-ui text-ink-3">{user.email}</p>

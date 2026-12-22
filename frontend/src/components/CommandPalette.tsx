@@ -244,7 +244,7 @@ function PaletteDialog({
               setActiveIndex(0);
             }}
             onKeyDown={onKeyDown}
-            placeholder="Search pages, projects, actions…"
+            placeholder="Search pages, projects, actions"
             aria-label="Command palette search"
             // audit-8 a11y P2-3: activedescendant pattern needs the combobox
             // role + expanded state; the listbox below is always rendered

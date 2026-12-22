@@ -53,10 +53,10 @@ export function MockBoard({ className }: { className?: string }) {
         <div key={column.title} className="flex min-w-0 flex-col gap-2">
           <div className="flex items-center gap-1.5 px-1">
             <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", column.dot)} />
-            <span className="truncate text-micro font-semibold text-ink-1">
+            <span className="truncate text-micro font-medium text-ink-1">
               {column.title}
             </span>
-            <span className="ml-auto rounded-full bg-surface-2 px-1.5 font-mono text-[10px] font-medium tabular-nums text-ink-3">
+            <span className="ml-auto rounded-full bg-surface-2 px-1.5 font-mono text-micro font-medium tabular-nums text-ink-3">
               {column.cards.length}
             </span>
           </div>
@@ -84,6 +84,7 @@ export function MockBoard({ className }: { className?: string }) {
                   {card.people.map((person, index) => (
                     <span
                       key={index}
+                      className="grid h-4 w-4 place-items-center rounded-full bg-accent-soft text-[8px] font-semibold text-accent-strong ring-1 ring-surface"
                     >
                       {person}
                     </span>

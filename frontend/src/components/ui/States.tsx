@@ -82,7 +82,7 @@ export function EmptyState({
     >
       <IconMark>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}</IconMark>
       <div>
-        <p className="text-body font-semibold text-ink-1">{title}</p>
+        <p className="text-body font-medium text-ink-1">{title}</p>
         {description && (
           <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">{description}</p>
         )}
@@ -117,7 +117,7 @@ export function ErrorState({
         <AlertTriangle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
       </IconMark>
       <div>
-        <p className="text-body font-semibold text-ink-1">{title}</p>
+        <p className="text-body font-medium text-ink-1">{title}</p>
         <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">
           {message ?? "The request could not be completed."}
         </p>
@@ -156,7 +156,7 @@ export function InlineEmpty({
   return (
     <div className={cn("flex flex-col items-center gap-2 px-4 py-8 text-center", className)}>
       <IconMark>{icon ?? <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}</IconMark>
-      <p className="text-body font-semibold text-ink-1">{title}</p>
+      <p className="text-body font-medium text-ink-1">{title}</p>
       {description && <p className="max-w-sm text-ui text-ink-3">{description}</p>}
       {action}
     </div>
@@ -184,7 +184,7 @@ export function InlineError({
       <IconMark tone="danger">
         <AlertTriangle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
       </IconMark>
-      <p className="text-body font-semibold text-ink-1">{title}</p>
+      <p className="text-body font-medium text-ink-1">{title}</p>
       {message && <p className="max-w-sm text-ui text-ink-3">{message}</p>}
       {onRetry && (
         <button

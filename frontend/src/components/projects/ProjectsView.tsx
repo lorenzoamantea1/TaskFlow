@@ -134,7 +134,7 @@ export function ProjectsView() {
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search name or description…"
+            placeholder="Search name or description"
             aria-label="Search projects"
             className="pl-9"
           />

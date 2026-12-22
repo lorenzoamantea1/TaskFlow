@@ -251,7 +251,7 @@ export function NotificationsView() {
                       <span
                         className={cn(
                           "truncate text-ui",
-                          item.is_read ? "font-medium text-ink-2" : "font-semibold text-ink-1",
+                          item.is_read ? "font-medium text-ink-2" : "font-medium text-ink-1",
                         )}
                       >
                         {/* audit-8 a11y P3-15: mirror the popover's sr-only

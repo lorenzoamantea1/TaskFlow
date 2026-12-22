@@ -112,7 +112,7 @@ export function TaskFormModal({
             id="task-description"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="Markdown-ish details…"
+            placeholder="Markdown-ish details"
             // Server cap (audit-7 F4): descriptions are Field(max_length=65536).
             maxLength={65536}
           />

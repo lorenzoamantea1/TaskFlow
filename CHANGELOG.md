@@ -5,6 +5,25 @@ the pinned wire format in `API_CONTRACT.md`.
 
 ## [Unreleased]
 
+### Changed — interface polish
+
+Unslop pass over the whole app (shared components carry most of it):
+
+- **Greetings give way to context titles**: the dashboard heading is now
+  `Dashboard` (the description line keeps the week context) and the login
+  card reads `Sign in`; the vitest and e2e asserts moved with them.
+- **Weights settle at 400–500**: page titles, card titles and stat figures
+  move from semibold to medium — hierarchy comes from size and colour now;
+  negative tracking survives only on the 56px hero headline.
+- **Hero headline joins the type scale**: 36px on mobile, 56px from `sm`.
+- **Placeholders read as labels, not invitations**: `Search tasks`,
+  `Write a comment`, `Add subtask`, `Filter tasks` and the rest lose their
+  trailing ellipsis; the @mention hint moves to the comment composer's
+  caption row.
+- **Off-grid heights return to the 4px scale** (`Live` pill 24px, count
+  badges 20px) and the progress bar animates `transform` (scaleX) instead
+  of `transition-all` on width.
+
 Correctness & safety quick wins — improvement-plan Batch 1 (historical).
 
 ### Fixed — visual polish audit

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Sign in" };
 
 export default function LoginPage() {
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to pick up where you left off.">
+    <AuthShell title="Sign in" subtitle="Pick up where you left off.">
       <LoginForm />
     </AuthShell>
   );

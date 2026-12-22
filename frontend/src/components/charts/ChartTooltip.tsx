@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /*
  * Custom Recharts tooltip (plan §7): surface sheet, hairline border, e2
- * elevation, 12px; 11px uppercase --ink-3 label; value rows of dot + series
+ * elevation, 12px; 11px --ink-3 label; value rows of dot + series
  * label + mono number. Replaces the old inline `contentStyle` objects.
  *
  * Passed to `<Tooltip content={<ChartTooltip … />} />`; Recharts clones the

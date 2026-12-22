@@ -50,7 +50,7 @@ export function ProjectListRow({
       <div className="min-w-0 flex-1 basis-64">
         <Link
           href={`/projects/${project.id}`}
-          className="block truncate text-body font-semibold text-ink-1 hover:text-accent-strong"
+          className="block truncate text-body font-medium text-ink-1 hover:text-accent-strong"
         >
           {project.name}
         </Link>

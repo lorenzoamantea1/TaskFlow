@@ -72,7 +72,7 @@ export function NotificationsPopover({ unread }: { unread: number }) {
           className="animate-menu-in absolute right-0 top-full z-30 mt-1.5 w-[calc(100vw-2rem)] max-w-sm origin-top-right overflow-hidden rounded-lg border border-line bg-surface shadow-e2 sm:w-80"
         >
           <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
-            <p className="text-ui font-semibold text-ink-1">Notifications</p>
+            <p className="text-ui font-medium text-ink-1">Notifications</p>
             <button
               type="button"
               disabled={unread === 0 || markAllRead.isPending}
@@ -129,7 +129,7 @@ export function NotificationsPopover({ unread }: { unread: number }) {
                             className={cn(
                               "truncate text-ui",
                               !item.is_read
-                                ? "font-semibold text-ink-1"
+                                ? "font-medium text-ink-1"
                                 : "font-medium text-ink-2",
                             )}
                           >

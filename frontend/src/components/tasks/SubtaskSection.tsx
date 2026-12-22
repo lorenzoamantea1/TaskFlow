@@ -50,6 +50,7 @@ export function SubtaskSection({
   return (
     <section>
       <header className="flex items-center gap-2">
+        <h2 className="text-caption font-medium text-ink-2">
           Subtasks
         </h2>
         {/* audit-8 a11y P3-8: aria-label on a generic span is ignored; the
@@ -137,7 +138,7 @@ export function SubtaskSection({
               type="text"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder="Add subtask…"
+              placeholder="Add subtask"
               aria-label="Add subtask"
               maxLength={255}
               className="h-8 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-2 px-2.5 text-ui text-ink-1 outline-none transition-colors placeholder:text-ink-3 focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"

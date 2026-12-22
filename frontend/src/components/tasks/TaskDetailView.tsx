@@ -205,7 +205,7 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
           {/* Editable heading: document text at rest, input only while editing. */}
           {canEdit && !editingTitle ? (
             <div className="group/title flex items-start gap-2">
-              <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-[-0.01em] text-ink-1">
+              <h1 className="min-w-0 flex-1 text-xl font-medium text-ink-1">
                 {task.title}
               </h1>
               <button
@@ -257,7 +257,7 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
               </div>
             </div>
           ) : (
-            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink-1">
+            <h1 className="text-xl font-medium text-ink-1">
               {task.title}
             </h1>
           )}
@@ -265,6 +265,7 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
 
           <section className="group/desc">
             <header className="flex items-center gap-1">
+              <h2 className="text-caption font-medium text-ink-2">
                 Description
               </h2>
               {canEdit && !editingDescription && (
@@ -327,6 +328,7 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
 
           <section>
             <header className="flex items-center gap-2">
+              <h2 className="text-caption font-medium text-ink-2">
                 Tags
               </h2>
               {canEdit && !editingTags && (
@@ -552,7 +554,7 @@ function TaskWorkspace({ task }: { task: import("@/types/api").Task }) {
 function RailCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="card p-4">
-      <h2 className="text-body font-semibold text-ink-1">{title}</h2>
+      <h2 className="text-body font-medium text-ink-1">{title}</h2>
       {children}
     </section>
   );

@@ -38,7 +38,7 @@ function ToastRow({ toast }: { toast: Toast }) {
     >
       {ICONS[toast.variant]}
       <div className="min-w-0 flex-1">
-        <p className="text-ui font-semibold text-ink-1">
+        <p className="text-ui font-medium text-ink-1">
           {toast.title}
         </p>
         {toast.description && (

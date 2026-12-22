@@ -88,15 +88,15 @@ beforeEach(() => {
 });
 
 describe("DashboardView", () => {
-  it("greets the user and shows the stat row", async () => {
+  it("shows the page title and the stat row", async () => {
     mockFetch("GET", /\/api\/analytics\/overview$/, { json: overview() });
     mockFetch("GET", /\/api\/analytics\/tasks$/, { json: WEEKLY_EMPTY });
     renderWithQueryClient(<DashboardView />);
 
     await waitFor(() =>
-      expect(screen.getByText(/Welcome back, lorenzo/)).toBeInTheDocument(),
+      expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument(),
     );
-    // The greeting also renders inside the skeleton branch — wait for the
+    // The title also renders inside the skeleton branch — wait for the
     // real stat row before asserting on values.
     await waitFor(() => expect(screen.getByText("Projects")).toBeInTheDocument());
     expect(screen.getByText("3")).toBeInTheDocument();

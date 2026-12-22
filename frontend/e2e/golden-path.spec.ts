@@ -42,9 +42,7 @@ test("register → login → project → task → kanban drag", async ({ page })
     await retry;
   }
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(
-    page.getByRole("heading", { name: `Welcome back, ${user.username}` }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
   // 2 · Sign out through the account menu, back to /login.
   await page.locator("header button[aria-haspopup='menu']").first().click();

@@ -24,7 +24,7 @@ export function PageHeader({
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold tracking-[-0.01em] text-ink-1">
+          <h1 className="truncate text-2xl font-medium text-ink-1">
             {title}
           </h1>
           {description && (
@@ -55,7 +55,7 @@ export function SectionCard({
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            {title && <h2 className="text-base font-semibold text-ink-1">{title}</h2>}
+            {title && <h2 className="text-base font-medium text-ink-1">{title}</h2>}
             {description && (
               <p className="mt-0.5 text-caption text-ink-3">{description}</p>
             )}
@@ -91,6 +91,7 @@ export function StatCard({
   const body = (
     <>
       <p className="text-caption font-medium text-ink-2">{label}</p>
+      <p className={`mt-1.5 text-stat font-medium tabular-nums ${tones[tone]}`}>{value}</p>
       {hint && <p className="mt-1 text-caption text-ink-3">{hint}</p>}
     </>
   );

@@ -232,7 +232,7 @@ function TeamCard({
         className="absolute inset-0 rounded-lg"
       />
       <div className="flex items-start justify-between gap-3">
-        <h2 className="min-w-0 truncate text-body font-semibold text-ink-1">
+        <h2 className="min-w-0 truncate text-body font-medium text-ink-1">
           <Link href={`/teams/${team.id}`} className="hover:text-accent-strong">
             {team.name}
           </Link>

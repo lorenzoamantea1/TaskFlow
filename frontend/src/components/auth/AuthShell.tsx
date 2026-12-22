@@ -25,7 +25,7 @@ export function AuthShell({
       <main className="flex flex-1 flex-col">
         <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
           <div className="w-full max-w-[400px]">
-            <h1 className="text-2xl font-semibold tracking-[-0.01em] text-ink-1">
+            <h1 className="text-2xl font-medium text-ink-1">
               {title}
             </h1>
             {subtitle && <p className="mt-1 text-ui text-ink-3">{subtitle}</p>}

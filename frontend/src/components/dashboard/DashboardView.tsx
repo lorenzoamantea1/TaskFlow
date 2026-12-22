@@ -7,7 +7,6 @@ import { ActivitySentence } from "@/components/activity/ActivitySentence";
 import { Avatar } from "@/components/ui/Avatar";
 import { ErrorState, InlineError, Skeleton, SkeletonStats } from "@/components/ui/States";
 import { useAnalyticsOverview, useAnalyticsTasks } from "@/hooks/useAnalytics";
-import { useAuthStore } from "@/stores/auth";
 import {
   daysUntil,
   formatDate,
@@ -31,14 +30,13 @@ const ThroughputChart = dynamic(() => import("@/components/charts/ThroughputChar
  * deep-links into the search page's filter matrix (Batch 6 §4).
  */
 export function DashboardView() {
-  const user = useAuthStore((state) => state.user);
   const overviewQuery = useAnalyticsOverview();
   const weeklyQuery = useAnalyticsTasks();
 
   if (overviewQuery.isLoading) {
     return (
       <>
-        <PageHeader title={`Welcome back, ${user?.username ?? "friend"}`} />
+        <PageHeader title="Dashboard" />
         <SkeletonStats />
         <div className="mt-6 grid gap-4 xl:grid-cols-3">
           <div className="card p-5 xl:col-span-2">
@@ -69,7 +67,7 @@ export function DashboardView() {
   if (overviewQuery.isError || !overviewQuery.data) {
     return (
       <>
-        <PageHeader title={`Welcome back, ${user?.username ?? "friend"}`} />
+        <PageHeader title="Dashboard" />
         <ErrorState
           title="Dashboard could not load"
           message={overviewQuery.error instanceof Error ? overviewQuery.error.message : undefined}
@@ -86,7 +84,7 @@ export function DashboardView() {
   return (
     <>
       <PageHeader
-        title={`Welcome back, ${user?.username ?? "friend"}`}
+        title="Dashboard"
         description="Projects, deadlines and what moved this week."
       />
 

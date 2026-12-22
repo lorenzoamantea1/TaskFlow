@@ -43,7 +43,7 @@ export default function GlobalError({
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-lg bg-ink-1 text-canvas">
             <KanbanSquare className="h-6 w-6" aria-hidden="true" />
           </span>
-          <h1 className="mt-4 text-xl font-semibold tracking-[-0.01em] text-ink-1">
+          <h1 className="mt-4 text-xl font-medium text-ink-1">
             {APP_NAME} hit a critical error
           </h1>
           <p className="mx-auto mt-2 max-w-sm text-ui text-ink-3">

@@ -135,7 +135,7 @@ export function Topbar({
       onKeyDown={(event) => {
         if (event.key === "Escape") event.currentTarget.blur();
       }}
-      placeholder="Search all tasks…"
+      placeholder="Search tasks"
       aria-label="Search tasks"
       aria-keyshortcuts="/"
       className="h-9 w-full rounded-md border border-transparent bg-surface-2 pl-9 pr-9 text-ui text-ink-1 outline-none transition-colors placeholder:text-ink-3 focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"
@@ -162,7 +162,7 @@ export function Topbar({
         {!query && (
           <kbd
             aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-sm border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-3 sm:block"
+            className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-sm border border-line bg-surface px-1.5 py-0.5 font-mono text-micro font-medium text-ink-3 sm:block"
           >
             /
           </kbd>
@@ -190,7 +190,7 @@ export function Topbar({
           // audit-8 a11y P3-7: role="status" so connectivity changes are
           // announced, not just visible.
           role="status"
-          className="hidden h-[22px] items-center gap-1.5 rounded-full px-2 text-micro text-ink-3 sm:inline-flex"
+          className="hidden h-6 items-center gap-1.5 rounded-full px-2 text-micro text-ink-3 sm:inline-flex"
         >
           <span
             aria-hidden="true"
@@ -292,7 +292,7 @@ export function Topbar({
               onKeyDown={(event) => {
                 if (event.key === "Escape") setMobileSearchOpen(false);
               }}
-              placeholder="Search all tasks…"
+              placeholder="Search tasks"
               aria-label="Search tasks"
               className="h-9 w-full rounded-md border border-line-strong bg-surface-2 pl-9 pr-3 text-ui text-ink-1 outline-none placeholder:text-ink-3 focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"
             />

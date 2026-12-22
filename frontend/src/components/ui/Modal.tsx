@@ -151,7 +151,7 @@ export function Modal({
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
-            <h2 className="text-base font-semibold text-ink-1">
+            <h2 className="text-base font-medium text-ink-1">
               {title}
             </h2>
             {description && (
@@ -235,7 +235,7 @@ export function ConfirmDialog({
         aria-describedby={description ? descriptionId : undefined}
         className="animate-dialog-in relative z-10 w-full max-w-sm rounded-xl border border-line bg-surface p-5 shadow-e3"
       >
-        <h2 className="text-base font-semibold text-ink-1">
+        <h2 className="text-base font-medium text-ink-1">
           {title}
         </h2>
         {description && (

@@ -332,7 +332,7 @@ function TeamWorkspace({
             // Hairline-bordered quiet card (plan §4.8): the red fill stays
             // reserved for the confirm dialog's final action.
             <section className="rounded-lg border border-line bg-surface p-4">
-              <h2 className="text-body font-semibold text-ink-1">Danger zone</h2>
+              <h2 className="text-body font-medium text-ink-1">Danger zone</h2>
               <p className="mt-0.5 text-caption text-ink-3">
                 Deleting a team removes everyone&apos;s membership. Projects and
                 tasks are untouched — they just stop being linked to this team.

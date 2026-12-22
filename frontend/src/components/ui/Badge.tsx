@@ -75,7 +75,7 @@ export function CountChip({ children, className }: { children: ReactNode; classN
   return (
     <span
       className={cn(
-        "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-surface-2 px-1 font-mono text-[11px] font-medium tabular-nums text-ink-3",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-2 px-1 font-mono text-micro font-medium tabular-nums text-ink-3",
         className,
       )}
     >

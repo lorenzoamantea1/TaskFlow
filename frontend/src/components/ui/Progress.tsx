@@ -49,8 +49,8 @@ export function ProgressBar({
         )}
       >
         <div
-          className={cn("h-full rounded-full transition-all", fills[tone])}
-          style={{ width: `${clamped * 100}%` }}
+          className={cn("h-full w-full origin-left rounded-full transition-transform", fills[tone])}
+          style={{ transform: `scaleX(${clamped})` }}
         />
       </div>
     </div>

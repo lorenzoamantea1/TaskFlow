@@ -296,7 +296,7 @@ export function BoardView() {
           <Input
             value={q}
             onChange={(event) => setQ(event.target.value)}
-            placeholder="Search tasks…"
+            placeholder="Search tasks"
             aria-label="Search tasks"
             className="w-52"
           />
@@ -464,7 +464,7 @@ export function BoardView() {
                     <header className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
                       <span
                         id={`board-col-title-${status}`}
-                        className="flex items-center gap-2 text-ui font-semibold text-ink-1"
+                        className="flex items-center gap-2 text-ui font-medium text-ink-1"
                       >
                         <span className={cn("h-2 w-2 rounded-full", STATUS_DOT[status])} />
                         {COLUMN_TITLES[status]}

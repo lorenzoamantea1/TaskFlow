@@ -256,7 +256,7 @@ function ClientCard({ client }: { client: (typeof CLIENTS)[number] }) {
           <img src={client.logo} alt="" className="h-5 w-5" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-ui font-semibold text-ink-1">{client.name}</span>
+          <span className="block text-ui font-medium text-ink-1">{client.name}</span>
           <span className="block truncate text-caption text-ink-3">{client.tagline}</span>
         </span>
         <ChevronDown
@@ -392,6 +392,7 @@ export function McpView() {
                     <th
                       colSpan={3}
                       scope="rowgroup"
+                      className="pb-1.5 pt-8 text-left text-caption font-medium text-ink-3"
                     >
                       {group.title}
                     </th>

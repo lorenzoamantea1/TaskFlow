@@ -116,7 +116,7 @@ export async function loginViaUi(page: Page, user: E2EUser): Promise<void> {
     await retry;
   }
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole("heading", { name: `Welcome back, ${user.username}` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 }
 
 export async function createProjectViaApi(

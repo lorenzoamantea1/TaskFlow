@@ -235,7 +235,7 @@ export function ProjectDetailView() {
             <Input
               value={taskFilter}
               onChange={(event) => setTaskFilter(event.target.value)}
-              placeholder="Filter tasks…"
+              placeholder="Filter tasks"
               aria-label="Filter tasks"
               className="max-w-60"
             />

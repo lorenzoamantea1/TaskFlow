@@ -200,7 +200,7 @@ export function CommentsSection({
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
-                  <p className="truncate text-ui font-semibold text-ink-1">
+                  <p className="truncate text-ui font-medium text-ink-1">
                     {comment.author.username}
                   </p>
                   <p className="num ml-auto whitespace-nowrap text-micro text-ink-3">
@@ -378,11 +378,11 @@ export function CommentsSection({
             aria-activedescendant={
               mentionOpen ? `comment-mention-option-${mentionIndex}` : undefined
             }
-            placeholder="Write a comment… (type @ to mention)"
+            placeholder="Write a comment"
             className="min-h-20 w-full resize-y rounded-md bg-transparent px-3 py-2 text-body text-ink-1 outline-none placeholder:text-ink-3"
           />
           <div className="flex items-center justify-between gap-2 px-2 pb-2">
-            <span className="text-caption text-ink-3">Enter to send</span>
+            <span className="text-caption text-ink-3">Enter to send · type @ to mention</span>
             <button
               type="submit"
               className="btn btn-primary"
