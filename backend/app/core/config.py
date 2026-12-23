@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     # stops runaway clients and cheap read amplification (FTS `q`, unbounded
     # board reads) without touching normal interactive use.
     RATE_LIMIT_READ_PER_MIN: int = 600
+    # Login lockout (pentest #365): consecutive failures before the account
+    # refuses even a correct password, and the lock window in minutes.
+    LOGIN_MAX_FAILURES: int = 5
+    LOGIN_LOCK_MINUTES: int = 15
 
     # Public origin of the frontend app. Emails (verification / password
     # reset) build their links from this — the default only fits local runs,

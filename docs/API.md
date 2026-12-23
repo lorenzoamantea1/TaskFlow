@@ -8,7 +8,10 @@ this page is the navigable summary. All timestamps are ISO-8601 UTC; all keys
 snake_case; list endpoints return `{ items, total, page, page_size }`.
 
 Authentication: `Authorization: Bearer <access_token>` (JWT, 30 min). Refresh
-tokens rotate on every `POST /auth/refresh` and are revoked on logout.
+tokens rotate on every `POST /auth/refresh` and are revoked on logout. Five
+consecutive failed logins lock the account for `LOGIN_LOCK_MINUTES` (default
+15): `POST /auth/login` then answers 423 until the window passes, and a
+successful login clears the counter.
 
 ## Auth `/api/auth`
 
@@ -107,6 +110,15 @@ every project linked via `project.team_id` — reads, writes, and project-admin
 operations for team admins — with no project invite, and loses all of it the
 moment the membership is removed.
 
+Task writes split into tiers on one object: `PUT` (update) is open to any
+project member; `DELETE` is restricted to the creator or assignee (or
+project admin+) — so a member can self-assign someone else's task to gain
+delete rights over it. Both tiers are intentional.
+
+Error paths differ by the requester's role on purpose: a request that fails
+validation for a caller with rights answers 400, the same request from a
+caller without them answers 403 (e.g. the member-role PATCH).
+
 ## Analytics `/api/analytics`
 
 `overview` · `tasks` · `projects` · `team` — always scoped to projects the
@@ -119,6 +131,11 @@ Append-only audit of mutations: `user_id`, `actor`, `project_id`, `task_id`,
 accepts `project_id` and `task_id` filters (Batch 6) plus `limit`.
 
 ## WebSocket `ws://localhost:8000/ws?token=<access_token>`
+
+The token also rides in an `Authorization: Bearer` header for non-browser
+clients; `?token=` stays because the browser WebSocket API cannot set request
+headers. An invalid or expired token is accepted and then closed with code
+4401 — a pre-accept 403 would surface as 1006 and could not be keyed on.
 
 Server pushes `{type, project_id?, payload}` events: `task.created`,
 `task.updated`, `task.moved`, `task.deleted`, `project.updated`,

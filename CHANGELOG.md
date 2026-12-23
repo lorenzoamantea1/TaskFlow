@@ -5,6 +5,24 @@ the pinned wire format in `API_CONTRACT.md`.
 
 ## [Unreleased]
 
+### Changed — pentest #352 follow-ups (2026-12-23 engagement)
+
+- **Frontend security headers**: CSP, X-Frame-Options,
+  X-Content-Type-Options, Referrer-Policy and Permissions-Policy on every
+  response; `X-Powered-By` dropped (`poweredByHeader: false`). CSP
+  `connect-src` uses the baked API/WS origins when present, scheme
+  wildcards otherwise.
+- **Login lockout**: five consecutive failures lock the account for 15
+  minutes (`423`); a successful login clears the counter. New
+  `users.failed_logins` + `users.locked_until` columns and migration;
+  `LOGIN_MAX_FAILURES`/`LOGIN_LOCK_MINUTES` are env-tunable.
+- **WS auth**: `Authorization: Bearer` accepted on the handshake (the
+  `?token=` carriage stays for browsers), so non-browser clients can keep
+  the JWT out of the request line.
+- Documented: task update/delete ACL tiers and the self-assign quirk,
+  role-dependent 400/403 error paths, localStorage JWT rationale, the
+  second engagement report (`docs/PENTEST.md`, `docs/API.md`).
+
 ### Changed — pentest follow-ups (2026-12-22 engagement)
 
 Three low-severity findings on the public host ([docs/PENTEST.md](docs/PENTEST.md));

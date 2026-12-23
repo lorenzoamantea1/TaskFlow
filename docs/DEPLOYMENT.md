@@ -37,6 +37,9 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
 3. **CORS + URLs**: set `CORS_ORIGINS=https://app.example.com`,
    `NEXT_PUBLIC_API_URL=https://api.example.com`,
    `NEXT_PUBLIC_WS_URL=wss://api.example.com/ws`, then rebuild the frontend.
+   The same two values also tighten the frontend CSP's `connect-src` at
+   build time; left empty, the header falls back to scheme wildcards (a
+   runtime-derived origin cannot be expressed statically).
 4. **TLS termination**: terminate HTTPS/WSS at a proxy (Caddy/nginx/Traefik).
    The proxy must forward `Upgrade`/`Connection: upgrade` headers for `/ws`.
    The image already runs uvicorn with `--proxy-headers`; set

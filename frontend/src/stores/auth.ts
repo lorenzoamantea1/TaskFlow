@@ -44,6 +44,10 @@ const memoryStorage: StateStorage = {
   removeItem: () => {},
 };
 
+// Pentest #386: the 7-day refresh token lives in localStorage and is
+// JS-readable. Accepted because no XSS sink was found (React escaping; the
+// only dangerouslySetInnerHTML is the theme-init script) and the CSP from
+// #364 closes the exfil chain; epoch revocation caps a stolen session.
 const storage = createJSONStorage(() =>
   typeof window === "undefined" ? memoryStorage : window.localStorage,
 );

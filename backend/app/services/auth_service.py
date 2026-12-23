@@ -112,8 +112,27 @@ async def login(db: AsyncSession, email: str, password: str) -> dict:
     if user is None:
         verify_password(password, _DUMMY_PASSWORD_HASH)  # timing equalizer
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    now = utcnow()
+    if user.locked_until is not None and user.locked_until > now:
+        # Pentest #365: bounded guessing — a locked account refuses even a
+        # correct password until the window passes. The failure branches
+        # commit themselves: the route only commits on success.
+        raise HTTPException(
+            status_code=423,
+            detail=(
+                "Account locked after too many failed attempts — try again in "
+                f"{max(1, int((user.locked_until - now).total_seconds() // 60))} minutes"
+            ),
+        )
     if not verify_password(password, user.password_hash):
+        user.failed_logins += 1
+        if user.failed_logins >= settings.LOGIN_MAX_FAILURES:
+            user.locked_until = now + timedelta(minutes=settings.LOGIN_LOCK_MINUTES)
+            user.failed_logins = 0
+        await db.commit()
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    user.failed_logins = 0
+    user.locked_until = None
     access = create_access_token(user.id, user.token_epoch)
     refresh, _, _ = create_refresh_token(user.id, user.token_epoch)
     return {"user": user_out(user), "access_token": access, "refresh_token": refresh}

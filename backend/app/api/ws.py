@@ -1,10 +1,14 @@
 """WebSocket endpoint: ws://host/ws?token=<access_token>.
 
 Security model:
-- The access token is validated on connect. Invalid/expired tokens are
-  accepted at the HTTP level and then closed with code 4401 — closing
-  *before* accept surfaces as an HTTP 403 handshake failure, which browsers
-  report as code 1006 and clients can never key on.
+- The access token is validated on connect, from the `Authorization` bearer
+  header first and the `?token=` query param second (browsers cannot set
+  request headers on a WebSocket, so the query carriage stays; the header
+  keeps the JWT out of the request line for non-browser clients — pentest
+  #381, CWE-598). Invalid/expired tokens are accepted at the HTTP level and
+  then closed with code 4401 — closing *before* accept surfaces as an HTTP
+  403 handshake failure, which browsers report as code 1006 and clients can
+  never key on.
 - A live socket re-resolves its accessible project set and re-checks token
   expiry AND the session epoch at least every ``SCOPE_REFRESH_SECONDS``, so
   membership changes, credential expiry, logout/password-reset revocation
@@ -35,12 +39,20 @@ router = APIRouter()
 SCOPE_REFRESH_SECONDS = 30.0
 
 
+def _handshake_token(ws: WebSocket) -> str | None:
+    """Bearer header first, `?token=` second — see the module docstring."""
+    header = ws.headers.get("authorization") or ""
+    if header[:7].lower() == "bearer ":
+        return header[7:].strip() or None
+    return ws.query_params.get("token")
+
+
 @router.websocket("/ws")
 async def websocket_endpoint(
     ws: WebSocket,
-    token: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
+    token = _handshake_token(ws)
     user: User | None = None
     expires_at = 0.0
     token_epoch = 0
