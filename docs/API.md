@@ -28,6 +28,7 @@ register returns the same body as a fresh one (no existence oracle).
 | POST | `/refresh` | `{refresh_token}` → new pair; reuse of rotated token → 401 |
 | POST | `/forgot-password` | always 200 (no user enumeration); `debug_token` when `DEBUG` |
 | POST | `/reset-password` | `{token, password}`; single-use tokens |
+| POST | `/change-password` | auth; `{current_password, new_password}` → fresh token pair (epoch bump revokes all other sessions); 403 wrong current, 422 policy on new |
 | GET | `/verify-email?token=` | marks verified; single-use; 400 if used/expired |
 | GET | `/me` | current user |
 | PATCH | `/me` | `{username?, avatar_url?}` (Batch 6); 409 username clash |

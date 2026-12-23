@@ -139,6 +139,10 @@ async def login(db: AsyncSession, email: str, password: str) -> dict:
     if user is None:
         verify_password(password, _DUMMY_PASSWORD_HASH)  # timing equalizer
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    if user.closed_at is not None:
+        # Closed by an administrator: the credentials may be right, the door
+        # is shut until someone reopens the account.
+        raise HTTPException(status_code=403, detail="This account is closed")
     now = utcnow()
     if user.locked_until is not None and user.locked_until > now:
         # Pentest #365: bounded guessing — a locked account refuses even a
@@ -165,6 +169,28 @@ async def login(db: AsyncSession, email: str, password: str) -> dict:
     return {"user": user_out(user), "access_token": access, "refresh_token": refresh}
 
 
+async def change_password(
+    db: AsyncSession, user: User, current: str, new: str
+) -> dict:
+    """Self-service password change: prove the old one, mint a new pair.
+
+    The epoch bump revokes every other session at once; the pair returned
+    here carries the new epoch so the caller stays signed in instead of
+    bouncing to the login screen mid-flow.
+    """
+    if not verify_password(current, user.password_hash):
+        # 403, not 401: the session is fine, the proof is wrong. A 401 here
+        # would trip the client's session-expired handler and sign the user
+        # out for a typo.
+        raise HTTPException(status_code=403, detail="Current password is incorrect")
+    user.password_hash = hash_password(new)
+    user.token_epoch = int(user.token_epoch or 0) + 1
+    access = create_access_token(user.id, user.token_epoch)
+    refresh, _, _ = create_refresh_token(user.id, user.token_epoch)
+    await db.flush()
+    return {"access_token": access, "refresh_token": refresh}
+
+
 async def refresh(db: AsyncSession, refresh_token: str) -> dict:
     try:
         claims = decode_token(refresh_token, REFRESH)
@@ -175,6 +201,8 @@ async def refresh(db: AsyncSession, refresh_token: str) -> dict:
     user = await db.get(User, int(claims["sub"]))
     if user is None:
         raise HTTPException(status_code=401, detail="User no longer exists")
+    if user.closed_at is not None:
+        raise HTTPException(status_code=401, detail="This account is closed")
     if int(claims.get("epoch", 0)) != user.token_epoch:
         # Password reset / logout after this token was issued.
         raise HTTPException(status_code=401, detail="Refresh token revoked")

@@ -22,6 +22,7 @@ import type { ProfileUpdateInput, User } from "@/types/api";
 export function ProfileView() {
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
+  const setTokens = useAuthStore((state) => state.setTokens);
   const projectsQuery = useProjects({ page_size: 100 });
   const teamsQuery = useTeams({ page_size: 100 });
 
@@ -38,6 +39,12 @@ export function ProfileView() {
     setAvatarDraft(user?.avatar_url ?? "");
   }
 
+  // Change-password form. Drafts never persist — a reload wiping them is
+  // the correct behaviour for secret material.
+  const [currentDraft, setCurrentDraft] = useState("");
+  const [newDraft, setNewDraft] = useState("");
+  const [confirmDraft, setConfirmDraft] = useState("");
+
   const updateProfile = useMutation({
     mutationFn: api.auth.updateProfile,
     onSuccess: (updated) => {
@@ -53,6 +60,38 @@ export function ProfileView() {
         error.message,
       ),
   });
+
+  const changePassword = useMutation({
+    mutationFn: api.auth.changePassword,
+    onSuccess: (tokens) => {
+      // The server bumped the session epoch; seed the fresh pair so this
+      // browser stays signed in while every other session dies.
+      setTokens(tokens);
+      setCurrentDraft("");
+      setNewDraft("");
+      setConfirmDraft("");
+      toast.success("Password changed — other sessions signed out");
+    },
+    onError: (error: ApiError) =>
+      toast.error("Could not change password", error.message),
+  });
+
+  const passwordsMatch = newDraft === confirmDraft;
+  const canChangePassword =
+    currentDraft !== "" &&
+    newDraft !== "" &&
+    confirmDraft !== "" &&
+    passwordsMatch &&
+    !changePassword.isPending;
+
+  const submitPassword = (event: FormEvent) => {
+    event.preventDefault();
+    if (!canChangePassword) return;
+    changePassword.mutate({
+      current_password: currentDraft,
+      new_password: newDraft,
+    });
+  };
 
   // useMutation keeps the pending state in the cache layer like every other
   // action in the app, instead of hand-rolled sending/resending flags
@@ -229,11 +268,64 @@ export function ProfileView() {
           </SectionCard>
 
           <SectionCard title="Password">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <form onSubmit={submitPassword} className="space-y-4">
+              <Field label="Current password" htmlFor="profile-current-password">
+                <Input
+                  id="profile-current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentDraft}
+                  onChange={(event) => setCurrentDraft(event.target.value)}
+                />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="New password"
+                  htmlFor="profile-new-password"
+                  hint="At least 8 characters"
+                >
+                  <Input
+                    id="profile-new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={newDraft}
+                    onChange={(event) => setNewDraft(event.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Confirm new password"
+                  htmlFor="profile-confirm-password"
+                  error={
+                    confirmDraft !== "" && !passwordsMatch
+                      ? "The two passwords do not match"
+                      : undefined
+                  }
+                >
+                  <Input
+                    id="profile-confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={confirmDraft}
+                    onChange={(event) => setConfirmDraft(event.target.value)}
+                  />
+                </Field>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={!canChangePassword}
+                >
+                  {changePassword.isPending ? "Changing…" : "Change password"}
+                </button>
+              </div>
+            </form>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <div>
                 <p className="text-ui font-medium text-ink-1">Reset via email</p>
                 <p className="mt-0.5 text-caption text-ink-3">
-                  We don’t change passwords in-app — send yourself a secure reset link instead.
+                  Forgotten the current password? Send yourself a secure reset link instead.
                 </p>
               </div>
               <button

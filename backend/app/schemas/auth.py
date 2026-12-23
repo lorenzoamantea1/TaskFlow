@@ -79,6 +79,19 @@ class RegisterRequest(BaseModel):
     password: Password
 
 
+class ChangePasswordRequest(BaseModel):
+    """Self-service change from an authenticated session (the profile form).
+
+    `current_password` proves possession of the account; `new_password` goes
+    through the same policy as registration. No length cap games: the 401 on
+    a wrong current password is the only oracle here, and the caller already
+    knows the answer.
+    """
+
+    current_password: str
+    new_password: Password
+
+
 class LoginRequest(BaseModel):
     email: Email
     password: str

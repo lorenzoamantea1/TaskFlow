@@ -403,6 +403,14 @@ export const api = {
         auth: false,
       }),
 
+    /** Self-service change: proves the current password, returns a fresh
+     *  token pair (the epoch bump kills every other session). */
+    changePassword: (input: { current_password: string; new_password: string }) =>
+      request<TokenPair>("/api/auth/change-password", {
+        method: "POST",
+        body: input,
+      }),
+
     verifyEmail: (token: string) =>
       request<{ ok: boolean; email: string }>(
         `/api/auth/verify-email${qs({ token })}`,
