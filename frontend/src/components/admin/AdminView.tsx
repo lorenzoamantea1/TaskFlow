@@ -6,17 +6,21 @@ import { PageHeader, SectionCard, StatCard } from "@/components/shell/Blocks";
 import { Avatar } from "@/components/ui/Avatar";
 import { PillBadge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Field";
+import { ConfirmDialog } from "@/components/ui/Modal";
+import { Menu } from "@/components/ui/Menu";
 import { ErrorState, Skeleton, SkeletonRows, SkeletonStats } from "@/components/ui/States";
 import { useAdminMutations, useAdminOverview, useAdminUsers } from "@/hooks/useAdmin";
 import { useAuthStore } from "@/stores/auth";
 import { formatDate } from "@/utils/dates";
 import { cn } from "@/utils/cn";
+import type { AdminUser } from "@/types/api";
 
 const PAGE_SIZE = 10;
 
 const VERIFIED_BADGE = "bg-status-completed-tint text-status-completed-text ring-status-completed-dot/25";
 const UNVERIFIED_BADGE = "bg-status-todo-tint text-status-todo-text ring-status-todo-dot/25";
 const LOCKED_BADGE = "bg-danger-tint text-danger-text ring-danger/25";
+const CLOSED_BADGE = "bg-danger-tint text-danger-text ring-danger/25";
 const ADMIN_BADGE = "bg-accent-soft text-accent-strong ring-accent/25";
 
 /**
@@ -91,7 +95,8 @@ export function AdminView() {
     page,
     page_size: PAGE_SIZE,
   });
-  const { setAdmin, unlock } = useAdminMutations();
+  const { setAdmin, unlock, close, reopen, remove, forceReset, resend } = useAdminMutations();
+  const [pendingDelete, setPendingDelete] = useState<AdminUser | null>(null);
 
   if (!user || !isAdmin) return null;
 
@@ -258,6 +263,9 @@ export function AdminView() {
                           {row.is_verified ? "Verified" : "Unverified"}
                         </PillBadge>
                         {locked && <PillBadge className={LOCKED_BADGE}>Locked</PillBadge>}
+                        {row.closed_at !== null && (
+                          <PillBadge className={CLOSED_BADGE}>Closed</PillBadge>
+                        )}
                       </div>
                     </td>
                     <td className="px-2 py-2.5 text-caption text-ink-2">
@@ -294,6 +302,41 @@ export function AdminView() {
                             Demote
                           </button>
                         ) : null}
+                        <Menu
+                          label={`Actions for ${row.username}`}
+                          width="w-52"
+                          items={[
+                            {
+                              key: "close",
+                              label: row.closed_at !== null ? "Reopen account" : "Close account",
+                              // Closing or deleting yourself locks the door from
+                              // the inside; the backend guards it too (422).
+                              disabled: row.id === user.id,
+                              onSelect: () =>
+                                row.closed_at !== null
+                                  ? reopen.mutate(row.id)
+                                  : close.mutate(row.id),
+                            },
+                            {
+                              key: "reset",
+                              label: "Force password reset",
+                              disabled: row.id === user.id,
+                              onSelect: () => forceReset.mutate(row.id),
+                            },
+                            {
+                              key: "resend",
+                              label: "Resend verification email",
+                              onSelect: () => resend.mutate(row.id),
+                            },
+                            {
+                              key: "delete",
+                              label: "Delete account…",
+                              danger: true,
+                              disabled: row.id === user.id,
+                              onSelect: () => setPendingDelete(row),
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -309,6 +352,20 @@ export function AdminView() {
             </tbody>
           </table>
         </div>
+        <ConfirmDialog
+          open={pendingDelete !== null}
+          title={`Delete ${pendingDelete?.username ?? "account"}?`}
+          description="The account and everything they own — projects, tasks, comments — are removed for good. This cannot be undone."
+          confirmLabel="Delete account"
+          busy={remove.isPending}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            if (!pendingDelete) return;
+            const target = pendingDelete;
+            setPendingDelete(null);
+            remove.mutate(target.id);
+          }}
+        />
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-caption text-ink-3">
             Showing {first}–{last} of {users.total} accounts

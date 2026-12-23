@@ -6,9 +6,10 @@ the lock release). Team/project roles stay where they live.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.auth import _email_base
 from app.core.database import get_db
 from app.core.deps import require_admin
 from app.models import User
@@ -59,3 +60,50 @@ async def unlock_user(
     admin: User = Depends(require_admin),
 ):
     return await admin_service.unlock(db, user_id)
+
+
+@router.post("/users/{user_id}/close")
+async def close_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return await admin_service.close(db, admin, user_id)
+
+
+@router.post("/users/{user_id}/reopen")
+async def reopen_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return await admin_service.reopen(db, user_id)
+
+
+@router.post("/users/{user_id}/password-reset")
+async def force_password_reset(
+    user_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return await admin_service.force_password_reset(db, user_id, _email_base(request))
+
+
+@router.post("/users/{user_id}/resend-verification")
+async def resend_verification(
+    user_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return await admin_service.resend_verification(db, user_id, _email_base(request))
+
+
+@router.delete("/users/{user_id}")
+async def delete_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return await admin_service.delete(db, admin, user_id)

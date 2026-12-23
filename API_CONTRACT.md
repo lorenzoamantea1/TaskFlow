@@ -59,9 +59,14 @@ Every route below requires `users.is_admin = true` — 403 `Admin access require
 
 - `GET /api/admin/overview` → `{counts: {users, projects, tasks, teams, comments}, locked_accounts, unverified_accounts, signups: [{date, count}]}`; `signups` carries one entry per day for the last 14 days.
 - `GET /api/admin/users` `?q=&page=&page_size=&sort=&order=` → paginated envelope; `q` matches username or email case-insensitively; `sort` ∈ `created_at | username | email` (default `created_at`), `order` ∈ `asc | desc` (default `asc`); `id` breaks ties so pages never overlap.
-- Admin user object: `{id, username, email, avatar_url, is_admin, is_verified, failed_logins, locked_until, created_at}`.
+- Admin user object: `{id, username, email, avatar_url, is_admin, is_verified, failed_logins, locked_until, closed_at, created_at}`.
 - `PATCH /api/admin/users/{id}` `{is_admin}` → the updated admin user. Demoting yourself → 422 `You cannot remove your own admin access`.
 - `POST /api/admin/users/{id}/unlock` → the updated admin user with `failed_logins = 0` and `locked_until = null` (releases the login lockout early).
+- `POST /api/admin/users/{id}/close` → the updated admin user with `closed_at` set. While closed the account refuses login (403 `This account is closed`) and every live access/refresh token is rejected (401); closing yourself → 422.
+- `POST /api/admin/users/{id}/reopen` → the updated admin user with `closed_at = null`.
+- `POST /api/admin/users/{id}/password-reset` → `{"ok": true}`: bumps `token_epoch` (every live session dies at once) and mails a fresh single-use reset link.
+- `POST /api/admin/users/{id}/resend-verification` → `{"ok": true}`; a no-op for already-verified accounts (same shape, no enumeration).
+- `DELETE /api/admin/users/{id}` → `{"ok": true}`: hard delete; the schema cascades everything the account owns (projects, teams, memberships, comments, notifications, tokens). Deleting yourself → 422.
 
 ## Projects
 Project object:

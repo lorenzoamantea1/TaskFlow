@@ -354,6 +354,23 @@ export const api = {
 
     unlock: (id: number | string) =>
       request<AdminUser>(`/api/admin/users/${id}/unlock`, { method: "POST" }),
+
+    close: (id: number | string) =>
+      request<AdminUser>(`/api/admin/users/${id}/close`, { method: "POST" }),
+
+    reopen: (id: number | string) =>
+      request<AdminUser>(`/api/admin/users/${id}/reopen`, { method: "POST" }),
+
+    /** Hard delete: the schema cascades everything the account owns. */
+    remove: (id: number | string) =>
+      request<{ ok: boolean }>(`/api/admin/users/${id}`, { method: "DELETE" }),
+
+    /** Kick every session now (epoch bump) and mail a fresh reset link. */
+    forceReset: (id: number | string) =>
+      request<{ ok: boolean }>(`/api/admin/users/${id}/password-reset`, { method: "POST" }),
+
+    resend: (id: number | string) =>
+      request<{ ok: boolean }>(`/api/admin/users/${id}/resend-verification`, { method: "POST" }),
   },
 
   auth: {

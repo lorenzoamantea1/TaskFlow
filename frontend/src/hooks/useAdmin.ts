@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/services/api";
 import { queryKeys } from "@/services/queryKeys";
 import { useToastStore } from "@/stores/toast";
-import type { AdminUserFilters } from "@/types/api";
+import type { AdminUser, AdminUserFilters, Paginated } from "@/types/api";
 
 export function useAdminOverview() {
   return useQuery({ queryKey: queryKeys.adminOverview, queryFn: api.admin.overview });
@@ -26,6 +26,20 @@ export function useAdminMutations() {
   const queryClient = useQueryClient();
   const push = useToastStore((state) => state.push);
 
+  // Write the mutated row straight into every cached directory page before
+  // invalidating: the refetch that follows can land out of order (an older
+  // snapshot resolving late), and until it does the row must not flicker
+  // back to its previous state.
+  const patchCachedRow = (user: AdminUser) => {
+    queryClient.setQueriesData<Paginated<AdminUser>>(
+      { queryKey: queryKeys.adminAll },
+      (old) =>
+        old && Array.isArray(old.items)
+          ? { ...old, items: old.items.map((row) => (row.id === user.id ? user : row)) }
+          : old,
+    );
+  };
+
   const setAdmin = useMutation({
     mutationFn: (vars: { id: number; is_admin: boolean }) =>
       api.admin.setAdmin(vars.id, vars.is_admin),
@@ -36,6 +50,7 @@ export function useAdminMutations() {
           : `${user.username} is no longer an admin`,
         variant: "success",
       });
+      patchCachedRow(user);
       void queryClient.invalidateQueries({ queryKey: queryKeys.adminAll });
     },
     onError: (error) =>
@@ -50,6 +65,7 @@ export function useAdminMutations() {
     mutationFn: (id: number) => api.admin.unlock(id),
     onSuccess: (user) => {
       push({ title: `Login lock released for ${user.username}`, variant: "success" });
+      patchCachedRow(user);
       void queryClient.invalidateQueries({ queryKey: queryKeys.adminAll });
     },
     onError: (error) =>
@@ -60,5 +76,81 @@ export function useAdminMutations() {
       }),
   });
 
-  return { setAdmin, unlock };
+  // The account utilities: close/reopen (reversible), delete (not),
+  // force password reset (kicks sessions) and the verification re-mail.
+  const close = useMutation({
+    mutationFn: (id: number) => api.admin.close(id),
+    onSuccess: (user) => {
+      push({ title: `${user.username}'s account is closed`, variant: "success" });
+      patchCachedRow(user);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.adminAll });
+    },
+    onError: (error) =>
+      push({
+        title: "Could not close the account",
+        description: error instanceof ApiError ? error.message : undefined,
+        variant: "error",
+      }),
+  });
+
+  const reopen = useMutation({
+    mutationFn: (id: number) => api.admin.reopen(id),
+    onSuccess: (user) => {
+      push({ title: `${user.username}'s account is open again`, variant: "success" });
+      patchCachedRow(user);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.adminAll });
+    },
+    onError: (error) =>
+      push({
+        title: "Could not reopen the account",
+        description: error instanceof ApiError ? error.message : undefined,
+        variant: "error",
+      }),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: number) => api.admin.remove(id),
+    onSuccess: () => {
+      push({ title: "Account deleted", variant: "success" });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.adminAll });
+    },
+    onError: (error) =>
+      push({
+        title: "Could not delete the account",
+        description: error instanceof ApiError ? error.message : undefined,
+        variant: "error",
+      }),
+  });
+
+  const forceReset = useMutation({
+    mutationFn: (id: number) => api.admin.forceReset(id),
+    onSuccess: () => {
+      push({
+        title: "Reset link sent — sessions revoked",
+        variant: "success",
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.adminAll });
+    },
+    onError: (error) =>
+      push({
+        title: "Could not send the reset link",
+        description: error instanceof ApiError ? error.message : undefined,
+        variant: "error",
+      }),
+  });
+
+  const resend = useMutation({
+    mutationFn: (id: number) => api.admin.resend(id),
+    onSuccess: () => {
+      push({ title: "Verification email sent", variant: "success" });
+    },
+    onError: (error) =>
+      push({
+        title: "Could not send the verification email",
+        description: error instanceof ApiError ? error.message : undefined,
+        variant: "error",
+      }),
+  });
+
+  return { setAdmin, unlock, close, reopen, remove, forceReset, resend };
 }

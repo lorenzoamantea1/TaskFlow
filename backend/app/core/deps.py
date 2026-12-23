@@ -31,6 +31,10 @@ async def get_current_user(
         # 2.2). Tokens minted before the epoch claim existed carry 0 and are
         # only rejected once the user's epoch actually advances.
         raise HTTPException(status_code=401, detail="Session revoked — please sign in again")
+    if user.closed_at is not None:
+        # Closed by an administrator: every live session dies with the flag,
+        # no epoch bump needed (refresh rejects it too).
+        raise HTTPException(status_code=401, detail="This account is closed")
     return user
 
 

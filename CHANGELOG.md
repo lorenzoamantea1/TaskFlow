@@ -5,6 +5,24 @@ the pinned wire format in `API_CONTRACT.md`.
 
 ## [Unreleased]
 
+### Added — account utilities (2026-12-23)
+
+- **Close / reopen account**: `users.closed_at` + migration `d2a7f5b8c431`;
+  a closed account refuses login (403) and its live access/refresh tokens
+  die immediately. Reversible.
+- **Delete account**: hard delete behind a confirm dialog; the schema
+  cascades everything the account owns. Self-close and self-delete are
+  guarded with 422 on the API and disabled in the row menu.
+- **Force password reset**: bumps `token_epoch` (sessions revoked at once)
+  and mails a fresh single-use reset link.
+- **Resend verification email** for any account from the directory.
+- The directory row carries a kebab menu with those utilities; the status
+  cell shows a Closed badge while the flag is set.
+- **Fix**: `User.owned_projects` now matches the repo's cascade contract
+  (`cascade="all, delete-orphan", passive_deletes=True`); the ORM's
+  `SET owner_id = NULL` pre-empting the DB cascade is what made account
+  deletion surface as a 409.
+
 ### Added — administration surface (2026-12-23)
 
 - **Platform admin account**: `users.is_admin` + migration `b8d4c6f1a927`;

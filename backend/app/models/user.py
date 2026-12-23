@@ -34,5 +34,15 @@ class User(Base, TimestampMixin):
     # columns: an admin sees every user and the administration controls
     # (/api/admin/*). Seeded by app.main.lifespan on first boot.
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Set when an admin closes the account: login refuses (403) and every
+    # live session dies (get_current_user / refresh reject while set).
+    # Reversible — clearing it reopens the account.
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    owned_projects: Mapped[list["Project"]] = relationship(back_populates="owner")
+    # Same contract as Project.tasks / Project.members: the database owns the
+    # cascade (ON DELETE CASCADE), the ORM must not pre-empt it with a
+    # `SET owner_id = NULL` UPDATE — owner_id is NOT NULL and the update is
+    # what made account deletion surface as a 409.
+    owned_projects: Mapped[list["Project"]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan", passive_deletes=True
+    )

@@ -41,6 +41,7 @@ def admin_user_out(u: User) -> dict:
         "is_verified": u.is_verified,
         "failed_logins": u.failed_logins,
         "locked_until": iso_utc(u.locked_until) if u.locked_until else None,
+        "closed_at": iso_utc(u.closed_at) if u.closed_at else None,
         "created_at": iso_utc(u.created_at),
     }
 
@@ -173,3 +174,61 @@ async def unlock(db: AsyncSession, user_id: int) -> dict:
     target.locked_until = None
     await db.flush()
     return admin_user_out(target)
+
+
+async def _target(db: AsyncSession, user_id: int) -> User:
+    target = await db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return target
+
+
+async def close(db: AsyncSession, actor: User, user_id: int) -> dict:
+    """Shut the door: login refuses, live sessions die with the flag."""
+    target = await _target(db, user_id)
+    if target.id == actor.id:
+        raise HTTPException(status_code=422, detail="You cannot close your own account")
+    target.closed_at = utcnow()
+    await db.flush()
+    return admin_user_out(target)
+
+
+async def reopen(db: AsyncSession, user_id: int) -> dict:
+    target = await _target(db, user_id)
+    target.closed_at = None
+    await db.flush()
+    return admin_user_out(target)
+
+
+async def delete(db: AsyncSession, actor: User, user_id: int) -> dict:
+    """Hard delete: the schema cascades everything the account owns."""
+    target = await _target(db, user_id)
+    if target.id == actor.id:
+        raise HTTPException(status_code=422, detail="You cannot delete your own account")
+    await db.delete(target)
+    await db.flush()
+    return {"ok": True}
+
+
+async def force_password_reset(
+    db: AsyncSession, user_id: int, email_base: str | None = None
+) -> dict:
+    """Kick every session now (epoch bump) and mail a fresh reset link."""
+    from app.services import auth_service
+
+    target = await _target(db, user_id)
+    target.token_epoch = int(target.token_epoch or 0) + 1
+    await auth_service.forgot_password(db, target.email, email_base)
+    await db.flush()
+    return {"ok": True}
+
+
+async def resend_verification(
+    db: AsyncSession, user_id: int, email_base: str | None = None
+) -> dict:
+    """Re-mail the verification link (no-op for verified accounts)."""
+    from app.services import auth_service
+
+    await _target(db, user_id)
+    await auth_service.resend_verification(db, user_id, email_base)
+    return {"ok": True}

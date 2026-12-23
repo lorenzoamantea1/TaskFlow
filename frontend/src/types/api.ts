@@ -66,6 +66,7 @@ export interface AdminUser {
   is_verified: boolean;
   failed_logins: number;
   locked_until: string | null;
+  closed_at: string | null;
   created_at: string;
 }
 

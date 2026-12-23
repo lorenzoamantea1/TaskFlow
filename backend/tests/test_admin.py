@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import settings
 from app.services import admin_service
-from tests.conftest import register_user
+from tests.conftest import make_project, make_task, register_user
 
 
 async def _set_flag(engine, user_id: int, is_admin: bool) -> None:
@@ -141,6 +141,96 @@ async def test_unlock_releases_login_lockout(client: AsyncClient, admin_headers:
 
     resp = await client.post("/api/admin/users/9999/unlock", headers=admin_headers)
     assert resp.status_code == 404
+
+
+async def test_close_and_reopen_gate_login_and_sessions(
+    client: AsyncClient, admin_headers: dict
+):
+    victim = await register_user(client, "shut@taskflow.test")
+    vid = victim["user"]["id"]
+    assert (await client.get("/api/auth/me", headers=victim["headers"])).status_code == 200
+
+    resp = await client.post(f"/api/admin/users/{vid}/close", headers=admin_headers)
+    assert resp.status_code == 200
+    assert resp.json()["closed_at"] is not None
+
+    # The flag kills live sessions without an epoch bump.
+    assert (await client.get("/api/auth/me", headers=victim["headers"])).status_code == 401
+    resp = await client.post("/api/auth/refresh", json={"refresh_token": victim["refresh_token"]})
+    assert resp.status_code == 401
+    # …and refuses the next login even with the right password.
+    resp = await client.post(
+        "/api/auth/login",
+        json={"email": victim["user"]["email"], "password": "sup3rsecret"},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == "This account is closed"
+
+    # Closing yourself would lock the platform out of its own door.
+    me = (await client.get("/api/auth/me", headers=admin_headers)).json()
+    resp = await client.post(f"/api/admin/users/{me['id']}/close", headers=admin_headers)
+    assert resp.status_code == 422
+
+    # Reopen puts the account back exactly where it was.
+    resp = await client.post(f"/api/admin/users/{vid}/reopen", headers=admin_headers)
+    assert resp.status_code == 200
+    assert resp.json()["closed_at"] is None
+    resp = await client.post(
+        "/api/auth/login",
+        json={"email": victim["user"]["email"], "password": "sup3rsecret"},
+    )
+    assert resp.status_code == 200
+
+
+async def test_delete_account_cascades_and_guards_self(
+    client: AsyncClient, admin_headers: dict, engine
+):
+    owner = await register_user(client, "ownr@taskflow.test")
+    oid = owner["user"]["id"]
+    project = await make_project(client, owner["headers"], "Doomed")
+    await make_task(client, owner["headers"], project["id"], title="gone with them")
+
+    resp = await client.delete(f"/api/admin/users/{oid}", headers=admin_headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"ok": True}
+
+    # The account and everything the schema cascades from it are gone.
+    resp = await client.get("/api/admin/users?q=ownr", headers=admin_headers)
+    assert resp.json()["total"] == 0
+    assert (await client.get("/api/projects", headers=owner["headers"])).status_code == 401
+    assert (await client.delete(f"/api/admin/users/{oid}", headers=admin_headers)).status_code == 404
+
+    me = (await client.get("/api/auth/me", headers=admin_headers)).json()
+    resp = await client.delete(f"/api/admin/users/{me['id']}", headers=admin_headers)
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "You cannot delete your own account"
+
+
+async def test_force_password_reset_kicks_sessions(client: AsyncClient, admin_headers: dict, engine):
+    victim = await register_user(client, "kick@taskflow.test")
+    vid = victim["user"]["id"]
+    resp = await client.post(f"/api/admin/users/{vid}/password-reset", headers=admin_headers)
+    assert resp.status_code == 200
+    assert resp.json() == {"ok": True}
+
+    # The epoch bump revokes the live access token at once.
+    assert (await client.get("/api/auth/me", headers=victim["headers"])).status_code == 401
+    # …and a fresh single-use reset token sits in the table.
+    async with engine.connect() as conn:
+        rows = await conn.execute(
+            text("SELECT count(*) FROM tokens WHERE user_id = :id AND type = 'password_reset'"),
+            {"id": vid},
+        )
+        assert rows.scalar() == 1
+
+
+async def test_resend_verification_is_a_no_op_response(client: AsyncClient, admin_headers: dict):
+    victim = await register_user(client, "ver@taskflow.test")
+    resp = await client.post(
+        f"/api/admin/users/{victim['user']['id']}/resend-verification", headers=admin_headers
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"ok": True}
 
 
 async def test_ensure_admin_seeds_once_and_repairs(client: AsyncClient, engine):
