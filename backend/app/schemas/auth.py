@@ -22,16 +22,51 @@ def _validate_email(value: str) -> str:
 Email = Annotated[str, AfterValidator(_validate_email)]
 
 
-def _validate_password_bytes(value: str) -> str:
+# Pentest #365: min-8 alone accepted "password". A small common-password
+# denylist kills the weakest guesses without a composition-rule fight.
+_COMMON_PASSWORDS = frozenset(
+    {
+        "password",
+        "password1",
+        "password123",
+        "password1234",
+        "passw0rd",
+        "12345678",
+        "123456789",
+        "1234567890",
+        "1234567891",
+        "11111111",
+        "qwerty123",
+        "qwertyuiop",
+        "abc12345",
+        "iloveyou",
+        "letmein123",
+        "welcome123",
+        "admin1234",
+        "monkey123",
+        "sunshine1",
+        "princess1",
+        "changeme1",
+        "secret123",
+        "hello1234",
+        "dragon123",
+        "football1",
+    }
+)
+
+
+def _validate_password(value: str) -> str:
     if len(value.encode("utf-8")) > _BCRYPT_MAX_BYTES:
         raise ValueError(
             f"password must be at most {_BCRYPT_MAX_BYTES} bytes "
             "(72 bytes with multi-byte characters)"
         )
+    if value.strip().lower() in _COMMON_PASSWORDS:
+        raise ValueError("password is too common — pick something less guessable")
     return value
 
 
-Password = Annotated[str, Field(min_length=8, max_length=128), AfterValidator(_validate_password_bytes)]
+Password = Annotated[str, Field(min_length=8, max_length=128), AfterValidator(_validate_password)]
 
 # Username rules are shared by registration and PATCH /api/auth/me so the
 # profile update validates identically to register (length + charset).

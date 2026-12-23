@@ -29,6 +29,7 @@ def user_out(u: User) -> dict[str, Any]:
         "email": u.email,
         "avatar_url": u.avatar_url,
         "is_verified": u.is_verified,
+        "is_admin": u.is_admin,
         "created_at": iso_utc(u.created_at),
         "updated_at": iso_utc(u.updated_at),
     }

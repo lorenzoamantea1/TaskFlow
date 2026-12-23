@@ -44,10 +44,10 @@ const memoryStorage: StateStorage = {
   removeItem: () => {},
 };
 
-// Pentest #386: the 7-day refresh token lives in localStorage and is
-// JS-readable. Accepted because no XSS sink was found (React escaping; the
-// only dangerouslySetInnerHTML is the theme-init script) and the CSP from
-// #364 closes the exfil chain; epoch revocation caps a stolen session.
+// Pentest #386: the refresh token lives in an httpOnly cookie and is only
+// JS-readable inside login/refresh responses; localStorage holds the user
+// and the 30-minute access token, and the CSP from #364 closes the exfil
+// chain. Epoch revocation caps a stolen session.
 const storage = createJSONStorage(() =>
   typeof window === "undefined" ? memoryStorage : window.localStorage,
 );
@@ -174,10 +174,12 @@ export const useAuthStore = create<AuthState>()(
       name: AUTH_STORAGE_KEY,
       storage,
       version: 1,
+      // Pentest #386: the refresh token lives in the httpOnly cookie and is
+      // never persisted here; only the user and the 30-minute access token
+      // survive reloads in localStorage.
       partialize: (state) => ({
         user: state.user,
         accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
       }),
     },
   ),
@@ -189,3 +191,11 @@ configureApiAuth({
   rotateTokens: (tokens) => useAuthStore.getState().setTokens(tokens),
   onUnauthorized: () => useAuthStore.getState().handleUnauthorized(),
 });
+
+// E2E seam: the session-401 specs tamper with the persisted session while
+// the page is live. A bare localStorage write races the store's own persist
+// flush, which rewrites the old tokens a task later; through the store,
+// setState is atomic (memory + storage).
+if (typeof window !== "undefined") {
+  (window as unknown as Record<string, unknown>).__taskflowAuth = useAuthStore;
+}

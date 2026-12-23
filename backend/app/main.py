@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api import (
     activity,
+    admin,
     analytics,
     attachments,
     auth,
@@ -62,7 +63,15 @@ async def lifespan(app: FastAPI):
     # Background deadline/overdue notification scan for ALL users
     # (IMPROVEMENT_PLAN 2.3). The notifications list endpoint is read-only
     # (DEVIATIONS #1), so the scheduled sweep is the only scan path.
+    from app.core.database import SessionLocal
+    from app.services.admin_service import ensure_admin
     from app.services.notification_scheduler import start_scheduler, stop_scheduler
+
+    # Seeded platform admin (idempotent): the first boot creates the
+    # administration account, later boots only repair its flag.
+    async with SessionLocal() as session:
+        await ensure_admin(session)
+        await session.commit()
 
     start_scheduler()
     yield
@@ -121,9 +130,10 @@ if settings.cors_origins_list:
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
         allow_origin_regex=settings.cors_origin_regex,
-        # Bearer tokens are not cookies: cross-origin requests never carry
-        # credentials, so allow_credentials stays off (IMPROVEMENT_PLAN 2.8).
-        allow_credentials=False,
+        # The refresh token rides an httpOnly cookie (pentest #386), so
+        # cross-origin fetches carry credentials; origins stay explicit
+        # (no wildcard) which keeps the combination safe.
+        allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -137,6 +147,7 @@ app.include_router(notifications.router, prefix="/api")
 app.include_router(attachments.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
 app.include_router(activity.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")
 app.include_router(tags.router, prefix="/api")
 app.include_router(ws.router)
 

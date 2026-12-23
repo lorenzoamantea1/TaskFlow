@@ -12,18 +12,25 @@ async def test_register_returns_session_and_unverified_user(client):
     assert me.json()["id"] == data["user"]["id"]
 
 
-async def test_duplicate_email_and_username_rejected(client):
-    await register_user(client, "dup@example.test", username="sam")
+async def test_duplicate_register_returns_same_body(client):
+    # No existence oracle (pentest #365): a duplicate email or username
+    # answers with the same 201 body as a fresh register and resends the
+    # verification mail, so the response never says the account existed.
+    first = await register_user(client, "dup@example.test", username="sam")
     resp = await client.post(
         "/api/auth/register",
         json={"email": "dup@example.test", "username": "other", "password": "sup3rsecret"},
     )
-    assert resp.status_code == 409
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["user"]["id"] == first["user"]["id"]
+    assert {"user", "access_token", "refresh_token"} <= set(body)
     resp = await client.post(
         "/api/auth/register",
         json={"email": "new@example.test", "username": "sam", "password": "sup3rsecret"},
     )
-    assert resp.status_code == 409
+    assert resp.status_code == 201
+    assert resp.json()["user"]["id"] == first["user"]["id"]
 
 
 async def test_login_rejects_bad_credentials(client):

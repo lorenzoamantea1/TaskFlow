@@ -19,6 +19,7 @@ const ME: User = {
   username: "lorenzo",
   avatar_url: null,
   is_verified: true,
+  is_admin: false,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };
@@ -61,6 +62,16 @@ describe("Sidebar", () => {
     ]) {
       expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
     }
+  });
+
+  it("shows the Admin row only for platform admins", async () => {
+    const view = renderWithQueryClient(<Sidebar open onClose={vi.fn()} />);
+    expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
+    useAuthStore.setState({ user: { ...ME, is_admin: true } });
+    view.rerender(<Sidebar open onClose={vi.fn()} />);
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Admin" })).toBeInTheDocument(),
+    );
   });
 
   it("marks the current page with aria-current", async () => {

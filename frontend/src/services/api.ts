@@ -11,6 +11,9 @@
 import type {
   ActivityListFilters,
   ActivityLog,
+  AdminOverview,
+  AdminUser,
+  AdminUserFilters,
   AnalyticsOverview,
   AnalyticsProjectsResponse,
   AnalyticsTasks,
@@ -166,12 +169,15 @@ async function tryRefresh(): Promise<RefreshOutcome> {
   const epoch = sessionEpoch;
   const pending = (async (): Promise<RefreshOutcome> => {
     const refreshToken = bridge.getRefreshToken();
-    if (!refreshToken) return "rejected";
     try {
       const response = await fetch(`${API_URL}/api/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        // The store's token wins when it has one; after a reload the store
+        // is empty and the httpOnly cookie carries the session (pentest
+        // #386), so the body is omitted rather than rejected.
+        body: refreshToken ? JSON.stringify({ refresh_token: refreshToken }) : undefined,
+        credentials: "include",
         // §5.7: the refresh exchange gets its own abort budget too.
         signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
       });
@@ -265,6 +271,7 @@ export async function request<T>(
 
   const send = () =>
     fetch(`${API_URL}${path}`, {
+      credentials: "include",
       method,
       headers: buildHeaders(),
       body: formData ?? (body === undefined ? undefined : JSON.stringify(body)),
@@ -278,7 +285,11 @@ export async function request<T>(
     throw toRequestFailure(error, timeoutSignal.aborted, Boolean(signal?.aborted));
   }
 
-  if (response.status === 401 && auth && bridge.getRefreshToken()) {
+  // Pentest #386: after a reload the store's refresh token is gone (the
+  // httpOnly cookie carries it), so the gate tests the access token — the
+  // carriage that actually 401'd — not the in-memory RT. tryRefresh sends
+  // a bodyless exchange when no RT is in the store; the cookie fills in.
+  if (response.status === 401 && auth && bridge.getAccessToken()) {
     const outcome = await tryRefresh();
     if (outcome === "refreshed") {
       try {
@@ -331,6 +342,20 @@ export function qs(params: Record<string, unknown>): string {
  *  Deliberately not consumed here: `/api/health` (ops probe) and
  *  `/api/tags` (global tag list — the UI uses per-project `/{id}/tags`). */
 export const api = {
+  /** Platform administration (require_admin on the API side). */
+  admin: {
+    overview: () => request<AdminOverview>("/api/admin/overview"),
+
+    users: (filters: AdminUserFilters = {}) =>
+      request<Paginated<AdminUser>>(`/api/admin/users${qs({ ...filters })}`),
+
+    setAdmin: (id: number | string, is_admin: boolean) =>
+      request<AdminUser>(`/api/admin/users/${id}`, { method: "PATCH", body: { is_admin } }),
+
+    unlock: (id: number | string) =>
+      request<AdminUser>(`/api/admin/users/${id}/unlock`, { method: "POST" }),
+  },
+
   auth: {
     register: (input: {
       email: string;

@@ -71,10 +71,37 @@ async def register(
     # the unique index then work on direct column equality, and "Bob"/"bob"
     # can never coexist. The display name is the lowercased form.
     username = username.strip().lower()
-    # One unified message: per-field details would let anonymous callers
-    # enumerate accounts (IMPROVEMENT_PLAN 2.8).
-    if await user_repo.get_by_email(db, email) or await user_repo.get_by_username(db, username):
-        raise HTTPException(status_code=409, detail="Email or username already in use")
+    # Create-or-login (pentest #365 + #411): a collision returns the same
+    # body as a fresh register and resends the verification mail, so the
+    # response never says whether the account already existed — but it only
+    # hands out a session when the password matches. The old behaviour gave
+    # the existing user to anyone who knew the email (passwordless session);
+    # a mismatch is the same 401 login returns, which leaks existence no
+    # harder than login itself does.
+    existing = await user_repo.get_by_email(db, email) or await user_repo.get_by_username(
+        db, username
+    )
+    if existing is not None:
+        if not verify_password(password, existing.password_hash):
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        raw_verify = await _create_email_token(db, existing, TOKEN_TYPE_VERIFICATION)
+        await asyncio.to_thread(
+            email_service.send_verification,
+            existing.email,
+            existing.username,
+            raw_verify,
+            email_base,
+        )
+        access = create_access_token(existing.id, existing.token_epoch)
+        refresh, _, _ = create_refresh_token(existing.id, existing.token_epoch)
+        duplicate_out: dict = {
+            "user": user_out(existing),
+            "access_token": access,
+            "refresh_token": refresh,
+        }
+        if settings.DEBUG:
+            duplicate_out["debug_verification_token"] = raw_verify
+        return duplicate_out
 
     user = User(email=email, username=username, password_hash=hash_password(password))
     db.add(user)
@@ -160,11 +187,13 @@ async def refresh(db: AsyncSession, refresh_token: str) -> dict:
     return {"access_token": access, "refresh_token": new_refresh}
 
 
-async def logout(db: AsyncSession, refresh_token: str, user_id: int) -> None:
-    try:
-        claims = decode_token(refresh_token, REFRESH)
-    except TokenError:
-        claims = None
+async def logout(db: AsyncSession, refresh_token: str | None, user_id: int) -> None:
+    claims = None
+    if refresh_token:
+        try:
+            claims = decode_token(refresh_token, REFRESH)
+        except TokenError:
+            claims = None
     if claims is not None:
         if int(claims["sub"]) != user_id:
             # Never revoke (or bump) another user's session (IMPROVEMENT_PLAN 2.8).

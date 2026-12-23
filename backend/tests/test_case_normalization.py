@@ -23,32 +23,38 @@ async def test_register_stores_username_lowercase(client):
 
 
 async def test_username_conflict_is_case_insensitive(client):
-    # Existing lowercase user; a case-variant registration must be the same
-    # unified 409 (no enumeration, no duplicate row).
-    await register_user(client, "conflict-a@example.test", username="sam")
+    # Existing lowercase user; a case-variant registration returns the same
+    # account (pentest #365 — register carries no existence oracle, and no
+    # duplicate row either way).
+    first = await register_user(client, "conflict-a@example.test", username="sam")
     resp = await client.post(
         "/api/auth/register",
         json={"email": "conflict-b@example.test", "username": "Sam", "password": "sup3rsecret"},
     )
-    assert resp.status_code == 409
+    assert resp.status_code == 201
+    assert resp.json()["user"]["id"] == first["user"]["id"]
     # And the reverse direction: mixed-case stored first, lowercase second.
-    await register_user(client, "conflict-c@example.test", username="Jeni")
+    existing = await register_user(client, "conflict-c@example.test", username="Jeni")
     resp = await client.post(
         "/api/auth/register",
         json={"email": "conflict-d@example.test", "username": "jeni", "password": "sup3rsecret"},
     )
-    assert resp.status_code == 409
+    # Case-insensitive collision: the existing account comes back (pentest
+    # #365 — register carries no existence oracle any more).
+    assert resp.status_code == 201
+    assert resp.json()["user"]["id"] == existing["user"]["id"]
 
 
 async def test_email_conflict_is_case_insensitive(client):
     # Emails are lowercased by the schema validator; the direct-equality
     # repo lookup must still match the stored lowercase row.
-    await register_user(client, "CaseUser@Example.Test", username="caseuser1")
+    existing = await register_user(client, "CaseUser@Example.Test", username="caseuser1")
     resp = await client.post(
         "/api/auth/register",
         json={"email": "caseuser@example.test", "username": "caseuser2", "password": "sup3rsecret"},
     )
-    assert resp.status_code == 409
+    assert resp.status_code == 201
+    assert resp.json()["user"]["id"] == existing["user"]["id"]
 
 
 async def test_login_and_forgot_password_work_with_mixed_case_email(client):

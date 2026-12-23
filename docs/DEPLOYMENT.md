@@ -31,15 +31,20 @@ and wiring work behind a TLS proxy. Adjust the noted items for a public host.
    `DEBUG=false` the interactive API docs join the gate: `/docs` and
    `/openapi.json` answer anonymous callers with 401 (bearer header or
    `?token=`).
-2. **Secrets**: strong unique `SECRET_KEY` and DB password; provide via the
-   deploy platform, not a committed `.env`. Compose fails fast when either is
-   missing. No `.env*` file is ever copied into an image (`.dockerignore`).
+2. **Secrets**: strong unique `SECRET_KEY`, DB password and `ADMIN_PASSWORD`
+   (the seeded administration account, created on first boot); provide via
+   the deploy platform, not a committed `.env`. Compose fails fast when
+   `SECRET_KEY` or the DB password is missing. No `.env*` file is ever
+   copied into an image (`.dockerignore`).
 3. **CORS + URLs**: set `CORS_ORIGINS=https://app.example.com`,
    `NEXT_PUBLIC_API_URL=https://api.example.com`,
    `NEXT_PUBLIC_WS_URL=wss://api.example.com/ws`, then rebuild the frontend.
    The same two values also tighten the frontend CSP's `connect-src` at
    build time; left empty, the header falls back to scheme wildcards (a
-   runtime-derived origin cannot be expressed statically).
+   runtime-derived origin cannot be expressed statically). The refresh
+   cookie is `SameSite=Lax`, so app and API must share a registrable
+   domain; on split domains serve both over TLS and switch the cookie to
+   `SameSite=None; Secure`.
 4. **TLS termination**: terminate HTTPS/WSS at a proxy (Caddy/nginx/Traefik).
    The proxy must forward `Upgrade`/`Connection: upgrade` headers for `/ws`.
    The image already runs uvicorn with `--proxy-headers`; set

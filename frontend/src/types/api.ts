@@ -51,8 +51,45 @@ export interface User {
   email: string;
   avatar_url: string | null;
   is_verified: boolean;
+  is_admin: boolean;
   created_at: string;
   updated_at: string;
+}
+
+/** One row of the administration directory (/api/admin/users). */
+export interface AdminUser {
+  id: number;
+  username: string;
+  email: string;
+  avatar_url: string | null;
+  is_admin: boolean;
+  is_verified: boolean;
+  failed_logins: number;
+  locked_until: string | null;
+  created_at: string;
+}
+
+/** Query filters for the administration directory (/api/admin/users). */
+export interface AdminUserFilters {
+  q?: string;
+  page?: number;
+  page_size?: number;
+  sort?: string;
+  order?: string;
+}
+
+/** Platform counters + the 14-day signup series for /admin. */
+export interface AdminOverview {
+  counts: {
+    users: number;
+    projects: number;
+    tasks: number;
+    teams: number;
+    comments: number;
+  };
+  locked_accounts: number;
+  unverified_accounts: number;
+  signups: { date: string; count: number }[];
 }
 
 export interface ProjectMember {

@@ -31,14 +31,20 @@ def _ws(headers: dict[str, str] | None = None, query: str = "") -> WebSocket:
 
 def test_bearer_header_wins_over_query():
     ws = _ws({"authorization": "Bearer hdr-token"}, "token=query-token")
-    assert _handshake_token(ws) == "hdr-token"
+    assert _handshake_token(ws) == ("hdr-token", True)
+
+
+def test_raw_header_token_accepted_without_scheme():
+    # The re-test sent a header-only Authorization with no Bearer prefix.
+    ws = _ws({"authorization": "hdr-token"}, "token=query-token")
+    assert _handshake_token(ws) == ("hdr-token", True)
 
 
 def test_query_carriage_stays_for_browsers():
     # The browser WebSocket API cannot set request headers.
-    assert _handshake_token(_ws(None, "token=query-token")) == "query-token"
+    assert _handshake_token(_ws(None, "token=query-token")) == ("query-token", False)
 
 
 def test_no_credentials():
-    assert _handshake_token(_ws(None)) is None
-    assert _handshake_token(_ws({"authorization": "Basic dXNlcjpwYXNz"})) is None
+    assert _handshake_token(_ws(None)) == (None, False)
+    assert _handshake_token(_ws({"authorization": "Basic dXNlcjpwYXNz"})) == (None, False)

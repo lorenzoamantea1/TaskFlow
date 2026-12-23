@@ -7,7 +7,7 @@ If either side needs a deviation, it is recorded in that side's `DEVIATIONS.md` 
 - Base URL: `http://localhost:8000` in dev (browser talks to backend directly; CORS enabled for `http://localhost:3000`).
 - All JSON field names are **snake_case**. Dates are ISO-8601 UTC strings (e.g. `2026-12-03T13:00:00Z`). `due_date`, `start_date`, `deadline` are `YYYY-MM-DD` date strings.
 - **Deadline/overdue semantics are UTC-day based**: "today" for the `overdue` filter, the analytics overdue counts, and the notification scan is the current **UTC** calendar date, and the frontend compares against the same UTC day (audit-8 P2-1). A task due `D` becomes overdue when the UTC date passes `D`.
-- Auth: `Authorization: Bearer <access_token>` header. Access token TTL 30 min, refresh token TTL 7 days. Logout invalidates the refresh token server-side (Redis when `REDIS_URL` set, in-memory otherwise).
+- Auth: `Authorization: Bearer <access_token>` header. Access token TTL 30 min, refresh token TTL 7 days. The refresh token also rides an **httpOnly `taskflow_rt` cookie** (`SameSite=Lax`, set on register/login/refresh, cleared on logout) so it sits outside JS reach at rest; app and API must share a registrable domain for the cookie to ride cross-origin fetches. Logout invalidates the refresh token server-side (Redis when `REDIS_URL` set, in-memory otherwise).
 - Errors: standard FastAPI shape `{"detail": ...}` with appropriate HTTP status (401 unauthenticated, 403 forbidden, 404 not found, 409 conflict, 422 validation, 429 rate limit).
 - List endpoints that paginate accept `page` (1-based, default 1) and `page_size` (default 20, max 100) and return:
   `{"items": [...], "total": <int>, "page": <int>, "page_size": <int>}`.
@@ -37,14 +37,14 @@ restores writes immediately.
 ## User object
 ```json
 {"id": 1, "username": "alice", "email": "alice@example.com", "avatar_url": null,
- "is_verified": false, "created_at": "...", "updated_at": "..."}
+  "is_verified": false, "is_admin": false, "created_at": "...", "updated_at": "..."}
 ```
 
 ## Auth
-- `POST /api/auth/register` `{email, username, password}` → 201 `{user, access_token, refresh_token}`. Password ≥ 8 chars. Uniqueness conflicts → 409. Sends verification email (dev mode logs to console).
-- `POST /api/auth/login` `{email, password}` → `{user, access_token, refresh_token}`. Wrong credentials → 401. (Login allowed while `is_verified` is false.)
-- `POST /api/auth/logout` (auth) `{refresh_token}` → `{"ok": true}`.
-- `POST /api/auth/refresh` `{refresh_token}` → `{access_token, refresh_token}` (rotates refresh token).
+- `POST /api/auth/register` `{email, username, password}` → 201 `{user, access_token, refresh_token}` + `taskflow_rt` cookie. Password ≥ 8 chars and not in a common-password denylist (422 otherwise). A duplicate email or username returns the **same 201 body** and resends the verification mail — no account-existence oracle — but the session is only issued when the password matches (create-or-login, pentest #411); a mismatch is the same 401 login returns. Sends verification email (dev mode logs to console).
+- `POST /api/auth/login` `{email, password}` → `{user, access_token, refresh_token}` + `taskflow_rt` cookie. Wrong credentials → 401; five consecutive failures lock the account for 15 min → 423. (Login allowed while `is_verified` is false.)
+- `POST /api/auth/logout` (auth) `{refresh_token}` → `{"ok": true}`; clears the `taskflow_rt` cookie. The cookie is read first when present.
+- `POST /api/auth/refresh` (`{refresh_token}` body **or** cookie — the body wins when present, the cookie carries browsers whose store lost the token on reload) → `{access_token, refresh_token}` + rotated `taskflow_rt` cookie. Neither carriage → 401.
 - `POST /api/auth/forgot-password` `{email}` → `{"ok": true}` (always 200). Also returns `{"debug_token": "<token>"}` **only when `DEBUG=true`** — used by tests/e2e.
 - `POST /api/auth/reset-password` `{token, password}` → `{"ok": true}`; bad/expired token → 400.
 - `GET /api/auth/verify-email?token=<t>` → `{"ok": true, "email": ...}`; sets `is_verified=true`.
@@ -53,6 +53,15 @@ restores writes immediately.
 - `POST /api/auth/resend-verification` (auth, Batch 6) → `{"ok": true}` always (no user enumeration). Verified users are a no-op; unverified users get a fresh single-use hashed token + email (same 24 h expiry as registration). The auth rate limit applies.
 
 Token emails: verification and reset tokens are single-use, 24 h expiry, stored hashed.
+
+## Admin (platform administration)
+Every route below requires `users.is_admin = true` — 403 `Admin access required` for a signed-in non-admin, 401 when anonymous. The flag is orthogonal to team/project roles: promoting changes the administration surface and nothing inside a project. The administration account is seeded at API startup from `ADMIN_EMAIL` / `ADMIN_USERNAME` / `ADMIN_PASSWORD` (defaults `admin@taskflow.local` / `admin`); the seed is idempotent and on later boots only repairs the flag.
+
+- `GET /api/admin/overview` → `{counts: {users, projects, tasks, teams, comments}, locked_accounts, unverified_accounts, signups: [{date, count}]}`; `signups` carries one entry per day for the last 14 days.
+- `GET /api/admin/users` `?q=&page=&page_size=&sort=&order=` → paginated envelope; `q` matches username or email case-insensitively; `sort` ∈ `created_at | username | email` (default `created_at`), `order` ∈ `asc | desc` (default `asc`); `id` breaks ties so pages never overlap.
+- Admin user object: `{id, username, email, avatar_url, is_admin, is_verified, failed_logins, locked_until, created_at}`.
+- `PATCH /api/admin/users/{id}` `{is_admin}` → the updated admin user. Demoting yourself → 422 `You cannot remove your own admin access`.
+- `POST /api/admin/users/{id}/unlock` → the updated admin user with `failed_logins = 0` and `locked_until = null` (releases the login lockout early).
 
 ## Projects
 Project object:
@@ -216,4 +225,4 @@ Directed events (`project_id: null`) are delivered only to the target user's soc
 `position = (before.position + after.position) / 2` (or `first - 100` / `last + 100` at edges) and calls `PATCH /api/tasks/{id}/move {status, position}`. The server treats the client float as a **slot hint**: under a per-`(project, status)` advisory lock it recomputes the persisted position from the destination column's real neighbours (midpoint; `first - 1000` / `last + 1000` at edges) and renormalizes the column when gaps collapse below 1e-6, so the response's `position` can differ from the hint while ordering matches the drop intent. Initial tasks get `position = max(position) + 1000` in the target column, assigned under the same lock.
 
 ## Database extras (beyond the spec's table list — allowed)
-`project_members(project_id, user_id, role, added_at)`, `tags(id, name, created_at)` + `task_tags(task_id, tag_id)`, `tokens(id, user_id, token_hash, type[verification|password_reset], expires_at, used_at)`, plus `tasks.position REAL NOT NULL DEFAULT 0`, `tasks.completed_at`, `projects.team_id FK`, `notifications.type`, `notifications.link`, `attachments.mime_type`, `users.is_verified`.
+`project_members(project_id, user_id, role, added_at)`, `tags(id, name, created_at)` + `task_tags(task_id, tag_id)`, `tokens(id, user_id, token_hash, type[verification|password_reset], expires_at, used_at)`, plus `tasks.position REAL NOT NULL DEFAULT 0`, `tasks.completed_at`, `projects.team_id FK`, `notifications.type`, `notifications.link`, `attachments.mime_type`, `users.is_verified`, `users.is_admin`.

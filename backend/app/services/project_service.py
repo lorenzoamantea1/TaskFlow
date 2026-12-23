@@ -210,9 +210,11 @@ async def add_member(
 
 
 async def remove_member(db: AsyncSession, project: Project, user: User, member_id: int) -> None:
-    await require_project_role(db, project, user.id, "admin")
+    # Row constraints before the requester's role (pentest #377): the same
+    # invalid target answers 400 for every role, never 403-vs-400 by rank.
     if project.owner_id == member_id:
         raise HTTPException(status_code=400, detail="The project owner cannot be removed")
+    await require_project_role(db, project, user.id, "admin")
     row = (
         await db.execute(
             select(ProjectMember).where(
@@ -234,8 +236,9 @@ async def remove_member(db: AsyncSession, project: Project, user: User, member_i
 async def update_member_role(
     db: AsyncSession, project: Project, user: User, member_id: int, role: str
 ) -> dict[str, Any]:
-    await require_project_role(db, project, user.id, "admin")
+    # Row constraints before the requester's role (pentest #377).
     await _assert_not_owner(db, project, member_id)
+    await require_project_role(db, project, user.id, "admin")
     row = (
         await db.execute(
             select(ProjectMember).where(

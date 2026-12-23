@@ -17,6 +17,8 @@ import {
   loginViaUi,
   makeUser,
   paceAuthCall,
+  clearAuthCookie,
+  hasAuthCookie,
   readAuthState,
   registerViaApi,
   tamperAuthTokens,
@@ -32,7 +34,9 @@ test("expired access token: silent refresh keeps the session alive", async ({
 
   const before = await readAuthState(page);
   expect(before.state.accessToken).toBeTruthy();
-  expect(before.state.refreshToken).toBeTruthy();
+  // Pentest #386: the refresh token lives in the httpOnly cookie now, not in
+  // the persisted store; the reload below exercises exactly that carriage.
+  expect(await hasAuthCookie(page)).toBeTruthy();
 
   // Expire the access token only; the refresh token stays valid. The app will
   // spend one rate-limit slot on its implicit POST /api/auth/refresh —
@@ -68,6 +72,9 @@ test("dead session: navigate → redirect to /login, no stale user data", async 
     accessToken: "e2e.dead.access.token",
     refreshToken: "e2e.dead.refresh.token",
   });
+  // Forced-logout semantics: drop the cookie carriage too, so nothing is
+  // left to rotate into the dead session.
+  await clearAuthCookie(page);
 
   // Full navigation with the stale persisted session.
   await page.goto("/dashboard");

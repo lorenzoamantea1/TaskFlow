@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -19,6 +19,27 @@ from app.services import auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+# Pentest #386: the 7-day refresh token also rides an httpOnly cookie so it
+# sits outside JS reach at rest. SameSite=Lax rides the same-site fetch
+# (:3000 → :8000, app → api on one registrable domain); the JSON body keeps
+# carrying it for non-browser clients (scripts, MCP).
+RT_COOKIE = "taskflow_rt"
+
+
+def _set_rt_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        RT_COOKIE,
+        token,
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+
+
+def _rt_cookie(request: Request) -> str | None:
+    return request.cookies.get(RT_COOKIE)
+
 
 def _email_base(request: Request) -> str:
     """Origin of the browser that triggered the mail — the page URL the user
@@ -35,37 +56,59 @@ def _email_base(request: Request) -> str:
 async def register(
     body: RegisterRequest,
     request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     out = await auth_service.register(
         db, body.email, body.username, body.password, _email_base(request)
     )
     await commit_and_outbox(db)
+    _set_rt_cookie(response, out["refresh_token"])
     return out
 
 
 @router.post("/login")
-async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login(
+    body: LoginRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
     out = await auth_service.login(db, body.email, body.password)
     await commit_and_outbox(db)
+    _set_rt_cookie(response, out["refresh_token"])
     return out
 
 
 @router.post("/logout")
 async def logout(
     body: LogoutRequest,
+    request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    await auth_service.logout(db, body.refresh_token, user.id)
+    await auth_service.logout(db, _rt_cookie(request) or body.refresh_token, user.id)
     await commit_and_outbox(db)
+    response.delete_cookie(RT_COOKIE, path="/")
     return {"ok": True}
 
 
 @router.post("/refresh")
-async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
-    out = await auth_service.refresh(db, body.refresh_token)
+async def refresh(
+    request: Request,
+    response: Response,
+    body: RefreshRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    # Body token first when present (non-browser clients, and the
+    # single-use replay semantics the rotation tests pin); the cookie is
+    # the carriage for browsers, whose store loses the token on reload.
+    token = body.refresh_token if body is not None else _rt_cookie(request)
+    if token is None:
+        raise HTTPException(status_code=401, detail="Refresh token missing")
+    out = await auth_service.refresh(db, token)
     await commit_and_outbox(db)
+    _set_rt_cookie(response, out["refresh_token"])
     return out
 
 

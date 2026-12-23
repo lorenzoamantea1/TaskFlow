@@ -58,6 +58,13 @@ class Settings(BaseSettings):
     # Tokens
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+
+    # Seeded platform admin (app.main.lifespan, idempotent): the account that
+    # owns /api/admin/* and the /admin dashboard. Override ADMIN_PASSWORD in
+    # .env before first boot — the seed only runs while the email is unused.
+    ADMIN_EMAIL: str = "admin@taskflow.local"
+    ADMIN_USERNAME: str = "admin"
+    ADMIN_PASSWORD: str = "taskflow-admin"
     EMAIL_TOKEN_EXPIRE_HOURS: int = 24
 
     # Rate limits (per minute)

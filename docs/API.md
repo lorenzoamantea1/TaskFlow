@@ -7,11 +7,16 @@ The byte-exact JSON contract lives in [`../API_CONTRACT.md`](../API_CONTRACT.md)
 this page is the navigable summary. All timestamps are ISO-8601 UTC; all keys
 snake_case; list endpoints return `{ items, total, page, page_size }`.
 
-Authentication: `Authorization: Bearer <access_token>` (JWT, 30 min). Refresh
-tokens rotate on every `POST /auth/refresh` and are revoked on logout. Five
-consecutive failed logins lock the account for `LOGIN_LOCK_MINUTES` (default
-15): `POST /auth/login` then answers 423 until the window passes, and a
-successful login clears the counter.
+Authentication: `Authorization: Bearer <access_token>` (JWT, 30 min). The
+refresh token also rides an httpOnly `taskflow_rt` cookie (`SameSite=Lax`,
+set on register/login/refresh, cleared on logout) so it sits outside JS
+reach at rest; the JSON body keeps carrying it for non-browser clients.
+Refresh tokens rotate on every `POST /auth/refresh` and are revoked on
+logout. Five consecutive failed logins lock the account for
+`LOGIN_LOCK_MINUTES` (default 15): `POST /auth/login` then answers 423
+until the window passes, and a successful login clears the counter.
+Passwords ≥ 8 chars and outside a common-password denylist; a duplicate
+register returns the same body as a fresh one (no existence oracle).
 
 ## Auth `/api/auth`
 
@@ -111,13 +116,14 @@ operations for team admins — with no project invite, and loses all of it the
 moment the membership is removed.
 
 Task writes split into tiers on one object: `PUT` (update) is open to any
-project member; `DELETE` is restricted to the creator or assignee (or
-project admin+) — so a member can self-assign someone else's task to gain
-delete rights over it. Both tiers are intentional.
+project member; `DELETE` is restricted to the creator or project admin+ —
+the assignee half of the old rule let a member self-assign someone else's
+task to gain delete rights over it, so it is gone.
 
-Error paths differ by the requester's role on purpose: a request that fails
-validation for a caller with rights answers 400, the same request from a
-caller without them answers 403 (e.g. the member-role PATCH).
+Error paths check the target row before the requester's role: patching or
+removing the project owner row answers 400 for every role, never 403-vs-400
+by rank (pentest #377). A request that fails for reasons of the requester's
+own rank still answers 403.
 
 ## Analytics `/api/analytics`
 

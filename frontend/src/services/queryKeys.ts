@@ -1,4 +1,8 @@
-import type { NotificationListFilters, TaskListFilters } from "@/types/api";
+import type {
+  AdminUserFilters,
+  NotificationListFilters,
+  TaskListFilters,
+} from "@/types/api";
 
 export const queryKeys = {
   projects: (filters: object = {}) =>
@@ -28,6 +32,11 @@ export const queryKeys = {
 
   teams: (filters: Record<string, unknown> = {}) => ["teams", filters] as const,
   teamsAll: ["teams"] as const,
+
+  adminOverview: ["admin", "overview"] as const,
+  adminUsers: (filters: AdminUserFilters = {}) => ["admin", "users", filters] as const,
+  /** Prefix of every admin key — the row controls invalidate it wholesale. */
+  adminAll: ["admin"] as const,
   team: (teamId: number | string) => ["team", Number(teamId)] as const,
 
   projectActivity: (projectId: number | string) =>

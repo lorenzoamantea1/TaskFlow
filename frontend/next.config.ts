@@ -1,13 +1,11 @@
 import type { NextConfig } from "next";
 
-// Pentest #364/#386: the frontend served no security headers at all. The
-// CSP mirrors the backend's posture (frame-ancestors none, nosniff,
-// no-referrer) plus what this app actually needs: inline scripts (Next
-// runtime + the theme-init script), inline style attributes, and avatars
-// from arbitrary user-supplied hosts (rendered unoptimized, plain <img>).
-// connect-src is tight when the API/WS origins are baked at build time;
-// left empty the bundle derives them from the browser hostname at runtime,
-// which a static header cannot express — scheme wildcards then.
+// Pentest #364/#386: the frontend served no security headers at all. A
+// per-request nonce was tried for script-src and rejected: Next 16's PPR
+// bakes its RSC-payload inline scripts without one, so a nonce-governed
+// policy blocks them and hydration dies. 'unsafe-inline' stays for scripts;
+// the theme init script is external (public/theme-init.js) and the style
+// attributes React writes need 'unsafe-inline' regardless.
 const API_ORIGIN = process.env.NEXT_PUBLIC_API_URL?.trim();
 const WS_ORIGIN = process.env.NEXT_PUBLIC_WS_URL?.trim();
 const CONNECT_SRC =

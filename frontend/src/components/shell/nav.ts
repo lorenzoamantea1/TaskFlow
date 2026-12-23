@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Search,
   Settings,
+  ShieldCheck,
   UserCircle,
   Users,
 } from "lucide-react";
@@ -16,7 +17,9 @@ export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  group: "workspace" | "you";
+  group: "workspace" | "you" | "admin";
+  /** Rendered only for platform admins (users.is_admin). */
+  adminOnly?: boolean;
 }
 
 /**
@@ -34,6 +37,7 @@ export const NAV: NavItem[] = [
   { href: "/profile", label: "Profile", icon: UserCircle, group: "you" },
   { href: "/settings", label: "Settings", icon: Settings, group: "you" },
   { href: "/mcp", label: "MCP", icon: Bot, group: "you" },
+  { href: "/admin", label: "Admin", icon: ShieldCheck, group: "admin", adminOnly: true },
 ];
 
 /** Palette-only additions: search has no sidebar slot of its own. */

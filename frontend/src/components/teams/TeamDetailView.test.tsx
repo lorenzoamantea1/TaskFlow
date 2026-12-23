@@ -14,6 +14,7 @@ const ME: User = {
   email: "alice@example.com",
   avatar_url: null,
   is_verified: true,
+  is_admin: false,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };

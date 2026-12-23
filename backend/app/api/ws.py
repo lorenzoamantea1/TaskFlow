@@ -21,7 +21,7 @@ import asyncio
 import logging
 import time
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import SessionLocal, get_db
@@ -39,12 +39,24 @@ router = APIRouter()
 SCOPE_REFRESH_SECONDS = 30.0
 
 
-def _handshake_token(ws: WebSocket) -> str | None:
-    """Bearer header first, `?token=` second — see the module docstring."""
+def _handshake_token(ws: WebSocket) -> tuple[str | None, bool]:
+    """`(token, from_header)` — header first, `?token=` second.
+
+    The header carriage accepts the token with or without the ``Bearer``
+    scheme (pentest #381 re-test). It also marks the credential as
+    non-browser: such clients can key on a handshake HTTP failure, which
+    the query carriage cannot, so an invalid header token fails the
+    handshake with 401 instead of the accept-then-4401 close.
+    """
     header = ws.headers.get("authorization") or ""
-    if header[:7].lower() == "bearer ":
-        return header[7:].strip() or None
-    return ws.query_params.get("token")
+    if header.lower().startswith("bearer "):
+        value = header[7:].strip()
+        return value or None, True
+    # A scheme-less header is the bare token; anything with a space is a
+    # different scheme (Basic …) and carries no TaskFlow credential.
+    if header and " " not in header:
+        return header, True
+    return ws.query_params.get("token"), False
 
 
 @router.websocket("/ws")
@@ -52,7 +64,7 @@ async def websocket_endpoint(
     ws: WebSocket,
     db: AsyncSession = Depends(get_db),
 ):
-    token = _handshake_token(ws)
+    token, from_header = _handshake_token(ws)
     user: User | None = None
     expires_at = 0.0
     token_epoch = 0
@@ -74,7 +86,11 @@ async def websocket_endpoint(
             # a handshake failure instead of the intended 4401 close.
             user = None
     if user is None or expires_at <= time.time():
-        # Accept first so the 4401 close code is actually delivered.
+        if from_header:
+            # Non-browser clients can key on the handshake failure itself.
+            raise HTTPException(status_code=401, detail="Invalid or expired token")
+        # Browser clients cannot: a pre-accept 403 surfaces as code 1006,
+        # so accept first and let the 4401 close code be delivered.
         await ws.accept()
         await ws.close(code=4401)
         return

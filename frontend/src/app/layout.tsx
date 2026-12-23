@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
-import { THEME_INIT_SCRIPT } from "@/stores/settings";
 
 // Mobile browser chrome matches the app canvas in both themes.
 export const viewport: Viewport = {
@@ -28,7 +27,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* External + parser-blocking: theme applied before first paint, and
+            script-src needs no inline copy for it (pentest #364). */}
+        <script src="/theme-init.js" />
       </head>
       <body className="min-h-full bg-canvas text-ink-1 antialiased">
         <Providers>{children}</Providers>

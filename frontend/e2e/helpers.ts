@@ -247,7 +247,7 @@ export async function dragCardKeyboard(
 
 /** Reads the persisted zustand auth state from localStorage. */
 export async function readAuthState(page: Page): Promise<{
-  state: { user: { username: string } | null; accessToken: string | null; refreshToken: string | null };
+  state: { user: { username: string } | null; accessToken: string | null };
 }> {
   return page.evaluate(() => {
     const raw = window.localStorage.getItem("taskflow:auth");
@@ -255,19 +255,50 @@ export async function readAuthState(page: Page): Promise<{
   });
 }
 
-/** Replaces tokens in the persisted session (simulates expiry / forced logout). */
+/** True when the httpOnly refresh cookie is present on this context. */
+export async function hasAuthCookie(page: Page): Promise<boolean> {
+  const cookies = await page.context().cookies();
+  return cookies.some((c) => c.name === "taskflow_rt");
+}
+
+/** Drops the refresh cookie (forced-logout semantics: nothing left to rotate). */
+export async function clearAuthCookie(page: Page): Promise<void> {
+  await page.context().clearCookies({ name: "taskflow_rt" });
+}
+
+/** Replaces tokens in the persisted session (simulates expiry / forced logout).
+ *
+ * Goes through the store (e2e seam) so the in-memory session and localStorage
+ * change atomically — a bare localStorage write races the store's own
+ * persist flush, which rewrites the old tokens a task later. */
 export async function tamperAuthTokens(
   page: Page,
   options: { accessToken?: string | null; refreshToken?: string | null },
 ): Promise<void> {
+  const tampered = await page.evaluate(
+    ({ accessToken, refreshToken }: { accessToken?: string | null; refreshToken?: string | null }) => {
+      const seam = (window as unknown as Record<string, { getState: () => Record<string, unknown>; setState: (p: Record<string, unknown>) => void }>)
+        .__taskflowAuth;
+      if (!seam) return false;
+      const patch: Record<string, unknown> = {};
+      if (accessToken !== undefined) patch.accessToken = accessToken;
+      if (refreshToken !== undefined) patch.refreshToken = refreshToken;
+      seam.setState(patch);
+      return true;
+    },
+    options,
+  );
+  if (tampered) return;
   await page.evaluate(
     ({ accessToken, refreshToken }: { accessToken?: string | null; refreshToken?: string | null }) => {
-    const key = "taskflow:auth";
-    const raw = window.localStorage.getItem(key);
-    if (!raw) throw new Error("no persisted auth state to tamper with");
-    const parsed = JSON.parse(raw);
-    if (accessToken !== undefined) parsed.state.accessToken = accessToken;
-    if (refreshToken !== undefined) parsed.state.refreshToken = refreshToken;
-    window.localStorage.setItem(key, JSON.stringify(parsed));
-  }, options);
+      const key = "taskflow:auth";
+      const raw = window.localStorage.getItem(key);
+      if (!raw) throw new Error("no persisted auth state to tamper with");
+      const parsed = JSON.parse(raw);
+      if (accessToken !== undefined) parsed.state.accessToken = accessToken;
+      if (refreshToken !== undefined) parsed.state.refreshToken = refreshToken;
+      window.localStorage.setItem(key, JSON.stringify(parsed));
+    },
+    options,
+  );
 }

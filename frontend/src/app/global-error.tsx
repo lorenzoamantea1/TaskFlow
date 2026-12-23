@@ -7,7 +7,6 @@ import { KanbanSquare, RefreshCw } from "lucide-react";
 // explicitly (Next 16 global-error convention: own <html>/<body>).
 import "./globals.css";
 import { APP_NAME } from "@/utils/cn";
-import { THEME_INIT_SCRIPT } from "@/stores/settings";
 
 /**
  * Root-layout crash boundary (IMPROVEMENT_PLAN §5.7): the last line of
@@ -36,7 +35,7 @@ export default function GlobalError({
     <html lang="en" className="h-full" suppressHydrationWarning>
       <head>
         <title>{APP_NAME} — something went wrong</title>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script src="/theme-init.js" />
       </head>
       <body className="grid min-h-full place-items-center bg-canvas px-4 text-ink-1 antialiased">
         <main className="w-full max-w-md text-center">

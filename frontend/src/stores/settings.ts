@@ -48,7 +48,5 @@ export const useSettingsStore = create<SettingsState>()(
   ),
 );
 
-/** Script injected before hydration so the theme never flashes. */
-export const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem(${JSON.stringify(
-  SETTINGS_STORAGE_KEY,
-)});var theme=raw?JSON.parse(raw).state.theme:"system";var dark=theme==="dark"||(theme==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",dark);}catch(e){}})();`;
+// The theme init script itself lives in public/theme-init.js (external and
+// parser-blocking, so script-src needs no inline copy for it).

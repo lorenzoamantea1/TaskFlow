@@ -30,5 +30,9 @@ class User(Base, TimestampMixin):
     # repo stores naive on both SQLite and Postgres, so comparisons in the
     # login lockout stay single-clock.
     locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Platform administration, orthogonal to the per-team / per-project role
+    # columns: an admin sees every user and the administration controls
+    # (/api/admin/*). Seeded by app.main.lifespan on first boot.
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     owned_projects: Mapped[list["Project"]] = relationship(back_populates="owner")

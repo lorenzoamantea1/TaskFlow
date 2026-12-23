@@ -2,7 +2,8 @@
 
 A full-stack project-management app: projects, Kanban task boards, teams with
 role-based access control, comments with @mentions, notifications, attachments,
-activity trails and analytics — with real-time sync over WebSockets.
+activity trails, analytics and a platform administration surface — with
+real-time sync over WebSockets.
 
 Built to the specification in [`TASKFLOW.md`](TASKFLOW.md); the exact JSON wire
 format is pinned in [`API_CONTRACT.md`](API_CONTRACT.md).
@@ -18,8 +19,8 @@ theme, sample data).
 | **Landing page** — hero pitch, mini-board preview, feature grid, create-account / sign-in CTAs | **Dashboard** — stat cards, completed-per-week trend, upcoming deadlines, global activity feed |
 | <img src="docs/screenshots/03-board.png" alt="Kanban board" width="470"> | <img src="docs/screenshots/04-task.png" alt="Task detail" width="470"> |
 | **Kanban board** — status columns with live counts, filter bar, drag *or* keyboard-driven cards | **Task detail** — properties sidebar, subtasks, @mention comments, attachments, history timeline |
-| <img src="docs/screenshots/05-analytics.png" alt="Analytics" width="470"> | |
-| **Analytics** — 12-week completion trend, priority donut, status pipeline, role-aware scope | |
+| <img src="docs/screenshots/05-analytics.png" alt="Analytics" width="470"> | <img src="docs/screenshots/06-admin.webp" alt="Admin" width="470"> |
+| **Analytics** — 12-week completion trend, priority donut, status pipeline, role-aware scope | **Admin** — platform counters, 14-day signup series, attention block and the user directory with its controls |
 
 | Layer     | Stack                                                        |
 |-----------|--------------------------------------------------------------|
@@ -27,7 +28,7 @@ theme, sample data).
 | Backend   | FastAPI · SQLAlchemy 2 (async) · Pydantic 2 · Alembic · PostgreSQL 16 · Redis 7 (optional) |
 | Real-time | WebSocket outbox fan-out per project (`/ws?token=`)          |
 | Infra     | Docker Compose (postgres · redis · backend · frontend)       |
-| Tests     | pytest (245) · vitest (508) · scripted end-to-end scenario (40 checks) |
+| Tests     | pytest (278) · vitest (509) · Playwright end-to-end specs (9) |
 
 ## Quick start (Docker)
 

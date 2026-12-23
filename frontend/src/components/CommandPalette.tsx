@@ -13,6 +13,7 @@ import type { LucideIcon } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/ui/Icon";
 import { useMarkAllNotificationsRead } from "@/hooks/useNotifications";
+import { useAuthStore } from "@/stores/auth";
 import { queryKeys } from "@/services/queryKeys";
 import { PALETTE_NAV } from "@/components/shell/nav";
 import { cn } from "@/utils/cn";
@@ -65,6 +66,7 @@ export function CommandPalette() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const markAllRead = useMarkAllNotificationsRead();
+  const isAdmin = useAuthStore((state) => !!state.user?.is_admin);
   const [open, setOpen] = useState(false);
 
   // Cmd/Ctrl+K toggles the palette from anywhere in the app.
@@ -84,7 +86,9 @@ export function CommandPalette() {
       setOpen(false);
       router.push(href);
     };
-    const nav: CommandItem[] = PALETTE_NAV.map((item) => ({
+    const nav: CommandItem[] = PALETTE_NAV.filter(
+      (item) => !item.adminOnly || isAdmin,
+    ).map((item) => ({
       id: `nav:${item.href}`,
       label: item.label,
       hint: item.href,
@@ -126,7 +130,7 @@ export function CommandPalette() {
     ];
 
     return [...nav, ...projectItems, ...actions];
-  }, [queryClient, router, markAllRead]);
+  }, [queryClient, router, markAllRead, isAdmin]);
 
   if (!open) return null;
   return <PaletteDialog items={items} onClose={() => setOpen(false)} />;

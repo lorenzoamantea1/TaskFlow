@@ -204,10 +204,13 @@ async def update_task(
 
 async def delete_task(db: AsyncSession, task: Task, user: User) -> None:
     project = await require_task_write(db, task, user, "member")
+    # Delete tier is creator + project admin (pentest #401): the assignee
+    # half of the old rule let a member self-assign someone else's task to
+    # gain delete rights over it.
     if not has_role(await get_project_role(db, project, user.id), "admin"):
-        if task.created_by_id != user.id and task.assigned_user_id != user.id:
+        if task.created_by_id != user.id:
             raise HTTPException(
-                status_code=403, detail="Members can only delete tasks they created or are assigned to"
+                status_code=403, detail="Members can only delete tasks they created"
             )
     task_id = task.id
     # Audit row keeps task_id=None so it survives the FK cascade.

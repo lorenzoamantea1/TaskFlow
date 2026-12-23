@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
@@ -16,6 +16,7 @@ import { NAV, type NavItem } from "./nav";
 const GROUP_LABELS: Record<NavItem["group"], string> = {
   workspace: "Workspace",
   you: "You",
+  admin: "Admin",
 };
 
 function isActive(pathname: string, href: string): boolean {
@@ -32,6 +33,11 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const user = useAuthStore((state) => state.user);
+  // The Admin row exists only for platform admins (users.is_admin).
+  const items = useMemo(
+    () => NAV.filter((item) => !item.adminOnly || !!user?.is_admin),
+    [user],
+  );
   const unreadQuery = useUnreadNotificationCount();
   const unread = unreadQuery.data ?? 0;
 
@@ -115,9 +121,9 @@ export function Sidebar({
         </div>
 
         <nav aria-label="Main" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
-          {NAV.map((item, index) => {
+          {items.map((item, index) => {
             const active = isActive(pathname, item.href);
-            const showGroup = index === 0 || NAV[index - 1].group !== item.group;
+            const showGroup = index === 0 || items[index - 1].group !== item.group;
             return (
               <div key={item.href}>
                 {showGroup && (

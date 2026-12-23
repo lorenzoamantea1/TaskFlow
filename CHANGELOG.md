@@ -5,6 +5,53 @@ the pinned wire format in `API_CONTRACT.md`.
 
 ## [Unreleased]
 
+### Added — administration surface (2026-12-23)
+
+- **Platform admin account**: `users.is_admin` + migration `b8d4c6f1a927`;
+  seeded at API startup (`ADMIN_EMAIL` / `ADMIN_USERNAME` / `ADMIN_PASSWORD`,
+  idempotent — later boots only repair the flag).
+- **`/api/admin/*`** (require_admin): overview counters + 14-day signup
+  series, the user directory (search / sort / pagination) and two row
+  controls — the admin flag (`PATCH`, self-demote guarded with 422) and the
+  login-lock release (`POST …/unlock`).
+- **`/admin` dashboard**: stat cards, the signup sparkline, a needs-attention
+  block and the directory table with its controls; the sidebar Admin row and
+  the palette entry exist only for admins, and the route bounces everyone
+  else to the dashboard.
+
+### Changed — administration follow-ups (2026-12-23)
+
+- **Register collision is create-or-login** (pentest #411): the duplicate
+  session now requires the password to match; a mismatch is the same 401
+  login returns. The old behaviour handed the existing account to anyone
+  who knew the email.
+- **Refresh gate follows the cookie** (pentest #386 tail): after a reload the
+  store's refresh token is gone, so the 401-retry gate tests the access
+  token and the refresh exchange goes bodyless — the httpOnly cookie
+  carries the session instead of a rejected refresh.
+- **E2E tamper seam**: the session specs mutate the store through
+  `window.__taskflowAuth` so memory and localStorage change atomically (a
+  bare localStorage write raced the store's persist flush).
+
+### Changed — #352 re-test delta (2026-12-23)
+
+- **Refresh token cookie**: httpOnly `taskflow_rt` (`SameSite=Lax`) set on
+  register/login/refresh and cleared on logout; the frontend persists only
+  the user + access token. CORS `allow_credentials` on; the JSON body still
+  carries the token for non-browser clients.
+- **CSP residual investigated**: a per-request nonce for `script-src` was
+  tried and rejected — Next 16's PPR bakes its RSC-payload inline scripts
+  without one, and a nonce-governed policy blocks them (hydration dies).
+  The theme init script moved to `public/theme-init.js` (external, so
+  `'self'` covers it, one inline script less). `'unsafe-inline'` stays for
+  scripts and style attributes.
+- **WS handshake**: `Authorization` header accepted with or without the
+  `Bearer` scheme; invalid header tokens fail the handshake with 401.
+- **Register oracle dead**: duplicate email/username returns the same 201
+  body and resends verification; common-password denylist → 422.
+- **Task delete tier**: creator + project admin; the self-assign quirk is
+  gone. Member-role PATCHes answer 400 for the owner row at every role.
+
 ### Changed — pentest #352 follow-ups (2026-12-23 engagement)
 
 - **Frontend security headers**: CSP, X-Frame-Options,

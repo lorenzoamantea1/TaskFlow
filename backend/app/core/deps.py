@@ -32,3 +32,11 @@ async def get_current_user(
         # only rejected once the user's epoch actually advances.
         raise HTTPException(status_code=401, detail="Session revoked — please sign in again")
     return user
+
+
+async def require_admin(user: User = Depends(get_current_user)) -> User:
+    """Platform-administration gate for /api/admin/*. 403, not 404: the
+    surface exists for everyone, the caller just isn't allowed in it."""
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return user

@@ -90,10 +90,11 @@ async def test_register_conflict_message_does_not_disclose_the_field(client):
         "/api/auth/register",
         json={"email": "fresh2@example.test", "username": "dupeuser", "password": "sup3rsecret"},
     )
-    assert by_email.status_code == 409
-    assert by_username.status_code == 409
-    # One unified message: an anonymous caller cannot tell which field collided.
-    assert by_email.json()["detail"] == by_username.json()["detail"]
+    assert by_email.status_code == 201
+    assert by_username.status_code == 201
+    # One unified outcome: an anonymous caller cannot tell which field
+    # collided, nor even that a collision happened (pentest #365).
+    assert by_email.json()["user"]["id"] == by_username.json()["user"]["id"]
 
 
 def test_short_secret_key_fails_fast():
