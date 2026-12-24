@@ -7,7 +7,7 @@ the pinned wire format in `API_CONTRACT.md`.
 
 ### Added — self-service password change (2026-12-23)
 
-- **Change password from the profile**: prove the current password, set a
+- **Change password on its own screen**: prove the current password, set a
   new one (`POST /api/auth/change-password`). The new password goes through
   the registration policy (length + common-password blocklist); a wrong
   current password is a 403 (the session survives a typo) and changes
@@ -15,8 +15,10 @@ the pinned wire format in `API_CONTRACT.md`.
 - The server bumps `token_epoch` on success: every other session (and the
   old pair) dies; the fresh pair is returned and rotated into the HttpOnly
   cookie so the browser that changed the password stays signed in.
-- The profile's Password card now carries the form; the email-reset flow
-  stays as the fallback for a forgotten current password.
+- The form lives on its own screen at `/change-password`, in the auth-suite
+  layout; the profile's Password card links to it and keeps the email-reset
+  request ("Request password reset link") as the fallback for a forgotten
+  current password.
 
 ### Added — account utilities (2026-12-23)
 
