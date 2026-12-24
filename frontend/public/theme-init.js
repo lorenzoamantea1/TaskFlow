@@ -8,7 +8,7 @@
     var theme = raw ? JSON.parse(raw).state.theme : "system";
     var dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.classList.toggle("dark", dark);
-  } catch (e) {
+  } catch {
     /* first run / storage blocked: default (light) theme */
   }
 })();

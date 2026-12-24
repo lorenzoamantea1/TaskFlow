@@ -28,7 +28,10 @@ export default function RootLayout({
     <html lang="en" className="h-full" suppressHydrationWarning>
       <head>
         {/* External + parser-blocking: theme applied before first paint, and
-            script-src needs no inline copy for it (pentest #364). */}
+            script-src needs no inline copy for it (pentest #364). The
+            no-sync-scripts rule is suppressed on purpose — defer/async would
+            let the wrong theme paint first. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script src="/theme-init.js" />
       </head>
       <body className="min-h-full bg-canvas text-ink-1 antialiased">

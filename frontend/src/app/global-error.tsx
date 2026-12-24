@@ -35,6 +35,8 @@ export default function GlobalError({
     <html lang="en" className="h-full" suppressHydrationWarning>
       <head>
         <title>{APP_NAME} — something went wrong</title>
+        {/* Parser-blocking on purpose (FOUC guard), as in layout.tsx. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script src="/theme-init.js" />
       </head>
       <body className="grid min-h-full place-items-center bg-canvas px-4 text-ink-1 antialiased">

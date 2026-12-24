@@ -84,10 +84,14 @@ export function AdminView() {
 
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
+  // Reset pagination when the search term changes — in render, not an effect,
+  // per the React "state from props" pattern (same idiom as ProjectsView).
+  const [seenQuery, setSeenQuery] = useState(deferredQuery);
   const [page, setPage] = useState(1);
-  useEffect(() => {
+  if (seenQuery !== deferredQuery) {
+    setSeenQuery(deferredQuery);
     setPage(1);
-  }, [deferredQuery]);
+  }
 
   const overviewQuery = useAdminOverview();
   const usersQuery = useAdminUsers({
